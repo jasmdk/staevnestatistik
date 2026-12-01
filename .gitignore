@@ -1,0 +1,9 @@
+# Lokal konfiguration med databaseadgang og hemmeligheder
+app/config.php
+# Logfiler (fx login-koder i udviklingstilstand)
+app/var/
+# Rigtige startlister/resultatlister med svømmernavne – må ikke i git
+testdata/
+*.log
+.DS_Store
+Thumbs.db

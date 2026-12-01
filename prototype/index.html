@@ -1,0 +1,1565 @@
+<title>Stævnestatistik</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+:root{
+  --bg:#eef4f8; --surface:#ffffff; --surface2:#e4edf3; --line:#c9d8e3;
+  --text:#0e2233; --muted:#4f6577;
+  --accent:#0a5a91; --accent-ink:#ffffff; --accent-soft:#d6eaf8;
+  --dsq:#c4271c; --dsq-soft:#fde5e2; --dns:#5f6e7b; --dns-soft:#e3e8ec;
+  --warn:#8a6500; --warn-soft:#fff1c2; --ok:#1b7a43; --ok-soft:#dcf2e4;
+  --c-backup:#2a67d1; --c-over:#0c8a97; --c-spot:#3c9a4a;
+  --g-d:#0c8a97; --g-h:#2c4cb0; --g-m:#d39a00;
+  --focus:#e0a800; --shadow:0 1px 2px rgba(10,40,70,.10),0 4px 14px rgba(10,40,70,.07);
+  --scrim:rgba(6,20,32,.55);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0a1620; --surface:#112332; --surface2:#183144; --line:#27465a;
+    --text:#e5f0f7; --muted:#94abbb;
+    --accent:#62b8f0; --accent-ink:#04202f; --accent-soft:#143b54;
+    --dsq:#ff6d60; --dsq-soft:#3d1916; --dns:#9fadb9; --dns-soft:#22313d;
+    --warn:#f0c64a; --warn-soft:#3a3010; --ok:#58cf8a; --ok-soft:#133a27;
+    --c-backup:#6ea2ff; --c-over:#3cc4d2; --c-spot:#6cd17a;
+    --g-d:#3cc4d2; --g-h:#7f9bff; --g-m:#f0bf3a;
+    --focus:#f5c33b; --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
+    --scrim:rgba(0,0,0,.65);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0a1620; --surface:#112332; --surface2:#183144; --line:#27465a;
+  --text:#e5f0f7; --muted:#94abbb;
+  --accent:#62b8f0; --accent-ink:#04202f; --accent-soft:#143b54;
+  --dsq:#ff6d60; --dsq-soft:#3d1916; --dns:#9fadb9; --dns-soft:#22313d;
+  --warn:#f0c64a; --warn-soft:#3a3010; --ok:#58cf8a; --ok-soft:#133a27;
+  --c-backup:#6ea2ff; --c-over:#3cc4d2; --c-spot:#6cd17a;
+  --g-d:#3cc4d2; --g-h:#7f9bff; --g-m:#f0bf3a;
+  --focus:#f5c33b; --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
+  --scrim:rgba(0,0,0,.65);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:hidden}
+body.lock #view{display:none}
+h1,h2,h3{margin:0;font-family:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;letter-spacing:.01em}
+h2{font-size:24px;font-weight:700}
+h3{font-size:19px;font-weight:600}
+p{margin:0 0 8px}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.wrap{max-width:1000px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);padding-top:10px;border-bottom:1px solid var(--line)}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px}
+.brand{display:flex;flex-direction:column;min-width:0}
+.brand-t{font:700 22px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.02em;text-transform:uppercase;color:var(--accent)}
+.brand-m{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+.chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--ok);background:var(--ok-soft);border-color:transparent}
+.chip.warn{color:var(--warn);background:var(--warn-soft);border-color:transparent}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
+.tab{min-height:46px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);font:600 14px/1.1 Inter,system-ui,sans-serif;cursor:pointer;padding:0 2px}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tab:hover{background:var(--surface2)}
+main{padding-top:16px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;box-shadow:var(--shadow);min-width:0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row.between{justify-content:space-between}
+.gap{gap:8px}
+.grow{flex:1 1 auto;min-width:0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-weight:600;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .12s}
+.btn:hover{background:var(--surface2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08);background:var(--accent)}
+.btn.danger{background:var(--dsq);border-color:var(--dsq);color:#fff}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:44px;padding:0 12px;font-size:14px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.field label,.lbl{font-size:13px;font-weight:600;color:var(--muted)}
+input[type=text],select,textarea,input[type=search]{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);width:100%;min-width:0}
+textarea{min-height:110px;resize:vertical;font-size:14px}
+input:disabled{opacity:.55;background:var(--surface2)}
+input[type=file]{width:100%;min-height:44px;padding:6px;border:1px dashed var(--line);border-radius:10px;background:var(--surface)}
+input[type=file]::file-selector-button{min-height:36px;padding:0 14px;margin-right:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--text);font-weight:600;cursor:pointer}
+.switch{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.switch input{width:24px;height:24px;accent-color:var(--accent);flex:none}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);min-width:0}
+.item.sel{border-color:var(--accent);background:var(--accent-soft)}
+.item .t{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.note{background:var(--warn-soft);color:var(--text);border-left:4px solid var(--warn);padding:8px 12px;border-radius:8px;font-size:14px;margin:8px 0}
+.err{background:var(--dsq-soft);border-left:4px solid var(--dsq);padding:8px 12px;border-radius:8px;font-size:14px;margin:8px 0}
+.empty{text-align:center;padding:28px 12px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.kv div{background:var(--surface2);border-radius:10px;padding:8px 10px}
+.kv b{display:block;font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.kv span{font-size:12px;color:var(--muted)}
+/* afvikling */
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.ev-chip{flex:none;min-width:52px;min-height:48px;padding:2px 10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 18px/1 "Barlow Condensed",sans-serif;position:relative}
+.ev-chip small{font:500 10px/1.2 Inter,sans-serif;color:var(--muted)}
+.ev-chip.done{background:var(--ok-soft);border-color:transparent;color:var(--ok)}
+.ev-chip.act{outline:3px solid var(--accent);outline-offset:-1px;background:var(--accent-soft);color:var(--accent)}
+.ev-head{display:flex;align-items:center;gap:8px}
+.ev-head .arrow{flex:none;width:48px;padding:0}
+.ev-title{flex:1;text-align:center;min-width:0}
+.ev-title h2{font-size:26px;line-height:1.1}
+.ev-title div{font-size:14px;color:var(--muted)}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.seg button{min-width:52px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:700;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.lanes{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0 14px}
+@media (min-width:520px){.lanes{grid-template-columns:1fr 1fr}}
+@media (min-width:820px){.lanes{grid-template-columns:1fr 1fr 1fr}}
+.lane{display:flex;gap:12px;align-items:stretch;min-height:84px;padding:10px 12px;text-align:left;border-radius:14px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);cursor:pointer;min-width:0}
+.lane:hover{border-color:var(--accent)}
+.lane-no{flex:none;width:44px;display:flex;align-items:center;justify-content:center;font:700 38px/1 "Barlow Condensed",sans-serif;color:var(--accent)}
+.lane-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.lane-name{font-weight:600;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+.lane-club{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lane.empty{background:var(--surface2);box-shadow:none}
+.lane.empty .lane-no{color:var(--muted)}
+.lane.empty .lane-name{font-weight:400;color:var(--muted);font-size:15px}
+.badges{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--text)}
+.badge.DSQ{background:var(--dsq-soft);color:var(--dsq)}
+.badge.DNS{background:var(--dns-soft);color:var(--dns)}
+.badge.BACKUP{background:var(--accent-soft);color:var(--c-backup)}
+.badge.OVER03{background:var(--accent-soft);color:var(--c-over)}
+.badge.SPOTON{background:var(--ok-soft);color:var(--c-spot)}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--muted)}
+.pill.done{background:var(--ok-soft);color:var(--ok)}
+/* sheets */
+/* Dialoger vises i sidens flow (ikke position:fixed): artifact-rammen kan være lige så høj som indholdet,
+   og så ville en fast placeret dialog ende nederst på siden uden for synsfeltet. */
+.sheet-back{display:block;margin:12px 0 14px}
+.sheet{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);scroll-margin-top:130px}
+#toastRoot{scroll-margin-top:130px}
+.sheet.full{padding:0;overflow:hidden}
+.sheet-top{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.sheet-body{padding:12px 16px}
+.sheet-foot{border-top:1px solid var(--line);padding:8px 16px;font-size:13px;color:var(--muted);background:var(--surface)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.actions .btn{min-height:56px;font-size:16px}
+.rec-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.grp{border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.grp-h{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border:0;background:var(--surface2);font-weight:700;cursor:pointer;text-align:left}
+.code{width:100%;min-height:48px;display:flex;gap:10px;align-items:center;text-align:left;padding:8px 14px;border:0;border-top:1px solid var(--line);background:var(--surface);cursor:pointer}
+.code:hover{background:var(--accent-soft)}
+.code b{flex:none;min-width:64px;font-family:"Barlow Condensed",sans-serif;font-size:18px;color:var(--accent)}
+.opt{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+.opt button{min-height:48px;padding:6px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;text-align:left}
+.opt button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.meters{font:700 30px/1 "Barlow Condensed",sans-serif;color:var(--dsq);margin:6px 0 12px}
+.toast{display:flex;justify-content:center}
+.toast:not(:empty){margin-top:10px}
+.toast>div{background:var(--text);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow);max-width:560px}
+.toast .btn{background:transparent;color:var(--bg);border-color:var(--bg);min-height:44px}
+/* tables */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+th:first-child,td:first-child,td.l,th.l{text-align:left}
+tr.clk{cursor:pointer}
+tr.clk:hover td{background:var(--surface2)}
+tr.bad td{background:var(--dsq-soft)}
+tfoot td{font-weight:700;border-top:2px solid var(--line)}
+td .btn{min-height:44px;min-width:44px;padding:0 10px}
+.tick{font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-left-width:6px;border-radius:12px;padding:10px 12px;box-shadow:var(--shadow)}
+.tile b{display:block;font:700 40px/1 "Barlow Condensed",sans-serif}
+.tile span{font-size:13px;color:var(--muted)}
+.tile small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:6px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+svg.chart{display:block;width:100%;height:auto}
+svg.chart text{fill:var(--muted);font:11px Inter,sans-serif}
+svg.chart text.v{fill:var(--text);font-weight:600}
+svg.chart line{stroke:var(--line)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+<div class="wrap" id="app">
+  <header class="top">
+    <div class="top-row">
+      <div class="brand"><span class="brand-t">Stævnestatistik</span><span class="brand-m" id="brandMeet"></span></div>
+      <span class="chip" id="syncChip" role="status">Kun lokalt</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Faser">
+      <button class="tab" id="tabSetup" role="tab" data-act="tab" data-tab="setup">Opsætning</button>
+      <button class="tab" id="tabRun" role="tab" data-act="tab" data-tab="run">Afvikling</button>
+      <button class="tab" id="tabRecon" role="tab" data-act="tab" data-tab="recon">Afstemning</button>
+      <button class="tab" id="tabStats" role="tab" data-act="tab" data-tab="stats">Statistik</button>
+    </nav>
+  </header>
+  <div class="toast" id="toastRoot" aria-live="polite"></div>
+  <div id="sheetRoot"></div>
+  <main id="view"></main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+(function () {
+'use strict';
+
+/* =====================================================================
+   1. PARSER (pure) - injected from parser.js
+   ===================================================================== */
+/* ---- Swimify start-list text parser (ES2019, pure) ---- */
+function parseSwimifyText(text) {
+  var lines = String(text || '').replace(/\r/g, '').split('\n');
+  var res = { meetName: '', venue: '', poolLength: null, dateText: '', laneNumbers: [], events: [] };
+  var byNum = {};
+  var cur = null, curHeat = 1, inTable = false, maxLane = 0, seenEvent = false;
+
+  function normGender(w) {
+    w = String(w || '').toLowerCase();
+    if (w === 'damer' || w === 'piger') return 'Damer';
+    if (w === 'herrer' || w === 'drenge') return 'Herrer';
+    return 'Mix';
+  }
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    if (/^=+\s*PAGE\s*=+$/i.test(line)) continue;
+
+    // ---- event / heat header ----
+    var hm = line.match(/^L[øo]b\s+(\d+)\s*[,.:]?\s*(.*)$/i);
+    if (hm) {
+      seenEvent = true;
+      var num = parseInt(hm[1], 10);
+      var rest = hm[2];
+      var dm = rest.match(/^(?:(\d+)\s*[xX]\s*)?(\d+)\s*m\s+(.+?)\s+(Damer|Herrer|Mixed|Mix|Drenge|Piger)\b\s*(.*)$/i);
+      var legs = 1, leg = 0, stroke = '', gender = 'Mix', tail = '';
+      if (dm) {
+        legs = dm[1] ? parseInt(dm[1], 10) : 1;
+        leg = parseInt(dm[2], 10);
+        stroke = dm[3].trim();
+        gender = normGender(dm[4]);
+        tail = dm[5] || '';
+      } else {
+        var dm2 = rest.match(/^(?:(\d+)\s*[xX]\s*)?(\d+)\s*m\s+(.+?)(?:\s+(?:Final|Heat|Afd)\b.*)?$/i);
+        if (!dm2) { cur = null; inTable = false; continue; }
+        legs = dm2[1] ? parseInt(dm2[1], 10) : 1;
+        leg = parseInt(dm2[2], 10);
+        stroke = dm2[3].trim();
+        tail = rest.slice(rest.indexOf(dm2[3]) + dm2[3].length);
+      }
+      var hh = tail.match(/(\d+)\s*\(\s*(\d+)\s*\)/);
+      var declared = 1;
+      curHeat = 1;
+      if (hh) { curHeat = parseInt(hh[1], 10); declared = parseInt(hh[2], 10); }
+      else {
+        var h1 = tail.match(/(?:Final|Heat|Afd\.?)\s+(\d+)/i);
+        if (h1) { curHeat = parseInt(h1[1], 10); declared = curHeat; }
+      }
+      var ev = byNum[num];
+      if (!ev) {
+        ev = { number: num, distance: leg * legs, legs: legs, stroke: stroke, gender: gender,
+               relay: legs > 1, heats: 1, entries: [] };
+        byNum[num] = ev;
+        res.events.push(ev);
+      }
+      ev.heats = Math.max(ev.heats, declared, curHeat);
+      cur = ev;
+      inTable = true;
+      continue;
+    }
+
+    // ---- header block before the first event ----
+    if (!seenEvent) {
+      var pm = line.match(/Placering\s*:\s*(.*)$/i);
+      if (pm) res.venue = pm[1].trim();
+      var dmm = line.match(/St[æa]vne\s*dato\s*:\s*(.*)$/i);
+      if (dmm) res.dateText = dmm[1].trim();
+      if (!res.poolLength) {
+        var pl = line.match(/(?:^|\s)(25|50)\s?m(?:\s|$)/i);
+        if (pl) res.poolLength = parseInt(pl[1], 10);
+      }
+      if (!res.meetName && !/^Startliste$/i.test(line) && !/Placering\s*:/i.test(line) &&
+          !/St[æa]vne\s*dato/i.test(line) && !/^Svømmeh/i.test(line)) {
+        res.meetName = line;
+      }
+      continue;
+    }
+
+    // ---- table header line ----
+    if (/^Bane\b.*\bNavn\b/i.test(line)) { inTable = !!cur; continue; }
+    if (/^Startliste$/i.test(line)) continue;
+
+    // ---- lane lines ----
+    var lm = line.match(/^(\d{1,2})(?:\s+(.*))?$/);
+    if (lm && inTable && cur) {
+      var lane = parseInt(lm[1], 10);
+      if (lane < 1 || lane > 16) continue;
+      if (lane > maxLane) maxLane = lane;
+      var rem = (lm[2] || '').trim();
+      if (!rem) continue; // empty lane
+      var em = rem.match(/^(.*?)\s+((?:19|20)\d\d)(?:\s+(.*))?$/);
+      if (!em) continue;
+      var name = em[1].trim();
+      var year = parseInt(em[2], 10);
+      var rest2 = (em[3] || '').trim();
+      var time = '';
+      var tm = rest2.match(/(?:^|\s)(\d+:\d\d\.\d\d|\d{1,2}\.\d\d)$/);
+      if (tm) { time = tm[1]; rest2 = rest2.slice(0, rest2.length - tm[0].length).trim(); }
+      cur.entries.push({ heat: curHeat, lane: lane, name: name, birthYear: year, club: rest2, entryTime: time });
+      continue;
+    }
+
+    // any other text line (e.g. "Medalje overrækkelse ...") ends the table; footers start with a digit and are ignored
+    if (/^[^\d]/.test(line)) inTable = false;
+  }
+
+  res.events.sort(function (a, b) { return a.number - b.number; });
+  res.events.forEach(function (e) {
+    e.entries.sort(function (a, b) { return a.heat - b.heat || a.lane - b.lane; });
+  });
+  for (var n = 1; n <= maxLane; n++) res.laneNumbers.push(n);
+  return res;
+}
+
+
+
+/* =====================================================================
+   2. CONSTANTS: types, DQ codes
+   ===================================================================== */
+var TYPES = {
+  DSQ: { label: 'DSQ', el: false },
+  DNS: { label: 'DNS', el: false },
+  BACKUP: { label: 'Backuptid', el: true },
+  OVER03: { label: '>0,3 s', el: true },
+  SPOTON: { label: 'Spot-on', el: true }
+};
+var GROUPS = ["Start", "Fri", "Ryg", "Bryst", "Butterfly", "Medley", "Svømning", "Holdkap", "Udstyr", "Stævnereglement"];
+var STROKE_GROUP = { 'Butterfly': 'Butterfly', 'Rygsvømning': 'Ryg', 'Brystsvømning': 'Bryst', 'Frisvømning': 'Fri', 'Medley': 'Medley' };
+/* Kilde: 'DQ-koder WA svømmeregler.docx' (World Aquatics + DSU Supplerende Stævnereglement aug. 2026). area = 'Område' fra dokumentet. */
+var DQ_CODES = [
+  {"code": "4.1.1-1", "group": "Start", "area": "", "text": "Forsinkelse af starten - inden starterens kommando", "noMeters": true},
+  {"code": "4.1.3-1", "group": "Start", "area": "Fly, bryst, fri, IM", "text": "Forsinkelse af starten - indtager ikke øjeblikkeligt startstillingen efter starterens kommando", "noMeters": true},
+  {"code": "4.1.3-2", "group": "Start", "area": "Fly, bryst, fri, IM", "text": "Fod ej på forkant af startskammel", "noMeters": true},
+  {"code": "4.1.1-2", "group": "Start", "area": "Fly, bryst, fri, IM", "text": "Ej startspring fra skammel", "noMeters": true},
+  {"code": "4.2.1", "group": "Start", "area": "Ryg + HM", "text": "Forsinkelse af starten - springer ikke øjeblikkeligt i vandet ved OD 1. lange fløjt (ryg)", "noMeters": true},
+  {"code": "4.2.2", "group": "Start", "area": "Ryg + HM", "text": "Forsinkelse af starten - indtager ikke startstillingen uden unødig forsinkelse ved OD 2. lange fløjt (ryg)", "noMeters": true},
+  {"code": "6.1-1", "group": "Start", "area": "Ryg + HM", "text": "Tæerne på begge fødder har ikke kontakt med el-tidspladen eller væggen", "noMeters": true},
+  {"code": "6.1-2", "group": "Start", "area": "Ryg + HM", "text": "Begge hænder var ikke på rygstartgrebet", "noMeters": true},
+  {"code": "6.1-3", "group": "Start", "area": "Ryg + HM", "text": "Står i skvulperenden eller tæerne er bøjet over kanten", "noMeters": true},
+  {"code": "4.4", "group": "Start", "area": "", "text": "Initierer en start før startsignalet", "noMeters": true},
+  {"code": "10.2.2-1", "group": "Start", "area": "", "text": "Startede ikke på den tildelte bane", "noMeters": true},
+  {"code": "5.2", "group": "Fri", "area": "Vending/mål", "text": "Berører ikke væggen ved vending eller i mål"},
+  {"code": "5.3-1", "group": "Fri", "area": "Udsvømning/vending", "text": "Hovedet brød ikke vandoverfladen ved eller før 15 m-markeringen efter start og vending"},
+  {"code": "5.3-2", "group": "Fri", "area": "Svømning", "text": "Fuldt neddykket under svømningen (undtagen de første 15 m efter start eller vending)"},
+  {"code": "5.4", "group": "Fri", "area": "Mål", "text": "Fuldt neddykket under svømningen (undtagen de sidste 5 m inden afslutningen, hvor svømmeren må være fuldt neddykket i forbindelse med målgang)"},
+  {"code": "6.2", "group": "Ryg", "area": "Svømning", "text": "Forlod rygliggende stilling undtagen for at udføre en vending."},
+  {"code": "6.3-1", "group": "Ryg", "area": "Udsvømning/vending", "text": "Hovedet brød ikke vandoverfladen ved eller før 15 m-markeringen efter start og vending"},
+  {"code": "6.3-2", "group": "Ryg", "area": "Svømning", "text": "Fuldt neddykket under svømningen (undtagen de første 15 m efter start eller vending)"},
+  {"code": "6.4-1", "group": "Ryg", "area": "Vending", "text": "Vendingen ikke gennemført som en fortsat bevægelse"},
+  {"code": "6.4-2", "group": "Ryg", "area": "Vending/mål", "text": "Berører ikke væggen ved vending eller i mål"},
+  {"code": "6.4-3", "group": "Ryg", "area": "Vending", "text": "Svømning på maven"},
+  {"code": "6.4-4", "group": "Ryg", "area": "Vending", "text": "Ikke rygliggende efter vending"},
+  {"code": "6.5-1", "group": "Ryg", "area": "Mål", "text": "Fuldt neddykket under svømningen (undtagen de sidste 5 m inden afslutningen, hvor svømmeren må være fuldt neddykket i forbindelse med målgang)"},
+  {"code": "6.5-2", "group": "Ryg", "area": "Mål", "text": "Afsluttede ikke løbet rygliggende"},
+  {"code": "7.1-1", "group": "Bryst", "area": "Udsvømning/vending", "text": "Mere end ét butterflybenspark før første brystsvømningsbenspark efter start eller vending"},
+  {"code": "7.1-2", "group": "Bryst", "area": "Udsvømning/vending", "text": "Butterflybenspark foretaget efter første brystsvømningsbenspark efter start eller vending"},
+  {"code": "7.1-3", "group": "Bryst", "area": "Udsvømning/vending", "text": "Hovedet brød ikke vandoverfladen, før hænderne nåede yderste punkt under andet armtag efter start eller vending"},
+  {"code": "7.2", "group": "Bryst", "area": "Svømning", "text": "Svømmerens krop er ikke brystliggende under løbet – bortset fra inden begyndelsen af første armtag efter start eller vending"},
+  {"code": "7.3-1", "group": "Bryst", "area": "Svømning", "text": "Forkert svømmetagrækkefølge - ikke et armtag for hvert benspark i den rækkefølge"},
+  {"code": "7.3-2", "group": "Bryst", "area": "Svømning", "text": "Bevægelser med arme er ikke samtidige"},
+  {"code": "7.4-1", "group": "Bryst", "area": "Svømning", "text": "Hænderne ikke ført samlet frem fra brystet"},
+  {"code": "7.4-2", "group": "Bryst", "area": "Svømning", "text": "Albuerne over vandet bortset fra sidste armtag før vendingen, under vendingen eller i mål"},
+  {"code": "7.4-3", "group": "Bryst", "area": "Svømning", "text": "Hænderne ført forbi hoften (bortset fra første armtag efter start eller vending)"},
+  {"code": "7.5-1", "group": "Bryst", "area": "Svømning", "text": "Hovedet bryder ikke overfladen under hvert fulde svømmetag"},
+  {"code": "7.5-2", "group": "Bryst", "area": "Svømning", "text": "Benbevægelser ikke samtidige (eller skiftevis bevægelse)"},
+  {"code": "7.6-1", "group": "Bryst", "area": "Svømning", "text": "Fødderne er ikke drejet udad i den fremdrivende del af bensparket"},
+  {"code": "7.6-2", "group": "Bryst", "area": "Svømning", "text": "Udført et nedadgående butterflybenspark (undtagen efter starten og efter vendingen som beskrevet i 7.1)"},
+  {"code": "7.7-1", "group": "Bryst", "area": "Vending/mål", "text": "Berøring ved mål eller vending - kun med én hånd"},
+  {"code": "7.7-2", "group": "Bryst", "area": "Vending/mål", "text": "Berøring ved mål eller vending - ikke rørt samtidigt med begge hænder"},
+  {"code": "7.7-3", "group": "Bryst", "area": "Vending/mål", "text": "Berøring ved mål eller vending - hænderne var ikke adskilte"},
+  {"code": "8.1", "group": "Butterfly", "area": "Start/vending", "text": "Svømmerens krop er ikke brystliggende under løbet – bortset fra inden begyndelsen af første armtag efter start eller vending"},
+  {"code": "8.3-1", "group": "Butterfly", "area": "Svømning", "text": "Armene ikke ført frem samtidigt over vandet"},
+  {"code": "8.3-2", "group": "Butterfly", "area": "Svømning", "text": "Armene ikke ført tilbage samtidigt under vandet"},
+  {"code": "8.4-1", "group": "Butterfly", "area": "Svømning", "text": "Skiftende bevægelser med ben eller fødder"},
+  {"code": "8.4-2", "group": "Butterfly", "area": "Svømning", "text": "Brystsvømningsbenspark under svømning"},
+  {"code": "8.5-1", "group": "Butterfly", "area": "Vending/mål", "text": "Berøring ved mål eller vending - kun med én hånd"},
+  {"code": "8.5-2", "group": "Butterfly", "area": "Vending/mål", "text": "Berøring ved mål eller vending - ikke rørt samtidigt med begge hænder"},
+  {"code": "8.5-3", "group": "Butterfly", "area": "Vending/mål", "text": "Berøring ved mål eller vending - hænderne var ikke adskilte"},
+  {"code": "8.6-1", "group": "Butterfly", "area": "Udsvømning/vending", "text": "Hovedet brød ikke vandoverfladen ved eller før 15 m-markeringen efter start og vending"},
+  {"code": "8.6-2", "group": "Butterfly", "area": "Udsvømning/vending", "text": "Mere end ét armtræk under vand"},
+  {"code": "8.6-3", "group": "Butterfly", "area": "Svømning", "text": "Fuldt neddykket under svømningen (undtagen de første 15 m efter start eller vending)"},
+  {"code": "8.6-4", "group": "Butterfly", "area": "Mål", "text": "Fuldt neddykket under svømningen (undtagen de sidste 5 m inden afslutningen, hvor svømmeren må være fuldt neddykket i forbindelse med målgang)"},
+  {"code": "9.1", "group": "Medley", "area": "IM", "text": "Forkert rækkefølge i svømmearterne i individuel medley", "noMeters": true},
+  {"code": "9.3", "group": "Medley", "area": "Vending/løbet", "text": "Var ikke brystliggende i frisvømningsdelen inden ben- eller armtag blev påbegyndt"},
+  {"code": "5.1", "group": "Medley", "area": "IM + HM", "text": "Rygsvømning, brystsvømning eller butterfly svømmet i frisvømningsdelen"},
+  {"code": "9.4", "group": "Medley", "area": "Vending/mål", "text": "Hver stilart ikke afsluttet i overensstemmelse med reglerne for den pågældende stilart. (jf. 5.2 / 6.5 / 7.7 / 8.5)"},
+  {"code": "9.2", "group": "Medley", "area": "HM", "text": "Forkert stilrækkefølge i holdkapmedley", "noMeters": true},
+  {"code": "10.2.1", "group": "Svømning", "area": "DNF", "text": "Svømmeren gennemførte ikke hele distancen - DNF", "noMeters": true},
+  {"code": "10.2.2-2", "group": "Svømning", "area": "Svømning", "text": "Forblev ikke på samme bane, som der blev startet på."},
+  {"code": "10.2.3-1", "group": "Svømning", "area": "Svømning", "text": "Berører ikke væggen ved vending eller i mål"},
+  {"code": "10.2.3-2", "group": "Svømning", "area": "Svømning", "text": "Foretog et afsæt eller skridt på bassinbunden"},
+  {"code": "10.2.4", "group": "Svømning", "area": "Svømning", "text": "Stod på bassinbunden (undtagen i fri svømning)"},
+  {"code": "10.2.5", "group": "Svømning", "area": "Svømning", "text": "Svømmeren trak i banetovet"},
+  {"code": "10.2.6", "group": "Svømning", "area": "Svømning", "text": "Generer en anden svømmer"},
+  {"code": "10.2.7", "group": "Svømning", "area": "Svømning", "text": "Svømmeren springer i vandet, hvor et løb er under udførelse, som vedkommende ikke er tilmeldt", "noMeters": true},
+  {"code": "10.2.8", "group": "Svømning", "area": "Individuelle løb", "text": "Forlader ikke så hurtigt som muligt sin bane efter fuldførelsen af sit løb. Generer anden svømmer der endnu ikke har fuldført sit løb (individuelle løb)", "noMeters": true},
+  {"code": "10.2.9-1", "group": "Svømning", "area": "PACE", "text": "Svømmeren fungerede eller forsøgte at fungere som pacemaker for en anden svømmer", "noMeters": true},
+  {"code": "10.2.9-2", "group": "Svømning", "area": "PACE", "text": "Svømmeren anvendte eller forsøgte at anvende et pacemaking-hjælpemiddel eller plan", "noMeters": true},
+  {"code": "10.4.1", "group": "Holdkap", "area": "Holdkap løb", "text": "Færre end 4 svømmere på et holdkaphold", "noMeters": true},
+  {"code": "10.4.2", "group": "Holdkap", "area": "Holdkap løb", "text": "Holdkaphold svømmede ikke i den anmeldte rækkefølge", "noMeters": true},
+  {"code": "10.4.4", "group": "Holdkap", "area": "Holdkap løb", "text": "Holdkapskifte ikke påbegyndt fra startskamlen.", "noMeters": true},
+  {"code": "10.4.5", "group": "Holdkap", "area": "Holdkap løb", "text": "Svømmer i et holdkapløb starter før foregående svømmer har rørt endevæggen", "noMeters": true},
+  {"code": "10.4.6", "group": "Holdkap", "area": "Holdkap løb", "text": "Svømmer på holdkaphold hoppede i vandet igen, inden alle hold havde afsluttet deres løb", "noMeters": true},
+  {"code": "10.4.7", "group": "Holdkap", "area": "Holdkap løb", "text": "Forlod ikke bassinet så hurtigt som muligt efter afslutning af sit løb, eller sin del i en holdkap.", "noMeters": true},
+  {"code": "14.1-1", "group": "Udstyr", "area": "", "text": "Svømmedragt overholder ikke gældende bestemmelser eller bærer mere end én svømmedragt", "noMeters": true},
+  {"code": "14.1-2", "group": "Udstyr", "area": "", "text": "Svømmebriller overholder ikke gældende bestemmelser", "noMeters": true},
+  {"code": "14.1-3", "group": "Udstyr", "area": "", "text": "Badehætte overholder ikke gældende bestemmelser", "noMeters": true},
+  {"code": "14.2", "group": "Udstyr", "area": "", "text": "Svømmeren anvender ikke tilladt badetøj", "noMeters": true},
+  {"code": "14.3", "group": "Udstyr", "area": "", "text": "Svømmeren anvender ikke godkendte wearables", "noMeters": true},
+  {"code": "14.4", "group": "Udstyr", "area": "", "text": "Svømmeren har tape på flere end to fingre og/eller to tæer", "noMeters": true},
+  {"code": "SSR 11", "group": "Stævnereglement", "area": "Tøj", "text": "Reklamer på badetøj overholder ikke gældende regler", "noMeters": true},
+  {"code": "SSR 12.1", "group": "Stævnereglement", "area": "Startberettigelse", "text": "Ikke registreret i et nationalt svømmeforbund (ej startberettiget)", "noMeters": true},
+  {"code": "SSR 12.2", "group": "Stævnereglement", "area": "Startberettigelse", "text": "Starter for mere end én forening under samme stævne", "noMeters": true},
+  {"code": "SSR 12.4", "group": "Stævnereglement", "area": "Klar til start", "text": "Ikke mødt rettidigt inden øvelsen afholdes", "noMeters": true},
+  {"code": "SSR 12.5", "group": "Stævnereglement", "area": "Færdig med løb", "text": "Har ikke forladt start-/målområdet straks efter øvelsens afslutning", "noMeters": true},
+  {"code": "SSR 12.6", "group": "Stævnereglement", "area": "Doping", "text": "Har ikke overholdt dopingregulativer", "noMeters": true},
+  {"code": "SSR 12.7", "group": "Stævnereglement", "area": "Etik", "text": "Har ikke overholdt etisk kodeks og adfærdskodeks", "noMeters": true},
+  {"code": "SSR 12.8", "group": "Stævnereglement", "area": "Opførsel", "text": "Retter sig ikke efter anvisninger fra stævnets officials (gælder også trænere, holdledere og tilskuere)", "noMeters": true},
+  {"code": "SSR 14", "group": "Stævnereglement", "area": "Opførsel", "text": "Usportslig optræden", "noMeters": true}
+];
+var DQ_BY_CODE = {};
+DQ_CODES.forEach(function (c) { DQ_BY_CODE[c.code] = c; });
+
+/* =====================================================================
+   3. STATE / STORAGE (localStorage first, in-memory fallback)
+   ===================================================================== */
+var KEY = { meets: 'svs1.meets', rec: 'svs1.rec.', queue: 'svs1.queue', ui: 'svs1.ui' };
+var LS = {
+  get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+  set: function (k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+};
+var S = { meets: {}, records: {}, queue: [] };
+var ui = { tab: 'setup', meetId: null, sessionId: null, eventId: null, heat: 1, imp: null, sheet: null,
+           confirmKey: null, statScope: 'all', expandEv: null };
+
+function now() { return Date.now(); }
+function uid() { return 'x' + now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function $(s, r) { return (r || document).querySelector(s); }
+
+/* meets are stored with entries as compact arrays to stay well under the 256 KiB doc limit */
+function packMeet(m) {
+  var o = clone(Object.assign({}, m, { sessions: [] }));
+  o.sessions = (m.sessions || []).map(function (s) {
+    var so = Object.assign({}, s);
+    so.events = (s.events || []).map(function (e) {
+      var eo = Object.assign({}, e);
+      eo.entries = (e.entries || []).map(function (x) { return [x.heat, x.lane, x.name, x.birthYear, x.club, x.entryTime || '']; });
+      return eo;
+    });
+    return clone(so);
+  });
+  return o;
+}
+function unpackMeet(d) {
+  var m = clone(d);
+  (m.sessions || []).forEach(function (s) {
+    (s.events || []).forEach(function (e) {
+      e.entries = (e.entries || []).map(function (x) {
+        return Array.isArray(x) ? { heat: x[0], lane: x[1], name: x[2], birthYear: x[3], club: x[4], entryTime: x[5] || '' } : x;
+      });
+    });
+  });
+  if (!m.sessions) m.sessions = [];
+  return m;
+}
+function saveMeetsLocal() {
+  var o = {};
+  Object.keys(S.meets).forEach(function (id) { o[id] = packMeet(S.meets[id]); });
+  LS.set(KEY.meets, JSON.stringify(o));
+}
+function saveRecsLocal(meetId) { LS.set(KEY.rec + meetId, JSON.stringify(S.records[meetId] || {})); }
+function saveQueueLocal() { LS.set(KEY.queue, JSON.stringify(S.queue)); }
+function saveUi() {
+  LS.set(KEY.ui, JSON.stringify({ tab: ui.tab, meetId: ui.meetId, sessionId: ui.sessionId, statScope: ui.statScope }));
+}
+function loadAll() {
+  var raw = LS.get(KEY.meets);
+  if (raw) {
+    try { var o = JSON.parse(raw); Object.keys(o).forEach(function (id) { S.meets[id] = unpackMeet(o[id]); }); } catch (e) { /* ignore */ }
+  }
+  Object.keys(S.meets).forEach(function (id) {
+    var r = LS.get(KEY.rec + id);
+    S.records[id] = {};
+    if (r) { try { S.records[id] = JSON.parse(r) || {}; } catch (e) { /* ignore */ } }
+  });
+  var q = LS.get(KEY.queue);
+  if (q) { try { S.queue = JSON.parse(q) || []; } catch (e) { S.queue = []; } }
+  var u = LS.get(KEY.ui);
+  if (u) {
+    try {
+      var uo = JSON.parse(u);
+      ui.tab = uo.tab || 'setup'; ui.meetId = uo.meetId || null; ui.sessionId = uo.sessionId || null; ui.statScope = uo.statScope || 'all';
+    } catch (e) { /* ignore */ }
+  }
+}
+function enqueue(key) {
+  var i = S.queue.indexOf(key);
+  if (i > 0 || (i === 0 && !flushing)) { return; }
+  S.queue.push(key);
+  saveQueueLocal();
+  flush();
+  updateChip();
+}
+function touchMeet(m) {
+  m.updatedAt = now();
+  saveMeetsLocal();
+  enqueue('m:' + m.id);
+}
+function saveRecord(rec) {
+  rec.updatedAt = now();
+  if (!S.records[rec.meetId]) S.records[rec.meetId] = {};
+  S.records[rec.meetId][rec.id] = rec;
+  saveRecsLocal(rec.meetId);
+  enqueue('r:' + rec.meetId + ':' + rec.id);
+}
+function liveMeets() {
+  return Object.keys(S.meets).map(function (id) { return S.meets[id]; })
+    .filter(function (m) { return !m.deleted; })
+    .sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+}
+function curMeet() { return ui.meetId && S.meets[ui.meetId] && !S.meets[ui.meetId].deleted ? S.meets[ui.meetId] : null; }
+function curSession() {
+  var m = curMeet(); if (!m) return null;
+  for (var i = 0; i < m.sessions.length; i++) if (m.sessions[i].id === ui.sessionId) return m.sessions[i];
+  return null;
+}
+function curEvent() {
+  var s = curSession(); if (!s) return null;
+  for (var i = 0; i < s.events.length; i++) if (s.events[i].id === ui.eventId) return s.events[i];
+  return null;
+}
+function liveRecs(meetId) {
+  var o = S.records[meetId] || {};
+  return Object.keys(o).map(function (k) { return o[k]; }).filter(function (r) { return !r.deleted; });
+}
+function ensureSelection() {
+  var ms = liveMeets();
+  if (!curMeet()) ui.meetId = ms.length ? ms[0].id : null;
+  var m = curMeet();
+  if (!m) { ui.sessionId = null; ui.eventId = null; return; }
+  if (!curSession()) { ui.sessionId = m.sessions.length ? m.sessions[0].id : null; ui.eventId = null; }
+  var s = curSession();
+  if (!s) { ui.eventId = null; return; }
+  if (!curEvent()) {
+    var cand = s.events.filter(function (e) { return e.id === s.currentEventId; })[0] ||
+               s.events.filter(function (e) { return e.status !== 'done'; })[0] || s.events[0] || null;
+    ui.eventId = cand ? cand.id : null;
+    ui.heat = 1;
+  }
+}
+function poolLen(m) { return (m && m.poolLength) || 25; }
+function evLabel(e) {
+  var d = e.relay && e.legs > 1 ? e.legs + 'x' + Math.round(e.distance / e.legs) + 'm' : e.distance + 'm';
+  return d + ' ' + e.stroke + ' ' + e.gender;
+}
+function entryAt(ev, heat, lane) {
+  for (var i = 0; i < ev.entries.length; i++) if (ev.entries[i].heat === heat && ev.entries[i].lane === lane) return ev.entries[i];
+  return null;
+}
+function laneRecs(ev, heat, lane) {
+  return liveRecs(ui.meetId).filter(function (r) { return r.eventId === ev.id && r.heat === heat && r.lane === lane; });
+}
+
+/* =====================================================================
+   4. SYNC (artifact db mirror)
+   ===================================================================== */
+var db = null, writeOK = true, flushing = false, syncErr = false, unsubRec = null, subMeetId = null, retryTimer = null;
+
+function withTimeout(p, ms) {
+  return new Promise(function (res, rej) {
+    var t = setTimeout(function () { rej({ code: 'unavailable', message: 'timeout' }); }, ms);
+    p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+  });
+}
+function updateChip() {
+  var c = $('#syncChip'); if (!c) return;
+  var txt = 'Kun lokalt', cls = 'chip';
+  if (db && writeOK) {
+    if (syncErr) { txt = 'Sync-fejl'; cls += ' warn'; }
+    else if (S.queue.length || !navigator.onLine) { txt = 'Venter på net'; cls += ' warn'; }
+    else { txt = 'Synkroniseret'; cls += ' ok'; }
+  }
+  c.textContent = txt; c.className = cls;
+}
+/* ---- db-layout v2: meets/{id} = metadata (+ sessionOrder), meets/{id}/sessions/{sid} = ét afsnit med løb og startliste,
+   meets/{id}/records/{rid} = én registrering. Hvert dokument holdes under ~250 KB (grænsen er 256 KiB). ---- */
+var DOC_MAX = 250000;
+var lastSent = {};   /* meetId/sessionId -> JSON sidst skrevet (undgår at skrive uændrede afsnit igen) */
+function packSessionDoc(s) {
+  var clubs = [], ci = {};
+  var so = Object.assign({}, s);
+  so.events = (s.events || []).map(function (e) {
+    var eo = Object.assign({}, e);
+    eo.entries = (e.entries || []).map(function (x) {
+      var c = x.club || '';
+      if (!(c in ci)) { ci[c] = clubs.length; clubs.push(c); }
+      return [x.heat, x.lane, x.name, x.birthYear, ci[c], x.entryTime || ''];
+    });
+    return eo;
+  });
+  so.clubs = clubs;
+  return clone(so);
+}
+function unpackSessionDoc(d) {
+  var s = clone(d), clubs = s.clubs || [];
+  delete s.clubs;
+  (s.events || []).forEach(function (e) {
+    e.entries = (e.entries || []).map(function (x) {
+      if (!Array.isArray(x)) return x;
+      return { heat: x[0], lane: x[1], name: x[2], birthYear: x[3], club: typeof x[4] === 'number' ? (clubs[x[4]] || '') : (x[4] || ''), entryTime: x[5] || '' };
+    });
+  });
+  if (!s.events) s.events = [];
+  return s;
+}
+function packMetaDoc(m) {
+  if (m.deleted) return { id: m.id, deleted: true, name: '', createdAt: m.createdAt || 0, updatedAt: m.updatedAt || 0, v: 2, sessionOrder: [] };
+  var o = Object.assign({}, m);
+  delete o.sessions; delete o._purge;
+  o.v = 2;
+  o.sessionOrder = (m.sessions || []).map(function (s) { return s.id; });
+  return clone(o);
+}
+function isPermanent(e) {
+  var code = e && e.code;
+  return code === 'invalid_argument' || code === 'quota_exceeded' || code === 'revoked' || code === 'not_granted' || code === 'capability_disabled';
+}
+async function dbPut(path, data) {
+  if (JSON.stringify(data).length > DOC_MAX) { syncErr = true; return false; }
+  await withTimeout(db.doc(path).set(data), 15000);
+  return true;
+}
+async function dbDel(path) {
+  try { await withTimeout(db.doc(path).delete(), 15000); }
+  catch (e) { if (e && e.code === 'not_found') return; throw e; }
+}
+/* Skriver ét kø-element. Kaster ved midlertidige fejl (så det prøves igen); permanente fejl markeres og droppes. */
+async function flushKey(key) {
+  var p = key.split(':');
+  if (p[0] === 'r') {
+    var r = (S.records[p[1]] || {})[p[2]]; if (!r) return;
+    await dbPut('meets/' + p[1] + '/records/' + p[2], clone(r));
+    return;
+  }
+  if (p[0] !== 'm') return;
+  var m = S.meets[p[1]]; if (!m) return;
+  var base = 'meets/' + m.id;
+  if (m._purge) {
+    var pu = m._purge;
+    for (var i = 0; i < (pu.sessions || []).length; i++) { await dbDel(base + '/sessions/' + pu.sessions[i]); delete lastSent[m.id + '/' + pu.sessions[i]]; }
+    for (var j = 0; j < (pu.records || []).length; j++) await dbDel(base + '/records/' + pu.records[j]);
+    delete m._purge; saveMeetsLocal();
+  }
+  if (!m.deleted) {
+    /* afsnit først, så en anden enhed aldrig ser metadata der peger på afsnit der ikke findes endnu */
+    for (var k = 0; k < m.sessions.length; k++) {
+      var s = m.sessions[k], doc = packSessionDoc(s), js = JSON.stringify(doc), lk = m.id + '/' + s.id;
+      if (lastSent[lk] === js) continue;
+      if (await dbPut(base + '/sessions/' + s.id, doc)) lastSent[lk] = js;
+    }
+  }
+  await dbPut(base, packMetaDoc(m));
+}
+async function flush() {
+  if (!db || !writeOK || flushing) return;
+  flushing = true;
+  syncErr = false;
+  try {
+    while (S.queue.length) {
+      if (!navigator.onLine) break;
+      try {
+        await flushKey(S.queue[0]);
+      } catch (e) {
+        if (isPermanent(e)) { syncErr = true; }
+        else { clearTimeout(retryTimer); retryTimer = setTimeout(flush, 15000); break; }
+      }
+      S.queue.shift();
+      saveQueueLocal();
+    }
+  } finally {
+    flushing = false;
+    updateChip();
+  }
+}
+function dropLocalMeetData(id) {
+  delete S.records[id];
+  try { window.localStorage.removeItem(KEY.rec + id); } catch (e) { /* ignore */ }
+}
+async function pullMeets() {
+  var snap = await withTimeout(db.collection('meets').get(), 10000);
+  var changed = false, remoteIds = {};
+  for (var i = 0; i < snap.docs.length; i++) {
+    var d = snap.docs[i];
+    var raw = clone(d.data()); raw.id = raw.id || d.id; remoteIds[raw.id] = true;
+    var id = raw.id, loc = S.meets[id];
+    var rU = raw.updatedAt || 0, lU = loc ? (loc.updatedAt || 0) : -1;
+    if (rU <= lU) { if (lU > rU) enqueue('m:' + id); continue; }
+    if (raw.deleted) {
+      S.meets[id] = { id: id, deleted: true, name: '', sessions: [], createdAt: raw.createdAt || 0, updatedAt: rU };
+      dropLocalMeetData(id); changed = true; continue;
+    }
+    if (raw.v === 2) {
+      var ss = await withTimeout(db.collection('meets/' + id + '/sessions').get(), 10000), byId = {};
+      ss.docs.forEach(function (sd) { var o = clone(sd.data()); byId[o.id || sd.id] = o; });
+      var order = raw.sessionOrder || [];
+      if (order.some(function (sid) { return !byId[sid]; }) && loc) continue;   /* halvt skrevet – behold lokal kopi */
+      var m = Object.assign({}, raw);
+      delete m.v; delete m.sessionOrder;
+      m.sessions = order.filter(function (sid) { return byId[sid]; }).map(function (sid) {
+        lastSent[id + '/' + sid] = JSON.stringify(byId[sid]);
+        return unpackSessionDoc(byId[sid]);
+      });
+      S.meets[id] = m;
+    } else {
+      S.meets[id] = unpackMeet(raw);   /* gammelt format (alt i ét dokument) – flyttes til v2 ved næste ændring */
+    }
+    if (!S.records[id]) S.records[id] = {};
+    changed = true;
+  }
+  Object.keys(S.meets).forEach(function (id) {
+    if (!remoteIds[id]) {
+      enqueue('m:' + id);
+      Object.keys(S.records[id] || {}).forEach(function (rid) { enqueue('r:' + id + ':' + rid); });
+    }
+  });
+  if (changed) { saveMeetsLocal(); }
+  return changed;
+}
+function subscribeRecords(meetId) {
+  if (unsubRec) { try { unsubRec(); } catch (e) { /* ignore */ } unsubRec = null; }
+  subMeetId = meetId;
+  if (!db || !meetId) return;
+  try {
+    unsubRec = db.collection('meets/' + meetId + '/records').onSnapshot(function (snap) {
+      var changed = false, seen = {};
+      var recs = S.records[meetId] || (S.records[meetId] = {});
+      snap.docs.forEach(function (d) {
+        var raw = clone(d.data()); raw.id = raw.id || d.id; seen[raw.id] = true;
+        var loc = recs[raw.id];
+        if (!loc || (raw.updatedAt || 0) > (loc.updatedAt || 0)) { recs[raw.id] = raw; changed = true; }
+        else if ((loc.updatedAt || 0) > (raw.updatedAt || 0) && !snap.metadata.fromCache) enqueue('r:' + meetId + ':' + raw.id);
+      });
+      if (!snap.metadata.fromCache) {
+        /* En lokal registrering, der mangler i databasen og ikke venter i køen, er slettet et andet sted:
+           fjern den lokalt i stedet for at sende den op igen. Ventende (ikke-synkroniserede) ligger i køen. */
+        Object.keys(recs).forEach(function (rid) {
+          if (!seen[rid] && S.queue.indexOf('r:' + meetId + ':' + rid) === -1) { delete recs[rid]; changed = true; }
+        });
+      }
+      if (changed) { saveRecsLocal(meetId); onRemoteChange(); }
+      updateChip();
+    }, function () { syncErr = true; updateChip(); });
+  } catch (e) { unsubRec = null; }
+}
+function onRemoteChange() {
+  ensureSelection();
+  renderHeader(); renderView();
+  if (ui.sheet && ui.sheet.kind === 'lane') renderSheet();
+}
+async function initDb() {
+  try {
+    var p = window.claude && typeof window.claude.use === 'function' ? window.claude.use('db') : null;
+    if (!p) { updateChip(); return; }
+    db = await Promise.race([p, new Promise(function (r) { setTimeout(function () { r(null); }, 10000); })]);
+  } catch (e) { db = null; }
+  if (!db) { updateChip(); return; }
+  try {
+    var u = await withTimeout(window.claude.use('user'), 5000);
+    if (u && typeof u.can === 'function') {
+      var can = await withTimeout(u.can('data.write'), 5000);
+      if (can === false) writeOK = false;
+    }
+  } catch (e) { /* unknown: let a refused write decide */ }
+  updateChip();
+  try {
+    if (await pullMeets()) { ensureSelection(); renderAll(); }
+  } catch (e) { clearTimeout(retryTimer); retryTimer = setTimeout(initRetry, 20000); }
+  subscribeRecords(ui.meetId);
+  flush();
+  updateChip();
+}
+function initRetry() {
+  if (!db) return;
+  pullMeets().then(function (ch) { if (ch) { ensureSelection(); renderAll(); } flush(); }).catch(function () { retryTimer = setTimeout(initRetry, 30000); });
+}
+/* Hent ændringer i stævner (fx et stævne slettet på en anden enhed) mens siden er åben:
+   hvert minut og når siden kommer i fokus igen. Metadata-dokumenterne er små. */
+var refreshing = false;
+async function refreshMeets() {
+  if (!db || refreshing || !navigator.onLine || document.hidden) return;
+  refreshing = true;
+  try {
+    var before = ui.meetId;
+    if (await pullMeets()) {
+      ensureSelection();
+      if (ui.meetId !== before) subscribeRecords(ui.meetId);
+      if (ui.sheet && !curMeet()) ui.sheet = null;
+      renderAll();
+    }
+  } catch (e) { /* prøv igen ved næste interval */ }
+  refreshing = false;
+}
+setInterval(refreshMeets, 60000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshMeets(); });
+
+/* =====================================================================
+   5. PDF -> text
+   ===================================================================== */
+async function extractPdfText(buf) {
+  if (!window.pdfjsLib) throw new Error('pdf.js kunne ikke indlæses');
+  var pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  var out = [];
+  for (var p = 1; p <= pdf.numPages; p++) {
+    var page = await pdf.getPage(p);
+    var tc = await page.getTextContent();
+    var items = tc.items.filter(function (i) { return i.str && i.str.trim(); })
+      .map(function (i) { return { s: i.str.trim(), x: i.transform[4], y: Math.round(i.transform[5]) }; });
+    items.sort(function (a, b) { return b.y - a.y || a.x - b.x; });
+    var lines = [];
+    items.forEach(function (it) {
+      var l = lines[lines.length - 1];
+      if (l && Math.abs(l.y - it.y) <= 2) l.items.push(it); else lines.push({ y: it.y, items: [it] });
+    });
+    lines.forEach(function (l) {
+      l.items.sort(function (a, b) { return a.x - b.x; });
+      out.push(l.items.map(function (i) { return i.s; }).join(' '));
+    });
+    out.push('=====PAGE=====');
+  }
+  return out.join('\n');
+}
+
+/* =====================================================================
+   6. ACTIONS (data mutations)
+   ===================================================================== */
+function newMeetObj(name) {
+  return { id: uid(), name: name || 'Nyt stævne', venue: '', poolLength: 25, electronicTiming: false,
+           laneNumbers: [], sessions: [], createdAt: now(), updatedAt: now() };
+}
+function addSessionFromParsed(m, parsed, name, source) {
+  var s = { id: uid(), name: name, date: parsed.dateText || '', order: m.sessions.length + 1, currentEventId: null,
+            importedFrom: source, laneNumbers: parsed.laneNumbers.slice(), events: [] };
+  parsed.events.forEach(function (e) {
+    s.events.push({ id: uid(), number: e.number, distance: e.distance, legs: e.legs, stroke: e.stroke, gender: e.gender,
+                    relay: e.relay, heats: e.heats, entries: e.entries.map(function (x) { return Object.assign({}, x); }),
+                    status: 'open', reconciled: false });
+  });
+  s.currentEventId = s.events.length ? s.events[0].id : null;
+  m.sessions.push(s);
+  if (!m.name || m.name === 'Nyt stævne') m.name = parsed.meetName || m.name;
+  if (!m.venue) m.venue = parsed.venue || '';
+  if (m.sessions.length === 1 && parsed.poolLength) m.poolLength = parsed.poolLength;
+  var lanes = {}; (m.laneNumbers || []).concat(parsed.laneNumbers).forEach(function (n) { lanes[n] = 1; });
+  m.laneNumbers = Object.keys(lanes).map(Number).sort(function (a, b) { return a - b; });
+  touchMeet(m);
+  return s;
+}
+function addRecord(ev, heat, lane, type, extra) {
+  var m = curMeet(), s = curSession();
+  var rec = Object.assign({ id: uid(), meetId: m.id, sessionId: s.id, eventId: ev.id, heat: heat, lane: lane, type: type, createdAt: now(), updatedAt: 0 }, extra || {});
+  saveRecord(rec);
+  return rec;
+}
+function removeRecord(rec) { rec.deleted = true; saveRecord(rec); }
+function swimmerName(ev, heat, lane) { var e = entryAt(ev, heat, lane); return e ? e.name : 'tom bane'; }
+function recText(r) {
+  if (r.type === 'DSQ') {
+    var c = DQ_BY_CODE[r.code];
+    return (r.leg ? legText(r) + ': ' : '') + (r.code || 'DSQ') + (c ? ' – ' + c.text : '') + (r.meters != null ? ' · ca. ' + r.meters + ' m' : '');
+  }
+  if (r.type === 'BACKUP') return 'Backuptid' + (r.reason ? ' (' + r.reason + ')' : '');
+  return TYPES[r.type] ? TYPES[r.type].label : r.type;
+}
+function saveAndToast(ev, heat, lane, type, extra) {
+  var rec = addRecord(ev, heat, lane, type, extra);
+  var lbl = { DSQ: 'DSQ', DNS: 'DNS', BACKUP: 'Backuptid', OVER03: '>0,3 s', SPOTON: 'Spot-on' }[type];
+  showToast(lbl + ' gemt – bane ' + lane + ', ' + swimmerName(ev, heat, lane) + (rec.leg ? ' · ' + legText(rec) : ''), function () { removeRecord(rec); renderAll(); });
+  closeSheet();
+  renderAll();
+}
+function gotoEvent(id, heat) {
+  ui.eventId = id; ui.heat = heat || 1;
+  var s = curSession(); if (s) { s.currentEventId = id; saveMeetsLocal(); }
+}
+function finishEvent() {
+  var s = curSession(), ev = curEvent(); if (!s || !ev) return;
+  ev.status = 'done';
+  var idx = s.events.indexOf(ev), next = null, i;
+  for (i = idx + 1; i < s.events.length; i++) if (s.events[i].status !== 'done') { next = s.events[i]; break; }
+  if (!next) for (i = 0; i < idx; i++) if (s.events[i].status !== 'done') { next = s.events[i]; break; }
+  if (next) { ui.eventId = next.id; ui.heat = 1; s.currentEventId = next.id; showToast('Løb ' + ev.number + ' afsluttet'); }
+  else showToast('Alle løb i afsnittet er afsluttet');
+  touchMeet(curMeet());
+}
+
+/* =====================================================================
+   7. TOAST + SHEET HELPERS
+   ===================================================================== */
+var toastTimer = null;
+function showToast(text, undo) {
+  var root = $('#toastRoot'); clearTimeout(toastTimer);
+  root.innerHTML = '<div><span>' + esc(text) + '</span>' + (undo ? '<button class="btn sm" id="toastUndo" data-act="undo">Fortryd</button>' : '') + '</div>';
+  root._undo = undo || null;
+  toastTimer = setTimeout(function () { root.innerHTML = ''; root._undo = null; }, 6500);
+}
+function closeSheet() { ui.sheet = null; renderSheet(); }
+
+/* =====================================================================
+   8. VIEWS
+   ===================================================================== */
+function confirmBtn(key, label, act, cls, attrs) {
+  var on = ui.confirmKey === key;
+  return '<button class="btn sm ' + (on ? 'danger' : (cls || '')) + '" data-act="' + act + '" data-confirm="' + esc(key) + '" ' + (attrs || '') + '>' + (on ? 'Bekræft slet' : label) + '</button>';
+}
+function renderAll() { renderHeader(); renderView(); renderSheet(); }
+function renderHeader() {
+  var m = curMeet();
+  $('#brandMeet').textContent = m ? m.name : 'Intet stævne valgt';
+  var map = { setup: 'tabSetup', run: 'tabRun', recon: 'tabRecon', stats: 'tabStats' };
+  Object.keys(map).forEach(function (k) { $('#' + map[k]).setAttribute('aria-selected', ui.tab === k ? 'true' : 'false'); });
+  updateChip();
+}
+function renderView() {
+  ensureSelection();
+  var v = $('#view'), width = v.clientWidth;
+  var h;
+  if (ui.tab === 'setup') h = viewSetup();
+  else if (ui.tab === 'run') h = viewRun();
+  else if (ui.tab === 'recon') h = viewRecon();
+  else h = viewStats(width);
+  v.innerHTML = h;
+  if (ui.tab === 'run') {
+    var act = v.querySelector('.ev-chip.act'), box = v.querySelector('.chips');
+    if (act && box) box.scrollLeft = act.offsetLeft - box.clientWidth / 2 + act.clientWidth / 2;
+  }
+}
+function needMeet(msg) {
+  return '<div class="card empty"><p>' + esc(msg) + '</p><button class="btn primary" data-act="tab" data-tab="setup" id="btnToSetup">Gå til Opsætning</button></div>';
+}
+function sessionSelect(id) {
+  var m = curMeet();
+  if (!m || m.sessions.length < 1) return '';
+  return '<div class="field"><label for="' + id + '">Afsnit</label><select id="' + id + '" data-chg="session">' +
+    m.sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === ui.sessionId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') +
+    '</select></div>';
+}
+
+/* ---------- Opsætning ---------- */
+function sessionStats(s) {
+  var sw = 0, hs = 0;
+  s.events.forEach(function (e) { sw += e.entries.length; hs += e.heats; });
+  return { events: s.events.length, heats: hs, swimmers: sw };
+}
+function viewSetup() {
+  var m = curMeet(), h = '';
+  h += '<section class="card"><div class="row between"><h2>Stævner</h2><div class="row gap">' +
+    '<button class="btn primary" id="btnNewMeet" data-act="newMeet">Nyt stævne</button></div></div>';
+  var ms = liveMeets();
+  if (!ms.length) h += '<div class="empty">Ingen stævner endnu. Opret et nyt stævne og tilføj startlisten for første afsnit (PDF fra Swimify eller indsat tekst).</div>';
+  else {
+    h += '<div class="list" style="margin-top:10px">' + ms.map(function (x) {
+      var ev = 0; x.sessions.forEach(function (s) { ev += s.events.length; });
+      return '<button class="item' + (m && x.id === m.id ? ' sel' : '') + '" data-act="selMeet" data-id="' + esc(x.id) + '" style="text-align:left;cursor:pointer;width:100%">' +
+        '<span class="grow"><span class="t" style="display:block">' + esc(x.name) + '</span><span class="small muted">' +
+        x.sessions.length + ' afsnit · ' + ev + ' løb' + (x.electronicTiming ? ' · el-tid' : '') + '</span></span>' +
+        (m && x.id === m.id ? '<span class="pill done">Valgt</span>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  h += '</section>';
+  if (!m) return h;
+
+  h += '<section class="card"><h2>Stævne</h2>' +
+    '<div class="field" style="margin-top:8px"><label for="inpMeetName">Navn</label><input type="text" id="inpMeetName" data-chg="meetName" value="' + esc(m.name) + '"></div>' +
+    '<div class="row"><div class="field grow"><label for="selPool">Bassin</label><select id="selPool" data-chg="pool">' +
+    [25, 50].map(function (n) { return '<option value="' + n + '"' + (poolLen(m) === n ? ' selected' : '') + '>' + n + ' m</option>'; }).join('') + '</select></div>' +
+    '<label class="switch grow" for="chkEl"><input type="checkbox" id="chkEl" data-chg="el"' + (m.electronicTiming ? ' checked' : '') + '><span>El-tid <span class="small muted">(Backuptid, &gt;0,3 s, Spot-on)</span></span></label></div>' +
+    (m.venue ? '<p class="small muted">Sted: ' + esc(m.venue) + '</p>' : '') +
+    '<div class="row" style="margin-top:6px">' + confirmBtn('delMeet:' + m.id, 'Slet stævne', 'delMeet', 'ghost', 'data-id="' + esc(m.id) + '"') + '</div></section>';
+
+  h += '<section class="card"><div class="row between"><h2>Afsnit</h2><button class="btn primary" id="btnAddSession" data-act="impOpen">Tilføj afsnit</button></div>';
+  if (!m.sessions.length) h += '<p class="muted" style="margin-top:8px">Ingen afsnit endnu – tilføj en startliste (PDF eller indsat tekst).</p>';
+  else {
+    h += '<div class="list" style="margin-top:10px">' + m.sessions.map(function (s) {
+      var st = sessionStats(s);
+      return '<div class="item" style="flex-wrap:wrap"><div class="grow"><label class="lbl" for="inpSess-' + esc(s.id) + '">Navn</label>' +
+        '<input type="text" id="inpSess-' + esc(s.id) + '" data-chg="sessName" data-id="' + esc(s.id) + '" value="' + esc(s.name) + '">' +
+        '<div class="small muted" style="margin-top:4px">' + esc(s.date) + (s.date ? ' · ' : '') + st.events + ' løb · ' + st.heats + ' heats · ' + st.swimmers + ' svømmere' +
+        '</div></div>' +
+        confirmBtn('delSess:' + s.id, 'Slet', 'delSession', 'ghost', 'data-id="' + esc(s.id) + '"') + '</div>';
+    }).join('') + '</div>';
+  }
+  h += '</section>';
+  if (ui.imp) h += viewImport();
+  return h;
+}
+function viewImport() {
+  var im = ui.imp, p = im.parsed, h = '<section class="card" id="impCard"><h2>Tilføj afsnit</h2>';
+  h += '<div class="field" style="margin-top:8px"><label for="impFile">PDF-startliste (Swimify)</label><input type="file" id="impFile" accept="application/pdf,.pdf" data-chg="impFile"></div>';
+  h += '<div class="field"><label for="impUrl">Link til startliste</label><input type="text" id="impUrl" disabled placeholder="https://…"></div>' +
+    '<p class="small muted">Import fra link kommer i webhotel-versionen (kræver server). Brug PDF eller indsæt tekst her.</p>';
+  h += '<div class="field"><label for="impText">Eller indsæt tekst kopieret fra PDF\'en</label><textarea id="impText" data-input="impText" placeholder="Startliste&#10;Stævnenavn&#10;Løb 1, 50m Butterfly Damer Final 1 (4)&#10;…">' + esc(im.text || '') + '</textarea></div>' +
+    '<button class="btn" id="btnParseText" data-act="impParseText">Læs tekst</button>';
+  if (im.busy) h += '<p class="muted" style="margin-top:8px">Læser PDF…</p>';
+  if (im.error) h += '<div class="err">' + esc(im.error) + '</div>';
+  if (p) {
+    var sw = 0, hs = 0; p.events.forEach(function (e) { sw += e.entries.length; hs += e.heats; });
+    h += '<h3 style="margin-top:14px">Forhåndsvisning</h3><div class="kv">' +
+      '<div><b>' + p.events.length + '</b><span>løb</span></div><div><b>' + hs + '</b><span>heats</span></div><div><b>' + sw + '</b><span>svømmere</span></div>' +
+      '<div><b>' + (p.laneNumbers.length ? p.laneNumbers[0] + '–' + p.laneNumbers[p.laneNumbers.length - 1] : '–') + '</b><span>baner</span></div></div>' +
+      '<p><b>' + esc(p.meetName || '(intet stævnenavn fundet)') + '</b><br><span class="muted small">' + esc(p.venue) + (p.poolLength ? ' · ' + p.poolLength + ' m' : '') + (p.dateText ? ' · ' + esc(p.dateText) : '') + '</span></p>';
+    h += '<div class="field"><label for="impName">Navn på afsnit</label><input type="text" id="impName" data-input="impName" value="' + esc(im.name) + '"></div>' +
+      '<div class="row"><button class="btn primary" id="btnImpSave" data-act="impSave">Gem afsnit</button><button class="btn ghost" id="btnImpCancel" data-act="impCancel">Annuller</button></div>';
+  } else {
+    h += '<div class="row" style="margin-top:10px"><button class="btn ghost" id="btnImpCancel" data-act="impCancel">Luk</button></div>';
+  }
+  return h + '</section>';
+}
+function setParsed(text, source) {
+  var im = ui.imp || (ui.imp = {});
+  im.busy = false; im.error = ''; im.source = source;
+  var p;
+  try { p = parseSwimifyText(text); } catch (e) { p = null; }
+  if (!p || !p.events.length) { im.parsed = null; im.error = 'Fandt ingen løb i teksten. Tjek at det er en Swimify-startliste (linjer som "Løb 1, 50m Butterfly Damer Final 1 (4)").'; return; }
+  im.parsed = p;
+  var m = curMeet();
+  im.name = 'Afsnit ' + ((m ? m.sessions.length : 0) + 1);
+}
+
+/* ---------- Afvikling ---------- */
+function viewRun() {
+  var m = curMeet();
+  if (!m) return needMeet('Vælg eller opret et stævne først.');
+  var s = curSession();
+  if (!s) return needMeet('Stævnet har ingen afsnit endnu. Tilføj en startliste i Opsætning.');
+  var ev = curEvent();
+  var recs = liveRecs(m.id), cnt = {};
+  recs.forEach(function (r) { cnt[r.eventId] = (cnt[r.eventId] || 0) + 1; });
+  var h = sessionSelect('selSessionRun');
+  h += '<div class="chips" id="evChips" role="group" aria-label="Løb">' + s.events.map(function (e) {
+    return '<button class="ev-chip' + (e.status === 'done' ? ' done' : '') + (ev && e.id === ev.id ? ' act' : '') + '" data-act="selEvent" data-id="' + esc(e.id) + '" aria-label="Løb ' + e.number + (e.status === 'done' ? ' afsluttet' : '') + '">' +
+      e.number + '<small>' + (e.status === 'done' ? 'afsluttet' : 'åben') + (cnt[e.id] ? ' · ' + cnt[e.id] : '') + '</small></button>';
+  }).join('') + '</div>';
+  if (!ev) return h + '<div class="card empty">Ingen løb i afsnittet.</div>';
+  var idx = s.events.indexOf(ev);
+  h += '<div class="card"><div class="ev-head"><button class="btn arrow" id="btnPrevEv" data-act="prevEv" aria-label="Forrige løb"' + (idx <= 0 ? ' disabled' : '') + '>&#8249;</button>' +
+    '<div class="ev-title"><h2>Løb ' + ev.number + ' · ' + esc(evLabel(ev)) + '</h2><div>heat ' + ui.heat + '/' + ev.heats + (ev.status === 'done' ? ' · <span class="pill done">afsluttet</span>' : '') + '</div></div>' +
+    '<button class="btn arrow" id="btnNextEv" data-act="nextEv" aria-label="Næste løb"' + (idx >= s.events.length - 1 ? ' disabled' : '') + '>&#8250;</button></div>';
+  h += '<div class="seg" role="group" aria-label="Heat">';
+  for (var i = 1; i <= ev.heats; i++) h += '<button data-act="selHeat" data-heat="' + i + '" aria-pressed="' + (i === ui.heat) + '">Heat ' + i + '</button>';
+  h += '</div>';
+  var lanes = (s.laneNumbers && s.laneNumbers.length) ? s.laneNumbers : (m.laneNumbers || []);
+  h += '<div class="lanes">' + lanes.map(function (ln) {
+    var en = entryAt(ev, ui.heat, ln), rs = laneRecs(ev, ui.heat, ln);
+    var badges = rs.map(function (r) { return '<span class="badge ' + r.type + '">' + esc(TYPES[r.type] ? TYPES[r.type].label : r.type) + (r.type === 'DSQ' && r.code ? ' ' + esc(r.code.replace('SW ', '')) : '') + (r.leg ? ' · ' + r.leg + '.sv' : '') + '</span>'; }).join('');
+    return '<button class="lane' + (en ? '' : ' empty') + '" data-act="openLane" data-lane="' + ln + '" aria-label="Bane ' + ln + ' ' + (en ? esc(en.name) : 'tom') + '">' +
+      '<span class="lane-no">' + ln + '</span><span class="lane-body">' +
+      (en ? '<span class="lane-name">' + esc(en.name) + '</span><span class="lane-club">' + esc(en.club) + (en.birthYear ? ' · ' + en.birthYear : '') + '</span>' : '<span class="lane-name">Tom bane</span>') +
+      (badges ? '<span class="badges">' + badges + '</span>' : '') + '</span></button>';
+  }).join('') + '</div>';
+  h += ev.status === 'done'
+    ? '<button class="btn" id="btnReopen" data-act="reopenEv">Genåbn løb</button>'
+    : '<button class="btn primary" id="btnFinish" data-act="finishEv" style="width:100%">Afslut løb</button>';
+  return h + '</div>';
+}
+
+/* ---------- Lane sheet / DSQ picker ---------- */
+/* Når en dialog åbnes/skifter trin, eller lukkes, scrolles den ind i synsfeltet (også i en høj artifact-ramme). */
+var lastSheetKey = '';
+function renderSheet() {
+  renderSheetInner();
+  var sh = ui.sheet, key = sh ? sh.kind + ':' + sh.step : '';
+  if (key === lastSheetKey) return;
+  var wasOpen = !!lastSheetKey;
+  lastSheetKey = key;
+  var target = sh ? $('#sheetRoot .sheet') : (wasOpen ? ($('#toastRoot').firstChild ? $('#toastRoot') : $('#app')) : null);
+  if (target) { try { target.scrollIntoView({ block: 'start' }); } catch (e) { /* ignore */ } }
+}
+function renderSheetInner() {
+  var root = $('#sheetRoot'), sh = ui.sheet;
+  document.body.classList.toggle('lock', !!sh);
+  if (!sh) { root.innerHTML = ''; return; }
+  var s = curSession(), ev = null;
+  if (s) s.events.forEach(function (e) { if (e.id === sh.eventId) ev = e; });
+  if (!ev) { ui.sheet = null; root.innerHTML = ''; document.body.classList.remove('lock'); return; }
+  var en = entryAt(ev, sh.heat, sh.lane);
+  var title = 'Bane ' + sh.lane + (en ? ' · ' + en.name : ' · tom bane');
+  var h = '';
+  if (sh.kind === 'lane') {
+    var rs = laneRecs(ev, sh.heat, sh.lane), m = curMeet();
+    var have = {}; rs.forEach(function (r) { have[r.type] = true; });
+    h = '<div class="sheet-back" data-act="closeSheet" data-back="1"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+      '<div class="row between"><div class="grow"><h2>' + esc(title) + '</h2><div class="small muted">Løb ' + ev.number + ' · ' + esc(evLabel(ev)) + ' · heat ' + sh.heat + (en ? ' · ' + esc(en.club) : '') + '</div></div>' +
+      '<button class="btn" id="btnSheetClose" data-act="closeSheet">Luk</button></div>';
+    if (sh.step === 'backup') {
+      h += '<h3 style="margin-top:14px">Årsag til backuptid</h3><div class="actions"><button class="btn" id="btnReasonPlade" data-act="backupReason" data-reason="Manglende pladetid">Manglende pladetid</button>' +
+        '<button class="btn" id="btnReasonAndet" data-act="backupReason" data-reason="Andet">Andet</button></div>' +
+        '<button class="btn ghost" id="btnBackupBack" data-act="laneMenu">Tilbage</button>';
+    } else {
+      if (!en) h += '<p class="note">Tom bane – ingen svømmer på startlisten.</p>';
+      h += '<div class="actions">';
+      if (en) {
+        h += '<button class="btn danger" id="btnDsq" data-act="dsqOpen"' + (have.DSQ ? ' disabled' : '') + '>DSQ' + (have.DSQ ? ' (registreret)' : '') + '</button>' +
+          '<button class="btn" id="btnDns" data-act="laneDns"' + (have.DNS ? ' disabled' : '') + '>DNS' + (have.DNS ? ' (registreret)' : '') + '</button>';
+      }
+      if (m.electronicTiming) {
+        h += '<button class="btn" id="btnBackup" data-act="backupOpen"' + (have.BACKUP ? ' disabled' : '') + '>Backuptid' + (have.BACKUP ? ' (registreret)' : '') + '</button>' +
+          '<button class="btn" id="btnOver03" data-act="laneAdd" data-type="OVER03"' + (have.OVER03 ? ' disabled' : '') + '>&gt;0,3 s' + (have.OVER03 ? ' (registreret)' : '') + '</button>' +
+          '<button class="btn" id="btnSpot" data-act="laneAdd" data-type="SPOTON"' + (have.SPOTON ? ' disabled' : '') + '>Spot-on' + (have.SPOTON ? ' (registreret)' : '') + '</button>';
+      }
+      h += '</div>';
+      h += '<h3>Registreret på banen</h3>';
+      if (!rs.length) h += '<p class="muted small">Ingen registreringer.</p>';
+      else h += rs.map(function (r) {
+        return '<div class="rec-row"><span class="badge ' + r.type + '">' + esc(TYPES[r.type].label) + '</span><span class="grow small">' + esc(recText(r)) + '</span>' +
+          confirmBtn('delRec:' + r.id, 'Slet', 'delRec', 'ghost', 'data-id="' + esc(r.id) + '"') + '</div>';
+      }).join('');
+    }
+    h += '</div></div>';
+    root.innerHTML = h;
+    var f = root.querySelector('.actions .btn:not([disabled])'); if (f && !sh.focused) { f.focus(); sh.focused = true; }
+    return;
+  }
+  /* DSQ picker */
+  var mm = curMeet();
+  h = '<div class="sheet-back"><div class="sheet full" role="dialog" aria-modal="true" aria-label="Vælg diskkode">' +
+    '<div class="sheet-top"><button class="btn" id="btnDqBack" data-act="' + (sh.step === 'meters' ? 'dqBack' : 'laneMenu') + '">&#8249; Tilbage</button>' +
+    '<div class="grow"><b>DSQ · ' + esc(title) + '</b><div class="small muted">Løb ' + ev.number + ' · ' + esc(evLabel(ev)) + ' · heat ' + sh.heat + '</div></div>' +
+    '<button class="btn" id="btnDqClose" data-act="closeSheet">Luk</button></div>';
+  if (sh.step === 'meters') {
+    var c = DQ_BY_CODE[sh.code], pl = poolLen(mm), relay = isRelay(ev);
+    var n = Math.max(1, Math.round(legDist(ev) / pl)), base = relay && sh.leg ? (sh.leg - 1) * legDist(ev) : 0;
+    var meters = sh.noMeters ? null : dqMeters(sh, pl, ev);
+    h += '<div class="sheet-body"><div class="item sel"><b>' + esc(sh.code) + '</b><span class="grow">' + esc(c ? c.text : '') + '</span></div>';
+    if (relay) {
+      var legBtns = '';
+      for (var g = 1; g <= ev.legs; g++) {
+        legBtns += '<button data-act="dqLeg" data-leg="' + g + '" id="btnLeg' + g + '" aria-pressed="' + (sh.leg === g) + '"' + (legAllowed(sh.code, g) ? '' : ' disabled') + '>' + esc(legName(ev, g)) +
+          '<span class="small" style="display:block;font-weight:400">' + ((g - 1) * legDist(ev)) + '–' + (g * legDist(ev)) + ' m</span></button>';
+      }
+      h += '<h3 style="margin-top:14px">Hvilken svømmer på holdet?</h3><div class="opt">' + legBtns + '</div>' +
+        '<div class="field"><label for="dqSwimmer">Svømmerens navn <span class="muted small">(valgfrit)</span></label>' +
+        '<input type="text" id="dqSwimmer" data-input="dqSwimmer" autocomplete="off" value="' + esc(sh.swimmer || '') + '"></div>';
+    }
+    if (sh.noMeters) {
+      h += '<div class="row" style="margin-top:12px"><button class="btn danger" id="btnDqSave" data-act="dqSave"' + (relay && !sh.leg ? ' disabled' : '') + '>Gem DSQ</button></div></div>';
+      h += '<div class="sheet-foot">Koder: World Aquatics svømmeregler + DSU Supplerende Stævnereglement (aug. 2026)</div></div></div>';
+      root.innerHTML = h;
+      return;
+    }
+    if (relay && !sh.leg) {
+      h += '<p class="muted small">Vælg svømmer for at angive meter.</p></div>';
+      h += '<div class="sheet-foot">Koder: World Aquatics svømmeregler + DSU Supplerende Stævnereglement (aug. 2026)</div></div></div>';
+      root.innerHTML = h;
+      return;
+    }
+    var opts = '';
+    for (var L = 1; L <= n; L++) opts += '<button data-act="dqLen" data-len="' + L + '" aria-pressed="' + (sh.length === L) + '">' + L + '. længde (' + (base + (L - 1) * pl) + '–' + (base + L * pl) + ' m)</button>';
+    h += '<h3 style="margin-top:14px">Hvilken længde' + (relay ? ' af ' + sh.leg + '. svømmers tur' : '') + '?</h3><div class="opt">' + opts + '</div>';
+    if (sh.length) {
+      var L1 = sh.length;
+      var posList = [{ k: 'start', l: L1 === 1 ? (relay && sh.leg > 1 ? 'Skifte/udspring' : 'Start/udspring') : 'Efter vending' }, { k: '5', l: '~5 m' }, { k: 'mid', l: 'Midt' }, { k: 'pre', l: 'Før vending' }, { k: 'end', l: 'Vending/mål' }];
+      h += '<h3>Hvor i længden?</h3><div class="opt">' + posList.map(function (p) {
+        return '<button data-act="dqPos" data-pos="' + p.k + '" aria-pressed="' + (sh.pos === p.k) + '">' + p.l + '</button>';
+      }).join('') + '</div>';
+    }
+    h += (meters != null ? '<div class="meters">ca. ' + meters + ' m</div>' : '') +
+      '<div class="row"><button class="btn danger" id="btnDqSave" data-act="dqSave"' + (meters == null ? ' disabled' : '') + '>Gem DSQ</button>' +
+      '<button class="btn" id="btnDqSkip" data-act="dqSkip">Spring over meter</button></div></div>';
+  } else {
+    h += '<div class="sheet-body"><div class="field"><label for="dqSearch">Søg kode eller tekst</label>' +
+      '<input type="search" id="dqSearch" data-input="dqSearch" autocomplete="off" placeholder="fx vending, tyvstart, SW 7" value="' + esc(sh.q || '') + '"></div><div id="dqList">' + dqListHtml(sh, ev) + '</div></div>';
+  }
+  h += '<div class="sheet-foot">Koder: World Aquatics svømmeregler + DSU Supplerende Stævnereglement (aug. 2026)</div></div></div>';
+  root.innerHTML = h;
+  if (sh.step !== 'meters' && !sh.focused) { var q = $('#dqSearch'); if (q) q.focus({ preventScroll: true }); sh.focused = true; }
+}
+function dqMeters(sh, pl, ev) {
+  if (!sh.length || !sh.pos) return null;
+  var off = { start: 0, '5': 5, mid: Math.round(pl / 2), pre: pl - 5, end: pl }[sh.pos];
+  var base = isRelay(ev) && sh.leg ? (sh.leg - 1) * legDist(ev) : 0;
+  return base + (sh.length - 1) * pl + off;
+}
+/* ---- Holdkap: hvilken svømmer (tur) ---- */
+var MEDLEY_RELAY_ORDER = ['ryg', 'bryst', 'butterfly', 'fri'];
+function isRelay(ev) { return !!(ev && ev.relay && ev.legs > 1); }
+function legDist(ev) { return isRelay(ev) ? ev.distance / ev.legs : ev.distance; }
+function legName(ev, i) {
+  var s = i + '. svømmer';
+  if (isRelay(ev) && /medley/i.test(ev.stroke) && ev.legs === 4) s += ' · ' + MEDLEY_RELAY_ORDER[i - 1];
+  return s;
+}
+function legAllowed(code, i) { return !((code === '10.4.4' || code === '10.4.5') && i === 1); }   /* skifte-koder: aldrig 1. svømmer */
+function defaultLeg(c, ev) { return c && c.group === 'Start' ? 1 : (ev.legs === 1 ? 1 : null); }
+function relayExtra(sh, ev) {
+  if (!isRelay(ev)) return {};
+  var o = { leg: sh.leg };
+  var nm = String(sh.swimmer || '').trim();
+  if (nm) o.swimmer = nm.slice(0, 80);
+  return o;
+}
+function legText(r) {
+  if (!r.leg) return '';
+  return r.leg + '. svømmer' + (r.swimmer ? ' (' + r.swimmer + ')' : '');
+}
+function norm(s) {
+  return String(s || '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+function dqListHtml(sh, ev) {
+  var toks = norm(sh.q).split(/\s+/).filter(Boolean), searching = toks.length > 0;
+  var sg = STROKE_GROUP[ev.stroke] || '';
+  var open = sh.open || (sh.open = {});
+  var h = '', any = false;
+  GROUPS.forEach(function (g) {
+    var items = DQ_CODES.filter(function (c) {
+      if (c.group !== g) return false;
+      if (!searching) return true;
+      var hay = norm(c.code + ' ' + c.group + ' ' + (c.area || '') + ' ' + c.text);
+      return toks.every(function (t) { return hay.indexOf(t) !== -1; });
+    });
+    if (!items.length) return;
+    any = true;
+    var isOpen = searching || (open[g] !== undefined ? open[g] : (g === sg || (ev.relay && g === 'Holdkap')));
+    h += '<div class="grp"><button class="grp-h" data-act="dqGroup" data-group="' + esc(g) + '" aria-expanded="' + isOpen + '"><span>' + esc(g) + ' <span class="muted small">(' + items.length + ')</span></span><span>' + (isOpen ? '&#9662;' : '&#9656;') + '</span></button>';
+    if (isOpen) h += items.map(function (c) {
+      return '<button class="code" data-act="dqPick" data-code="' + esc(c.code) + '"><b>' + esc(c.code) + '</b><span>' + esc(c.text) + (c.area ? '<span class="small muted" style="display:block">' + esc(c.area) + '</span>' : '') + '</span></button>';
+    }).join('');
+    h += '</div>';
+  });
+  return any ? h : '<p class="muted">Ingen koder matcher søgningen.</p>';
+}
+
+/* ---------- Afstemning ---------- */
+function eventCounts(ev, recs) {
+  var dns = 0, dsq = 0;
+  recs.forEach(function (r) { if (r.eventId === ev.id) { if (r.type === 'DNS') dns++; else if (r.type === 'DSQ') dsq++; } });
+  var sw = ev.entries.length;
+  return { sw: sw, dns: dns, dsq: dsq, fin: sw - dns - dsq };
+}
+function viewRecon() {
+  var m = curMeet();
+  if (!m) return needMeet('Vælg eller opret et stævne først.');
+  var s = curSession();
+  if (!s) return needMeet('Stævnet har ingen afsnit endnu.');
+  var recs = liveRecs(m.id);
+  var tot = { sw: 0, dns: 0, dsq: 0, fin: 0 }, ok = 0;
+  var rows = s.events.map(function (e) {
+    var c = eventCounts(e, recs);
+    tot.sw += c.sw; tot.dns += c.dns; tot.dsq += c.dsq; tot.fin += c.fin; if (e.reconciled) ok++;
+    var out = '<tr class="clk' + (c.fin < 0 ? ' bad' : '') + '" data-act="rowToggle" data-id="' + esc(e.id) + '"><td><b>' + e.number + '</b></td>' +
+      '<td class="l">' + esc(evLabel(e)) + '<br><span class="pill' + (e.status === 'done' ? ' done' : '') + '">' + (e.status === 'done' ? 'Afsluttet' : 'Åben') + '</span></td>' +
+      '<td>' + c.sw + '</td><td>' + c.dns + '</td><td>' + c.dsq + '</td><td><b>' + c.fin + '</b></td>' +
+      '<td><button class="btn sm' + (e.reconciled ? ' primary' : '') + '" data-act="reconToggle" data-id="' + esc(e.id) + '" aria-pressed="' + (!!e.reconciled) + '" aria-label="Afstemt løb ' + e.number + '">' + (e.reconciled ? 'Afstemt &#10003;' : 'Afstem') + '</button></td></tr>';
+    if (ui.expandEv === e.id) {
+      var rs = recs.filter(function (r) { return r.eventId === e.id; }).sort(function (a, b) { return a.heat - b.heat || a.lane - b.lane; });
+      out += '<tr><td colspan="7" class="l" style="background:var(--surface2)">' +
+        (rs.length ? rs.map(function (r) { return '<div class="rec-row"><span class="badge ' + r.type + '">' + esc(TYPES[r.type].label) + '</span><span class="small grow">Heat ' + r.heat + ', bane ' + r.lane + ' · ' + esc(swimmerName(e, r.heat, r.lane)) + ' · ' + esc(recText(r)) + '</span></div>'; }).join('') : '<p class="muted small">Ingen registreringer i dette løb.</p>') +
+        '<button class="btn sm" style="margin-top:8px" data-act="gotoRun" data-id="' + esc(e.id) + '">Gå til løbet i Afvikling</button></td></tr>';
+    }
+    return out;
+  }).join('');
+  return sessionSelect('selSessionRecon') +
+    '<div class="card"><div class="row between"><h2>Afstemning</h2><span class="muted small">' + ok + ' af ' + s.events.length + ' løb afstemt</span></div>' +
+    '<div class="tw"><table><thead><tr><th>Løb</th><th class="l">Disciplin</th><th>Svøm.</th><th>DNS</th><th>DSQ</th><th>Gnm.</th><th>Afstemt</th></tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td></td><td class="l">I alt</td><td>' + tot.sw + '</td><td>' + tot.dns + '</td><td>' + tot.dsq + '</td><td>' + tot.fin + '</td><td></td></tr></tfoot></table></div>' +
+    '<p class="small muted" style="margin-top:8px">Svømmere = antal på startlisten (tomme baner tælles ikke). Gennemført = svømmere − DNS − DSQ. Tryk på en række for at se registreringerne.</p></div>';
+}
+
+/* ---------- Statistik ---------- */
+function calcStats(m, sessionIds) {
+  var evMap = {};
+  m.sessions.forEach(function (s) { s.events.forEach(function (e) { evMap[e.id] = e; }); });
+  var st = { DSQ: 0, DNS: 0, BACKUP: 0, OVER03: 0, SPOTON: 0, backupPlade: 0, backupAndet: 0, byCode: {}, byGroup: {}, gender: { Damer: 0, Herrer: 0, Mix: 0 } };
+  liveRecs(m.id).forEach(function (r) {
+    if (sessionIds && sessionIds.indexOf(r.sessionId) === -1) return;
+    if (!(r.type in st)) return;
+    st[r.type]++;
+    if (r.type === 'BACKUP') { if (r.reason === 'Manglende pladetid') st.backupPlade++; else st.backupAndet++; }
+    if (r.type === 'DSQ') {
+      var ev = evMap[r.eventId], g = ev ? ev.gender : 'Mix';
+      if (!(g in st.gender)) g = 'Mix';
+      st.gender[g]++;
+      var code = r.code || '(uden kode)';
+      var bc = st.byCode[code] || (st.byCode[code] = { Damer: 0, Herrer: 0, Mix: 0, total: 0 });
+      bc[g]++; bc.total++;
+      var grp = DQ_BY_CODE[r.code] ? DQ_BY_CODE[r.code].group : 'Uden kode';
+      var bg = st.byGroup[grp] || (st.byGroup[grp] = { Damer: 0, Herrer: 0, Mix: 0, total: 0 });
+      bg[g]++; bg.total++;
+    }
+  });
+  return st;
+}
+function viewStats(width) {
+  var m = curMeet();
+  if (!m) return needMeet('Vælg eller opret et stævne først.');
+  if (!m.sessions.length) return needMeet('Stævnet har ingen afsnit endnu.');
+  if (ui.statScope !== 'all' && !m.sessions.some(function (s) { return s.id === ui.statScope; })) ui.statScope = 'all';
+  var ids = ui.statScope === 'all' ? null : [ui.statScope];
+  var st = calcStats(m, ids), el = m.electronicTiming;
+  var h = '<div class="field"><label for="selScope">Visning</label><select id="selScope" data-chg="scope"><option value="all"' + (ui.statScope === 'all' ? ' selected' : '') + '>Hele stævnet</option>' +
+    m.sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (ui.statScope === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>';
+  h += '<div class="tiles">' +
+    '<div class="tile" style="border-left-color:var(--dsq)"><b>' + st.DSQ + '</b><span>DSQ</span><small>D ' + st.gender.Damer + ' · H ' + st.gender.Herrer + ' · Mix ' + st.gender.Mix + '</small></div>' +
+    '<div class="tile" style="border-left-color:var(--dns)"><b>' + st.DNS + '</b><span>DNS</span></div>';
+  if (el) {
+    h += '<div class="tile" style="border-left-color:var(--c-backup)"><b>' + st.BACKUP + '</b><span>Backuptid</span><small>Pladetid ' + st.backupPlade + ' · Andet ' + st.backupAndet + '</small></div>' +
+      '<div class="tile" style="border-left-color:var(--c-over)"><b>' + st.OVER03 + '</b><span>&gt;0,3 s afvigelse</span></div>' +
+      '<div class="tile" style="border-left-color:var(--c-spot)"><b>' + st.SPOTON + '</b><span>Spot-on</span></div>';
+  }
+  h += '</div>';
+  var codes = Object.keys(st.byCode).sort(function (a, b) { return st.byCode[b].total - st.byCode[a].total || a.localeCompare(b); });
+  h += '<div class="card"><h3>DSQ pr. kode</h3>' + (codes.length ? '<div class="tw"><table><thead><tr><th>Kode</th><th class="l">Tekst</th><th>Damer</th><th>Herrer</th><th>Mix</th><th>I alt</th></tr></thead><tbody>' +
+    codes.map(function (c) {
+      var b = st.byCode[c], d = DQ_BY_CODE[c];
+      return '<tr><td><b>' + esc(c) + '</b></td><td class="l small">' + esc(d ? d.text : '–') + '</td><td>' + b.Damer + '</td><td>' + b.Herrer + '</td><td>' + b.Mix + '</td><td><b>' + b.total + '</b></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted">Ingen DSQ registreret endnu.</p>') + '</div>';
+  var grps = Object.keys(st.byGroup).sort(function (a, b) { return st.byGroup[b].total - st.byGroup[a].total || a.localeCompare(b); });
+  h += '<div class="card"><h3>DSQ pr. regelområde</h3>' + (grps.length ? '<div class="tw"><table><thead><tr><th>Område</th><th>Damer</th><th>Herrer</th><th>Mix</th><th>I alt</th></tr></thead><tbody>' +
+    grps.map(function (g) {
+      var b = st.byGroup[g];
+      return '<tr><td><b>' + esc(g) + '</b></td><td>' + b.Damer + '</td><td>' + b.Herrer + '</td><td>' + b.Mix + '</td><td><b>' + b.total + '</b></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted">Ingen DSQ registreret endnu.</p>') + '</div>';
+
+  /* charts across afsnit */
+  var per = m.sessions.map(function (s) { return calcStats(m, [s.id]); });
+  var cats = m.sessions.map(function (s) { return s.name; });
+  var w = Math.max(260, Math.floor((width || 360) - 30));
+  var series = [{ label: 'DSQ', color: 'var(--dsq)', vals: per.map(function (p) { return p.DSQ; }) },
+                { label: 'DNS', color: 'var(--dns)', vals: per.map(function (p) { return p.DNS; }) }];
+  if (el) {
+    series.push({ label: 'Backuptid', color: 'var(--c-backup)', vals: per.map(function (p) { return p.BACKUP; }) });
+    series.push({ label: '>0,3 s', color: 'var(--c-over)', vals: per.map(function (p) { return p.OVER03; }) });
+    series.push({ label: 'Spot-on', color: 'var(--c-spot)', vals: per.map(function (p) { return p.SPOTON; }) });
+  }
+  h += '<div class="card"><h3>Hændelser pr. afsnit</h3>' + legend(series) + barChart(w, cats, series, false, 'Søjlediagram: hændelser pr. afsnit') + '</div>';
+  var gs = [{ label: 'Damer', color: 'var(--g-d)', vals: per.map(function (p) { return p.gender.Damer; }) },
+            { label: 'Herrer', color: 'var(--g-h)', vals: per.map(function (p) { return p.gender.Herrer; }) },
+            { label: 'Mix', color: 'var(--g-m)', vals: per.map(function (p) { return p.gender.Mix; }) }];
+  h += '<div class="card"><h3>DSQ fordelt på køn pr. afsnit</h3>' + legend(gs) + barChart(w, cats, gs, true, 'Stablet søjlediagram: DSQ fordelt på køn pr. afsnit') + '</div>';
+  return h;
+}
+
+/* =====================================================================
+   9. CHARTS (inline SVG)
+   ===================================================================== */
+function legend(series) {
+  return '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + esc(s.label) + '</span>'; }).join('') + '</div>';
+}
+function niceScale(max) {
+  if (max <= 0) return { max: 4, step: 1 };
+  var raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), nm = raw / mag;
+  var step = (nm <= 1 ? 1 : nm <= 2 ? 2 : nm <= 5 ? 5 : 10) * mag;
+  return { max: Math.ceil(max / step) * step, step: step };
+}
+function barChart(W, cats, series, stacked, label) {
+  var H = 240, ml = 30, mr = 8, mt = 16, mb = 34, pw = W - ml - mr, ph = H - mt - mb, n = cats.length;
+  var maxV = 0;
+  cats.forEach(function (_, i) {
+    if (stacked) { var t = 0; series.forEach(function (s) { t += s.vals[i]; }); maxV = Math.max(maxV, t); }
+    else series.forEach(function (s) { maxV = Math.max(maxV, s.vals[i]); });
+  });
+  var sc = niceScale(maxV);
+  function y(v) { return mt + ph - (v / sc.max) * ph; }
+  var g = '';
+  for (var v = 0; v <= sc.max + 1e-9; v += sc.step) {
+    g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (ml - 5) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + Math.round(v * 100) / 100 + '</text>';
+  }
+  var gw = pw / n, maxc = Math.max(3, Math.floor(gw / 6.2));
+  cats.forEach(function (c, i) {
+    var cx = ml + gw * i + gw / 2;
+    var lab = c.length > maxc ? c.slice(0, Math.max(1, maxc - 1)) + '…' : c;
+    g += '<text x="' + cx + '" y="' + (H - mb + 16) + '" text-anchor="middle">' + esc(lab) + '</text>';
+    if (stacked) {
+      var bw = Math.min(56, gw * 0.6), acc = 0;
+      series.forEach(function (s) {
+        var val = s.vals[i]; if (!val) return;
+        var y1 = y(acc + val), hgt = y(acc) - y1;
+        g += '<rect x="' + (cx - bw / 2) + '" y="' + y1 + '" width="' + bw + '" height="' + Math.max(0, hgt) + '" rx="2" style="fill:' + s.color + '"><title>' + esc(s.label) + ': ' + val + '</title></rect>';
+        acc += val;
+      });
+      if (acc > 0) g += '<text class="v" x="' + cx + '" y="' + (y(acc) - 4) + '" text-anchor="middle">' + acc + '</text>';
+    } else {
+      var k = series.length, bw2 = Math.min(34, (gw * 0.82) / k), x0 = cx - (bw2 * k) / 2;
+      series.forEach(function (s, j) {
+        var val = s.vals[i], yy = y(val);
+        g += '<rect x="' + (x0 + j * bw2 + 1) + '" y="' + yy + '" width="' + Math.max(1, bw2 - 2) + '" height="' + Math.max(0, y(0) - yy) + '" rx="2" style="fill:' + s.color + '"><title>' + esc(s.label) + ': ' + val + '</title></rect>';
+        if (val > 0 && bw2 >= 14) g += '<text class="v" x="' + (x0 + j * bw2 + bw2 / 2) + '" y="' + (yy - 4) + '" text-anchor="middle">' + val + '</text>';
+      });
+    }
+  });
+  return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(label) + '">' + g + '</svg>';
+}
+
+/* =====================================================================
+   10. EVENTS
+   ===================================================================== */
+function doAct(el) {
+  var a = el.dataset.act, m = curMeet(), s = curSession(), ev = curEvent();
+  if (el.dataset.confirm) {
+    if (ui.confirmKey !== el.dataset.confirm) {
+      ui.confirmKey = el.dataset.confirm;
+      clearTimeout(doAct.t); doAct.t = setTimeout(function () { ui.confirmKey = null; renderAll(); }, 4000);
+      renderAll(); return;
+    }
+    ui.confirmKey = null;
+  }
+  switch (a) {
+    case 'tab': ui.tab = el.dataset.tab; saveUi(); renderAll(); window.scrollTo(0, 0); return;
+    case 'newMeet': { var nm = newMeetObj('Nyt stævne'); S.meets[nm.id] = nm; S.records[nm.id] = {}; touchMeet(nm); ui.meetId = nm.id; ui.sessionId = null; ui.imp = null; saveUi(); subscribeRecords(nm.id); break; }
+    case 'selMeet': ui.meetId = el.dataset.id; ui.sessionId = null; ui.eventId = null; ui.imp = null; saveUi(); subscribeRecords(ui.meetId); break;
+    case 'delMeet': {
+      var dm = S.meets[el.dataset.id];
+      if (dm) {
+        /* fjern også stævnets afsnit og registreringer fra databasen (ikke kun en skjult markering) */
+        var pg = dm._purge || { sessions: [], records: [] };
+        dm.sessions.forEach(function (x) { pg.sessions.push(x.id); });
+        Object.keys(S.records[dm.id] || {}).forEach(function (rid) { pg.records.push(rid); });
+        S.queue = S.queue.filter(function (k) { return k.indexOf('r:' + dm.id + ':') !== 0; }); saveQueueLocal();
+        S.meets[dm.id] = { id: dm.id, deleted: true, name: '', sessions: [], createdAt: dm.createdAt || 0, _purge: pg };
+        touchMeet(S.meets[dm.id]); dropLocalMeetData(dm.id);
+      } ui.meetId = null; ui.sessionId = null; ui.eventId = null; ui.imp = null; saveUi(); subscribeRecords(null); break; }
+    case 'impOpen': ui.imp = { text: '', parsed: null, error: '', name: '', busy: false }; break;
+    case 'impCancel': ui.imp = null; break;
+    case 'impParseText': { var ta = $('#impText'); if (ta) ui.imp.text = ta.value; setParsed(ui.imp.text, 'tekst'); break; }
+    case 'impSave': {
+      if (!m || !ui.imp || !ui.imp.parsed) return;
+      var ns = addSessionFromParsed(m, ui.imp.parsed, (ui.imp.name || '').trim() || ('Afsnit ' + (m.sessions.length + 1)), ui.imp.source || 'tekst');
+      ui.sessionId = ns.id; ui.eventId = null; ui.imp = null; saveUi(); showToast('Afsnit gemt'); break;
+    }
+    case 'delSession': {
+      if (!m) return;
+      var sid = el.dataset.id;
+      m.sessions = m.sessions.filter(function (x) { return x.id !== sid; });
+      m._purge = m._purge || { sessions: [], records: [] }; m._purge.sessions.push(sid);
+      var rr = S.records[m.id] || {};
+      Object.keys(rr).forEach(function (k) { if (rr[k].sessionId === sid && !rr[k].deleted) { rr[k].deleted = true; saveRecord(rr[k]); } });
+      touchMeet(m); if (ui.sessionId === sid) { ui.sessionId = null; ui.eventId = null; } break;
+    }
+    case 'selEvent': gotoEvent(el.dataset.id, 1); break;
+    case 'prevEv': case 'nextEv': { if (!s || !ev) return; var ix = s.events.indexOf(ev) + (a === 'nextEv' ? 1 : -1); if (ix >= 0 && ix < s.events.length) gotoEvent(s.events[ix].id, 1); break; }
+    case 'selHeat': ui.heat = parseInt(el.dataset.heat, 10); break;
+    case 'finishEv': finishEvent(); break;
+    case 'reopenEv': if (ev) { ev.status = 'open'; touchMeet(m); } break;
+    case 'openLane': ui.sheet = { kind: 'lane', step: 'menu', eventId: ev.id, heat: ui.heat, lane: parseInt(el.dataset.lane, 10) }; break;
+    case 'closeSheet': closeSheet(); return;
+    case 'laneMenu': ui.sheet.kind = 'lane'; ui.sheet.step = 'menu'; break;
+    case 'laneDns': if (!entryAt(ev, ui.sheet.heat, ui.sheet.lane)) return; saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'DNS'); return;
+    case 'laneAdd': saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, el.dataset.type); return;
+    case 'backupOpen': ui.sheet.step = 'backup'; break;
+    case 'backupReason': saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'BACKUP', { reason: el.dataset.reason }); return;
+    case 'delRec': { var rec = (S.records[ui.meetId] || {})[el.dataset.id]; if (rec) removeRecord(rec); break; }
+    case 'dsqOpen': if (!entryAt(ev, ui.sheet.heat, ui.sheet.lane)) return; ui.sheet = { kind: 'dsq', step: 'code', eventId: ui.sheet.eventId, heat: ui.sheet.heat, lane: ui.sheet.lane, q: '', open: {} }; break;
+    case 'dqGroup': { var o = ui.sheet.open, g = el.dataset.group; var def = (STROKE_GROUP[ev.stroke] === g) || (ev.relay && g === 'Holdkap'); var cur = o[g] !== undefined ? o[g] : def; o[g] = !cur; var L = $('#dqList'); if (L) L.innerHTML = dqListHtml(ui.sheet, ev); return; }
+    case 'dqPick': {
+      var code = DQ_BY_CODE[el.dataset.code];
+      ui.sheet.code = code.code;
+      if (code.noMeters && !isRelay(ev)) { saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'DSQ', { code: code.code, meters: null }); return; }
+      ui.sheet.step = 'meters'; ui.sheet.length = null; ui.sheet.pos = null;
+      ui.sheet.noMeters = !!code.noMeters; ui.sheet.swimmer = ui.sheet.swimmer || '';
+      ui.sheet.leg = isRelay(ev) ? defaultLeg(code, ev) : null;
+      break;
+    }
+    case 'dqBack': ui.sheet.step = 'code'; ui.sheet.focused = false; break;
+    case 'dqLeg': ui.sheet.leg = parseInt(el.dataset.leg, 10); ui.sheet.length = null; ui.sheet.pos = null; break;
+    case 'dqLen': ui.sheet.length = parseInt(el.dataset.len, 10); break;
+    case 'dqPos': ui.sheet.pos = el.dataset.pos; break;
+    case 'dqSave': {
+      if (isRelay(ev) && !ui.sheet.leg) return;
+      var mt = ui.sheet.noMeters ? null : dqMeters(ui.sheet, poolLen(m), ev);
+      if (mt == null && !ui.sheet.noMeters) return;
+      saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'DSQ', Object.assign({ code: ui.sheet.code, meters: mt, length: ui.sheet.noMeters ? null : ui.sheet.length }, relayExtra(ui.sheet, ev)));
+      return;
+    }
+    case 'dqSkip': if (isRelay(ev) && !ui.sheet.leg) return; saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'DSQ', Object.assign({ code: ui.sheet.code, meters: null }, relayExtra(ui.sheet, ev))); return;
+    case 'reconToggle': { var e2 = s.events.filter(function (x) { return x.id === el.dataset.id; })[0]; if (e2) { e2.reconciled = !e2.reconciled; touchMeet(m); } break; }
+    case 'rowToggle': ui.expandEv = ui.expandEv === el.dataset.id ? null : el.dataset.id; break;
+    case 'gotoRun': gotoEvent(el.dataset.id, 1); ui.tab = 'run'; saveUi(); window.scrollTo(0, 0); break;
+    case 'undo': { var root = $('#toastRoot'); if (root._undo) { var fn = root._undo; root._undo = null; root.innerHTML = ''; fn(); } return; }
+    default: return;
+  }
+  renderAll();
+}
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-act]');
+  if (!el) return;
+  if (el.dataset.back) { if (e.target !== el) return; }  /* backdrop click only */
+  if (el.tagName === 'TR' && e.target.closest('button')) return;
+  doAct(el);
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && ui.sheet) { closeSheet(); }
+});
+document.addEventListener('input', function (e) {
+  var t = e.target, k = t.dataset && t.dataset.input;
+  if (!k) return;
+  if (k === 'impText' && ui.imp) ui.imp.text = t.value;
+  else if (k === 'impName' && ui.imp) ui.imp.name = t.value;
+  else if (k === 'dqSwimmer' && ui.sheet) ui.sheet.swimmer = t.value;
+  else if (k === 'dqSearch' && ui.sheet) {
+    ui.sheet.q = t.value;
+    var ev = curEvent(), L = $('#dqList'); if (ev && L) L.innerHTML = dqListHtml(ui.sheet, ev);
+  }
+});
+document.addEventListener('change', function (e) {
+  var t = e.target, k = t.dataset && t.dataset.chg, m = curMeet();
+  if (!k) return;
+  if (k === 'meetName' && m) { m.name = t.value.trim() || 'Nyt stævne'; touchMeet(m); }
+  else if (k === 'pool' && m) { m.poolLength = parseInt(t.value, 10); touchMeet(m); }
+  else if (k === 'el' && m) { m.electronicTiming = t.checked; touchMeet(m); }
+  else if (k === 'sessName' && m) { m.sessions.forEach(function (s) { if (s.id === t.dataset.id) s.name = t.value.trim() || s.name; }); touchMeet(m); }
+  else if (k === 'session') { ui.sessionId = t.value; ui.eventId = null; ui.heat = 1; saveUi(); }
+  else if (k === 'scope') { ui.statScope = t.value; saveUi(); }
+  else if (k === 'impFile') {
+    var f = t.files && t.files[0]; if (!f) return;
+    ui.imp.busy = true; ui.imp.error = ''; ui.imp.parsed = null; renderView();
+    var fr = new FileReader();
+    fr.onerror = function () { ui.imp.busy = false; ui.imp.error = 'Kunne ikke læse filen.'; renderView(); };
+    fr.onload = function () {
+      extractPdfText(fr.result).then(function (txt) {
+        ui.imp.text = txt; setParsed(txt, 'pdf');
+        if (ui.imp.error) ui.imp.error += ' Du kan også prøve at indsætte teksten fra PDF\'en nedenfor.';
+        renderView();
+      }).catch(function (err) {
+        ui.imp.busy = false; ui.imp.error = 'PDF\'en kunne ikke læses (' + (err && err.message ? err.message : 'ukendt fejl') + '). Indsæt i stedet teksten kopieret fra PDF\'en.'; renderView();
+      });
+    };
+    fr.readAsArrayBuffer(f);
+    return;
+  }
+  else return;
+  renderAll();
+});
+var rsz = null;
+window.addEventListener('resize', function () { clearTimeout(rsz); rsz = setTimeout(function () { if (ui.tab === 'stats') renderView(); }, 200); });
+window.addEventListener('online', function () { updateChip(); if (db) { flush(); initRetry(); } });
+window.addEventListener('offline', updateChip);
+
+/* =====================================================================
+   11. INIT
+   ===================================================================== */
+loadAll();
+ensureSelection();
+renderAll();
+initDb();
+})();
+</script>

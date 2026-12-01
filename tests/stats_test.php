@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+
+/** Enhedstest af calc_stats() uden database: php tests/stats_test.php */
+
+require __DIR__ . '/../app/lib/stats.php';
+
+$fail = 0;
+function eq(string $name, mixed $got, mixed $want): void
+{
+    global $fail;
+    if ($got === $want) {
+        echo "PASS  $name\n";
+    } else {
+        $fail++;
+        echo "FAIL  $name\n  got:  " . json_encode($got) . "\n  want: " . json_encode($want) . "\n";
+    }
+}
+
+$sessions = [
+    ['id' => 's1', 'events' => [['id' => 'e1', 'gender' => 'Damer', 'entries' => [[1, 1, 'X', 2010, 0, '']]], ['id' => 'e2', 'gender' => 'Herrer']]],
+    ['id' => 's2', 'events' => [['id' => 'e3', 'gender' => 'Mix'], ['id' => 'e4', 'gender' => 'Ukendt']]],
+];
+$g = event_genders($sessions);
+eq('event_genders', $g, ['e1' => 'Damer', 'e2' => 'Herrer', 'e3' => 'Mix', 'e4' => 'Ukendt']);
+
+$recs = [
+    ['type' => 'DSQ', 'sessionId' => 's1', 'eventId' => 'e1', 'code' => '4.1.3-2'],           // Start, Damer
+    ['type' => 'DSQ', 'sessionId' => 's1', 'eventId' => 'e1', 'code' => '4.1.3-2'],           // Start, Damer
+    ['type' => 'DSQ', 'sessionId' => 's1', 'eventId' => 'e2', 'code' => '4.1.3-2'],           // Start, Herrer
+    ['type' => 'DSQ', 'sessionId' => 's2', 'eventId' => 'e3', 'code' => 'FINDESIKKE'],        // Uden kode, Mix
+    ['type' => 'DSQ', 'sessionId' => 's2', 'eventId' => 'e4'],                                 // ukendt køn -> Mix, (uden kode)
+    ['type' => 'DSQ', 'sessionId' => 's2', 'eventId' => 'nope', 'code' => '4.1.3-2'],         // ukendt event -> Mix
+    ['type' => 'DSQ', 'sessionId' => 's1', 'eventId' => 'e1', 'code' => '4.1.3-2', 'deleted' => true], // ignoreres
+    ['type' => 'DNS', 'sessionId' => 's1', 'eventId' => 'e1'],
+    ['type' => 'DNS', 'sessionId' => 's2', 'eventId' => 'e3'],
+    ['type' => 'BACKUP', 'sessionId' => 's1', 'eventId' => 'e1', 'reason' => 'Manglende pladetid'],
+    ['type' => 'BACKUP', 'sessionId' => 's1', 'eventId' => 'e1', 'reason' => 'Andet'],
+    ['type' => 'OVER03', 'sessionId' => 's1', 'eventId' => 'e1'],
+    ['type' => 'SPOTON', 'sessionId' => 's2', 'eventId' => 'e3'],
+    ['type' => 'SPOTON', 'sessionId' => 's2', 'eventId' => 'e3', 'deleted' => true],
+    ['type' => 'byCode', 'sessionId' => 's1'],                                                 // ugyldig type ignoreres
+    ['type' => 'NOTE', 'sessionId' => 's1'],
+];
+
+$all = calc_stats($recs, $g);
+eq('total DSQ', $all['DSQ'], 6);
+eq('total DNS', $all['DNS'], 2);
+eq('total BACKUP', $all['BACKUP'], 2);
+eq('backupPlade / backupAndet', [$all['backupPlade'], $all['backupAndet']], [1, 1]);
+eq('OVER03 / SPOTON (slettet tælles ikke)', [$all['OVER03'], $all['SPOTON']], [1, 1]);
+eq('gender', $all['gender'], ['Damer' => 2, 'Herrer' => 1, 'Mix' => 3]);
+eq('byCode 4.1.3-2', $all['byCode']['4.1.3-2'], ['Damer' => 2, 'Herrer' => 1, 'Mix' => 1, 'total' => 4]);
+eq('byCode ukendt kode', $all['byCode']['FINDESIKKE'], ['Damer' => 0, 'Herrer' => 0, 'Mix' => 1, 'total' => 1]);
+eq('byCode (uden kode)', $all['byCode']['(uden kode)']['total'], 1);
+eq('byGroup Start', $all['byGroup']['Start'], ['Damer' => 2, 'Herrer' => 1, 'Mix' => 1, 'total' => 4]);
+eq('byGroup Uden kode', $all['byGroup']['Uden kode'], ['Damer' => 0, 'Herrer' => 0, 'Mix' => 2, 'total' => 2]);
+
+$s1 = calc_stats($recs, $g, ['s1']);
+eq('afsnit s1 DSQ/DNS', [$s1['DSQ'], $s1['DNS'], $s1['BACKUP']], [3, 1, 2]);
+$s2 = calc_stats($recs, $g, ['s2']);
+eq('afsnit s2 DSQ/DNS/SPOTON', [$s2['DSQ'], $s2['DNS'], $s2['SPOTON']], [3, 1, 1]);
+
+$empty = stats_json(calc_stats([], []));
+eq('tom statistik serialiseres med {} for maps', json_encode($empty), '{"DSQ":0,"DNS":0,"BACKUP":0,"OVER03":0,"SPOTON":0,"backupPlade":0,"backupAndet":0,"gender":{"Damer":0,"Herrer":0,"Mix":0},"byCode":{},"byGroup":{}}');
+
+$codes = require __DIR__ . '/../app/lib/dqcodes.php';
+eq('dqcodes: 89 koder', count($codes), 89);
+eq('dqcodes: grupper kendte', array_diff(array_unique(array_values($codes)), ['Start', 'Fri', 'Ryg', 'Bryst', 'Butterfly', 'Medley', 'Svømning', 'Holdkap', 'Udstyr', 'Stævnereglement']), []);
+
+echo $fail === 0 ? "\nAlle test bestået\n" : "\n$fail test fejlede\n";
+exit($fail === 0 ? 0 : 1);

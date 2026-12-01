@@ -1,0 +1,12 @@
+# Alt under api/ (undtagen index.php selv) sendes til index.php. Query-string bevares (QSA).
+# Relative regler: virker uanset om appen ligger i en undermappe (fx /aarhusswim/staevnestatistik/).
+# Routeren udleder stien fra REQUEST_URI minus config base_path.
+Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_URI} !(^|/)index\.php$
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+  FallbackResource index.php
+</IfModule>

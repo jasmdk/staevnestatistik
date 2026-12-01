@@ -1,0 +1,158 @@
+# Stævnestatistik – arkitektur og API-kontrakt
+
+Kontrakten mellem frontend (`app/index.html`, `app/stats.html`, `app/sw.js`) og backend (`app/api/`, `app/lib/`).
+Ændres kontrakten, opdateres denne fil først.
+
+## 1. Mappestruktur og udrulning
+
+```
+staevnestatistik/            git-repo (D:\projects\staevnestatistik)
+  app/                       ← det der udrulles; mappen serveres som /aarhusswim/staevnestatistik/
+    index.html               appen (login, opsætning, afvikling, afstemning, statistik, admin)
+    stats.html               offentlig statistikside: stats.html?t=<token>  (kun statistik, intet login)
+    sw.js                    service worker (offline app-shell)
+    manifest.webmanifest
+    .htaccess                beskytter lib/, sql/, var/, config.php; ingen directory listing
+    api/index.php            eneste PHP-indgang: router for /api/...
+    api/.htaccess            omskriver api/<sti> → api/index.php
+    lib/*.php                db, auth, mail, controllers (ikke direkte tilgængelige)
+    sql/schema.sql           tabeller (CREATE TABLE IF NOT EXISTS, præfiks {p})
+    config.sample.php        skabelon; kopieres til config.php (gitignored)
+    var/                     logfiler (gitignored, beskyttet)
+  docs/  prototype/  PLAN.md  README.md
+```
+
+Appen kan ligge i en vilkårlig mappe; `base_path` i `config.php` angiver URL-stien. Ligger mappen under et andet site (fx et WordPress-site), virker det, så længe sitets omskrivningsregler lader eksisterende mapper være (WordPress' standard-.htaccess gør).
+
+Webhotel: upload indholdet af `app/` til en mappe, opret `config.php`.
+
+Krav: PHP ≥ 8.1, MySQL ≥ 5.7 / MariaDB ≥ 10.3, PDO MySQL, `mail()` eller SMTP. Ingen Composer, ingen build.
+
+## 2. config.php
+
+```php
+<?php return [
+  'db' => ['host' => 'localhost', 'port' => 3306, 'name' => 'aarhusswim', 'user' => 'root', 'pass' => '', 'prefix' => 'ss_'],
+  'base_path' => '/aarhusswim/staevnestatistik',   // URL-sti til app-mappen, uden afsluttende /
+  'mail' => [
+    'mode' => 'log',               // 'log' = skriv mails til var/mail.log og vis koden i API-svaret (KUN udvikling); 'mail' = PHP mail(); 'smtp' = indbygget SMTP-klient
+    'from' => 'noreply@example.dk', 'from_name' => 'Stævnestatistik',
+    'smtp' => ['host' => '', 'port' => 587, 'user' => '', 'pass' => '', 'secure' => 'tls'],
+  ],
+  'session_days' => 60,            // hvor længe man forbliver logget ind
+  'dev' => true,                   // true: detaljerede fejl i JSON; false i produktion
+];
+```
+
+## 3. Database (præfiks `ss_`, InnoDB, utf8mb4)
+
+Data om afsnit og registreringer gemmes som JSON-dokumenter, præcis som i prototypen, så frontendens model genbruges.
+
+| Tabel | Kolonner |
+|---|---|
+| `ss_users` | `id` INT PK AI, `email` VARCHAR(190) UNIQUE (lowercase), `name` VARCHAR(120), `club` VARCHAR(120), `is_admin` TINYINT, `created_at` DATETIME, `last_login_at` DATETIME NULL |
+| `ss_login_codes` | `id` PK AI, `email`, `code_hash` CHAR(64) (sha256 af kode + app-salt), `expires_at`, `used_at` NULL, `attempts` INT, `created_at`, `ip` VARCHAR(45) |
+| `ss_auth_sessions` | `id` CHAR(64) PK (sha256 af cookie-token), `user_id`, `created_at`, `expires_at`, `last_seen_at`, `user_agent` VARCHAR(255) |
+| `ss_meets` | `id` VARCHAR(32) PK (klient-genereret, `[a-z0-9]{6,32}`), `owner_id`, `meta` JSON/LONGTEXT (meet-objekt uden sessions, inkl. `sessionOrder`), `updated_at` BIGINT (ms, fra klient), `deleted_at` DATETIME NULL, `deleted_by` NULL, `public_token` CHAR(32) NULL UNIQUE, `created_at` DATETIME |
+| `ss_meet_access` | `meet_id`, `email` (lowercase), `user_id` NULL, `invited_by`, `created_at`; PK (`meet_id`,`email`) |
+| `ss_sessions` | `meet_id`, `id` VARCHAR(32), `data` LONGTEXT (pakket afsnit som prototypens `packSessionDoc`), `updated_at` BIGINT; PK (`meet_id`,`id`) |
+| `ss_records` | `meet_id`, `id` VARCHAR(32), `data` LONGTEXT (record-objekt), `updated_at` BIGINT, `server_seq` BIGINT (global stigende, sat ved hver skrivning); PK (`meet_id`,`id`), INDEX (`meet_id`,`server_seq`) |
+| `ss_audit` | `id` AI, `user_id`, `meet_id` NULL, `action` VARCHAR(40), `detail` TEXT, `created_at` |
+
+`server_seq`: tæller fra tabellen `ss_seq` (én række, `UPDATE ss_seq SET v = LAST_INSERT_ID(v+1)`), så klienter kan hente "ændringer siden".
+
+Skemaet oprettes automatisk ved første API-kald, hvis `ss_users` ikke findes (`sql/schema.sql`, `{p}` erstattes med præfiks).
+
+## 4. Godkendelse
+
+- Login: `POST /api/auth/request {email}` → sender 6-cifret kode (gyldig 15 min). Max 5 koder pr. e-mail pr. time og 20 pr. IP pr. time → `429`.
+- `POST /api/auth/verify {email, code}` → ved korrekt kode: opret bruger hvis ny (første bruger nogensinde → `is_admin=1`, i en transaktion med `SELECT ... FOR UPDATE`/lås, så to samtidige ikke begge bliver admin), forbind ventende invitationer (`ss_meet_access.email` → `user_id`), sæt `last_login_at`, opret auth-session og cookie. Max 5 forkerte forsøg pr. kode.
+- Cookie: navn `ss_auth`, værdi = tilfældigt 32-byte token (hex), `HttpOnly`, `SameSite=Lax`, `Secure` hvis HTTPS, `Path=<base_path>`, udløb `session_days`. Gemmes kun som sha256 i `ss_auth_sessions`.
+- CSRF: alle ikke-GET kald skal have header `X-SS: 1` (ellers `403`). Kombineret med SameSite og JSON-body er det nok.
+- `401 {error:"login_required"}` når der mangler/er udløbet session.
+
+## 5. Svarformat
+
+- Altid JSON, `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`.
+- Fejl: HTTP-status + `{ "error": "<kode>", "message": "<dansk tekst til brugeren>" }`. Koder: `bad_request`, `login_required`, `forbidden`, `not_found`, `conflict`, `rate_limited`, `too_large`, `server_error`.
+- Tider i JSON: ISO 8601 for datoer (`last_login_at`), millisekunder for `updatedAt`.
+
+## 6. Endpoints
+
+Alle stier er relative til `<base_path>/api/`. `{mid}` = meet-id, `{sid}` = afsnit-id, `{rid}` = record-id.
+
+### Konto
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| POST | `auth/request` | `{email}` → `{ok:true}` (+ `devCode` når mail.mode='log') |
+| POST | `auth/verify` | `{email, code}` → `{user}` |
+| POST | `auth/logout` | → `{ok:true}` (sletter sessionen) |
+| GET | `me` | → `{user}` hvor `user = {id, email, name, club, isAdmin, needsProfile}` (`needsProfile` = navn eller klub mangler) |
+| PUT | `me` | `{name, club}` → `{user}` |
+
+### Stævner (kræver login; adgang = ejer eller række i `ss_meet_access` med `user_id`)
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| GET | `meets` | → `{meets:[meta…]}` – kun stævner brugeren har adgang til, ikke-slettede. `meta` = gemt meta-JSON + `{id, updatedAt, ownerId, ownerName, isOwner}` |
+| PUT | `meets/{mid}` | `{meta}` → `{meet: meta}`. Opretter hvis id er nyt (ejer = brugeren, `ss_audit` 'create_meet'). Findes stævnet og brugeren har ikke adgang → `403`. Ignoreres hvis `meta.updatedAt` < gemt `updated_at` (svar med den gemte version + `stale:true`). |
+| GET | `meets/{mid}/full` | → `{meta, sessions:[pakkede afsnit i sessionOrder], records:[…], seq, access:[{email, name, userId, isOwner, pending}], publicToken}` |
+| DELETE | `meets/{mid}` | → `{ok:true}`. Sletter afsnit, registreringer, adgang; sætter `deleted_at`, `deleted_by`, rydder `meta` til `{"deleted":true}`; `ss_audit` 'delete_meet' med navn og antal. Alle med adgang må slette. |
+| PUT | `meets/{mid}/sessions/{sid}` | `{data}` (pakket afsnit, `data.updatedAt`) → `{ok:true}`. Max 1 MB → `413 too_large`. |
+| DELETE | `meets/{mid}/sessions/{sid}` | → `{ok:true}` |
+| PUT | `meets/{mid}/records/{rid}` | `{data}` → `{ok:true, seq}`. Sidste skrivning vinder efter `data.updatedAt` (ældre ignoreres). Sletning af en registrering = `data.deleted=true` (tombstone, så andre enheder får den med i `changes`). |
+| GET | `meets/{mid}/changes?since={seq}` | → `{records:[… med server_seq > since], seq, metaUpdatedAt, deleted:bool}`. Kaldes hvert 10. sek. mens et stævne er åbent. `deleted:true` → klienten fjerner stævnet lokalt. |
+
+### Adgang og deling
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| POST | `meets/{mid}/access` | `{email}` → `{access:[…]}`. Sender mail til e-mailen (eksisterende bruger: "du har fået adgang"; ny: "log ind med denne e-mail"). |
+| DELETE | `meets/{mid}/access?email=…` | → `{access:[…]}`. Ejeren kan ikke fjernes → `400`. |
+| POST | `meets/{mid}/share` | → `{publicToken}` (opretter eller laver nyt token; det gamle virker ikke mere) |
+| DELETE | `meets/{mid}/share` | → `{ok:true}` (slår offentlig deling fra) |
+| GET | `public/{token}` | **Intet login.** → `{meet:{name, venue, poolLength, electronicTiming}, sessions:[{id, name, date, stats}], total: stats, generatedAt}`. `stats` er kun tal (se §7). Ingen navne, heats, baner, noter, holdsvømmernavne. Ukendt/slået fra → `404`. |
+
+### Import fra svømmetider.dk (kræver login)
+Alle stævner oprettes på svømmetider.dk. Brugeren indsætter et link; kun stævne-id'et bruges (resten af URL'en er kosmetisk).
+Accepterede former (både `svømmetider.dk` og punycode `xn--svmmetider-1cb.dk`, med/uden `www.`, http/https):
+- `https://svømmetider.dk/staevne/?13601/regionsmesterskaber_2026,_region_midtjylland` → id = første tal efter `?`
+- `https://kontoret.svømmetider.dk/staevne/info?id=13601` → id = `id`-parameteren (kontoret kræver login, så den offentlige side hentes i stedet)
+- Et rent tal `13601` accepteres også.
+
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| POST | `import/svommetider` | `{url}` → `{source:{site:"svommetider", id:13601, url:"https://svømmetider.dk/staevne/?13601"}, meet:{name, startDate:"2026-10-23", endDate:"2026-10-25", poolLength:25, organizer, localOrganizer, venue:{name, address, postcode, city}}, days:[{date:"2026-10-23", label:"Fredag", events:[{number:1, distance:200, legs:1, stroke:"Frisvømning", gender:"Herrer", round:"Direkte finale"}]}], files:[{type:"Startliste", name:"StartlisteFredag", url, date:"2026-10-21"}]}` |
+| GET | `import/svommetider/file?id=13601&f=<url-kodet filnavn fra files[].url>` | Proxy: henter `https://xn--svmmetider-1cb.dk/filer/staevner/{id}/uploads/{f}` og returnerer filen (PDF) med korrekt `Content-Type`. Kun den host og den sti; `f` må ikke indeholde `/` eller `..`; max 20 MB; timeout 20 s. Bruges af frontendens pdf.js. |
+
+- Serveren henter `https://xn--svmmetider-1cb.dk/staevne/?{id}` (User-Agent `Staevnestatistik/1.0`, timeout 15 s) og parser HTML'en med `DOMDocument`. Ukendt id / ingen titel → `404 not_found` "Stævnet blev ikke fundet på svømmetider.dk".
+- Datoer på siden er danske ("23. Oktober 2026") → ISO. Bassin "Kortbane (25m)" → 25, "Langbane (50m)" → 50.
+- Løbslisten: "200 Fri - Herrer", "4 x 50 HM - Mix", "1.500 Fri - Herrer"; stilarter Fri/Ryg/Bryst/Fly/IM/HM → Frisvømning/Rygsvømning/Brystsvømning/Butterfly/Medley/Medley (HM = holdmedley).
+- **Gemmes ikke:** kontaktpersoner (navne, e-mails, telefonnumre) – kun arrangør, lokalarrangør og sted.
+- Meta-felter på stævnet (gemmes i `meta`): `source` (som ovenfor), `startDate`, `endDate`, `organizer`, `localOrganizer`, `venue` (tekst "navn, by" – bruges også af statistiksiderne), `venueInfo` (objektet `{name, address, postcode, city}`), `files` (listen ved import/seneste opdatering; `name` = "Filnavn" som vist på siden, det rigtige filnavn står i `url`).
+- Afsnit importeret fra en startliste får `name` = "Filnavn" fra siden (fx "StartlisteFredag") og `sourceFile` = filnavnet fra URL'en; "Hent nye startlister" matcher på `sourceFile`.
+- HTTPS-verifikation slås aldrig fra. Har PHP ingen CA-certifikater (typisk lokal WAMP), angives en CA-fil i `config.php` som `'cainfo' => '<sti>'`.
+
+### Administration (kræver `is_admin`)
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| GET | `admin/users` | → `{users:[{id, email, name, club, isAdmin, createdAt, lastLoginAt, meetsCreated}]}` (`meetsCreated` = ikke-slettede stævner med `owner_id`) |
+| PUT | `admin/users/{id}` | `{isAdmin}` → `{users:[…]}`. At fjerne admin fra den sidste admin → `409 {error:"last_admin"}`. Tjek og opdatering i samme transaktion (`SELECT COUNT(*) … FOR UPDATE`). `ss_audit` 'admin_on'/'admin_off'. |
+
+## 7. Statistik-objekt (bruges af `public/{token}` og kan genbruges af frontend)
+
+```json
+{ "DSQ": 3, "DNS": 1, "BACKUP": 0, "OVER03": 2, "SPOTON": 5, "backupPlade": 0, "backupAndet": 0,
+  "gender": {"Damer": 2, "Herrer": 1, "Mix": 0},
+  "byCode":  {"7.7-2": {"Damer":1,"Herrer":0,"Mix":0,"total":1}},
+  "byGroup": {"Bryst":  {"Damer":1,"Herrer":0,"Mix":0,"total":1}} }
+```
+Beregnes på serveren som prototypens `calcStats`: kun ikke-slettede records; køn fra løbets `gender` (afsnittets events); gruppe fra kodelisten (`lib/dqcodes.php`, samme 89 koder som prototypen; ukendt kode → "Uden kode").
+
+## 8. Frontend-adfærd
+
+- Ved start: `GET me`. `401` → loginskærm (e-mail → kode). `needsProfile` → profilskærm (navn, klub).
+- Lokal cache pr. bruger i localStorage (nøgler med bruger-id), offline-kø af PUT/DELETE som i prototypen. Køen sendes i rækkefølge; netværksfejl → prøv igen om 15 s; `4xx` (undtagen 401/429) → drop elementet og vis "Sync-fejl".
+- `401` midt i brugen: behold kø og lokale data, vis login; efter login sendes køen.
+- Mens et stævne er åbent: `changes?since` hvert 10. sek. og når siden får fokus. Stævnelisten hentes hvert minut.
+- Service worker cacher app-shell (index.html, stats.html, ikon, pdf.js fra cdnjs, fonte) så appen kan åbnes uden net, når man har været logget ind før. API-kald caches aldrig.
+- Faner: Opsætning · Afvikling · Afstemning · Statistik, + Admin for administratorer. Konto-menu (navn, klub, log ud).
+- Opsætning: Adgang (liste + "Inviter e-mail"), Offentligt link (slå til/fra, kopiér link, nyt link), Slet stævne med bekræftelsespanel der viser navn + antal afsnit/registreringer.

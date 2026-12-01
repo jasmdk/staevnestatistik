@@ -1,0 +1,143 @@
+<?php
+declare(strict_types=1);
+
+/** Regelgruppe for en DQ-kode ("Uden kode" hvis ukendt). */
+function dq_group(string $code, ?array $map = null): string
+{
+    static $default = null;
+    if ($map === null) {
+        $default ??= require __DIR__ . '/dqcodes.php';
+        $map = $default;
+    }
+    return $map[$code] ?? 'Uden kode';
+}
+
+/**
+ * Beregn statistik (som prototypens calcStats). Ren funktion uden DB.
+ *
+ * @param array $records      afkodede registreringer (assoc-arrays); slettede (deleted=true) ignoreres
+ * @param array $eventGender  event-id => 'Damer'|'Herrer'|'Mix'
+ * @param array|null $sessionIds  kun registreringer med sessionId i listen (null = alle)
+ * @param array|null $dqMap   kode => gruppe (null = lib/dqcodes.php)
+ * @return array med gender/byCode/byGroup som almindelige arrays (brug stats_json() til output)
+ */
+function calc_stats(array $records, array $eventGender, ?array $sessionIds = null, ?array $dqMap = null): array
+{
+    $st = ['DSQ' => 0, 'DNS' => 0, 'BACKUP' => 0, 'OVER03' => 0, 'SPOTON' => 0, 'backupPlade' => 0, 'backupAndet' => 0,
+        'gender' => ['Damer' => 0, 'Herrer' => 0, 'Mix' => 0], 'byCode' => [], 'byGroup' => []];
+    $types = ['DSQ', 'DNS', 'BACKUP', 'OVER03', 'SPOTON'];
+    foreach ($records as $r) {
+        if (!is_array($r) || !empty($r['deleted'])) {
+            continue;
+        }
+        if ($sessionIds !== null && !in_array($r['sessionId'] ?? null, $sessionIds, true)) {
+            continue;
+        }
+        $type = $r['type'] ?? null;
+        if (!is_string($type) || !in_array($type, $types, true)) {
+            continue;
+        }
+        $st[$type]++;
+        if ($type === 'BACKUP') {
+            if (($r['reason'] ?? '') === 'Manglende pladetid') {
+                $st['backupPlade']++;
+            } else {
+                $st['backupAndet']++;
+            }
+        }
+        if ($type === 'DSQ') {
+            $g = $eventGender[$r['eventId'] ?? ''] ?? 'Mix';
+            if (!isset($st['gender'][$g])) {
+                $g = 'Mix';
+            }
+            $st['gender'][$g]++;
+            $code = isset($r['code']) && is_scalar($r['code']) && (string)$r['code'] !== '' ? mb_substr((string)$r['code'], 0, 32) : '(uden kode)';
+            $grp = dq_group($code, $dqMap);
+            foreach ([['byCode', $code], ['byGroup', $grp]] as [$k, $key]) {
+                $key = (string)$key;
+                if (!isset($st[$k][$key])) {
+                    $st[$k][$key] = ['Damer' => 0, 'Herrer' => 0, 'Mix' => 0, 'total' => 0];
+                }
+                $st[$k][$key][$g]++;
+                $st[$k][$key]['total']++;
+            }
+        }
+    }
+    return $st;
+}
+
+/** Gør byCode/byGroup/gender til objekter, så tomme maps serialiseres som {} (ikke []). */
+function stats_json(array $st): array
+{
+    $st['gender'] = (object)$st['gender'];
+    $st['byCode'] = (object)$st['byCode'];
+    $st['byGroup'] = (object)$st['byGroup'];
+    return $st;
+}
+
+/** event-id => køn ud fra pakkede afsnit (assoc-arrays). */
+function event_genders(array $sessionDocs): array
+{
+    $m = [];
+    foreach ($sessionDocs as $s) {
+        foreach (($s['events'] ?? []) as $e) {
+            if (is_array($e) && isset($e['id'])) {
+                $m[(string)$e['id']] = (string)($e['gender'] ?? 'Mix');
+            }
+        }
+    }
+    return $m;
+}
+
+/** GET public/{token} */
+function h_public(string $token): never
+{
+    require_once __DIR__ . '/db.php';
+    if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
+        fail(404, 'not_found', 'Linket findes ikke eller er slået fra.');
+    }
+    $m = q_row('SELECT id, meta FROM {p}meets WHERE public_token = ? AND deleted_at IS NULL', [$token]);
+    if (!$m) {
+        fail(404, 'not_found', 'Linket findes ikke eller er slået fra.');
+    }
+    $meta = json_decode((string)$m['meta'], true) ?: [];
+    $rows = q_all('SELECT id, data FROM {p}sessions WHERE meet_id = ?', [$m['id']]);
+    $docs = [];
+    foreach ($rows as $r) {
+        $d = json_decode((string)$r['data'], true);
+        if (is_array($d)) {
+            $docs[(string)$r['id']] = $d;
+        }
+    }
+    $recs = [];
+    foreach (q_all('SELECT data FROM {p}records WHERE meet_id = ?', [$m['id']]) as $r) {
+        $d = json_decode((string)$r['data'], true);
+        if (is_array($d)) {
+            $recs[] = $d;
+        }
+    }
+    $order = is_array($meta['sessionOrder'] ?? null) ? array_map('strval', $meta['sessionOrder']) : [];
+    $ids = array_values(array_unique(array_merge(array_values(array_filter($order, fn($i) => isset($docs[$i]))), array_keys($docs))));
+    $gender = event_genders($docs);
+    $sessions = [];
+    foreach ($ids as $id) {
+        $d = $docs[$id];
+        $sessions[] = [
+            'id' => (string)$id,
+            'name' => (string)($d['name'] ?? ''),
+            'date' => $d['date'] ?? null,
+            'stats' => stats_json(calc_stats($recs, $gender, [(string)$id])),
+        ];
+    }
+    send_json([
+        'meet' => [
+            'name' => (string)($meta['name'] ?? ''),
+            'venue' => $meta['venue'] ?? null,
+            'poolLength' => $meta['poolLength'] ?? null,
+            'electronicTiming' => (bool)($meta['electronicTiming'] ?? false),
+        ],
+        'sessions' => $sessions,
+        'total' => stats_json(calc_stats($recs, $gender, null)),
+        'generatedAt' => gmdate('c'),
+    ]);
+}

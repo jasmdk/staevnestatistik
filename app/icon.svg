@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Stævnestatistik">
+  <rect width="512" height="512" rx="96" fill="#0a5a91"/>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-width="14" opacity=".55">
+    <path d="M64 150h384" stroke-dasharray="2 30"/>
+    <path d="M64 232h384" stroke-dasharray="2 30"/>
+    <path d="M64 314h384" stroke-dasharray="2 30"/>
+    <path d="M64 396h384" stroke-dasharray="2 30"/>
+  </g>
+  <g fill="#ffffff">
+    <rect x="112" y="268" width="64" height="120" rx="12"/>
+    <rect x="224" y="196" width="64" height="192" rx="12"/>
+    <rect x="336" y="116" width="64" height="272" rx="12"/>
+  </g>
+</svg>
