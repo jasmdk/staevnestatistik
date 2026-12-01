@@ -27,6 +27,8 @@ PHP 8.1+ med PDO MySQL, MySQL 5.7+ eller MariaDB 10.3+, Apache med `mod_rewrite`
 2. Opret `config.php` på serveren med webhotellets databaseoplysninger, `base_path` = URL-stien til mappen, `mail.mode` = `mail` eller `smtp`, og `dev` = `false`.
 3. Log ind som den første bruger (bliver administrator), eller kør røgtesten mod en separat testinstallation.
 
+Mail via SMTP kræver en postkasse på eget domæne, som også bruges som afsender (`from`). Eksempel for one.com: `host` = `send.one.com`, `port` = 587, `secure` = `tls`, `user` = postkassens fulde e-mailadresse.
+
 ## Data og privatliv
 
 Startlister indeholder svømmernavne (personoplysninger). De ligger kun i databasen og vises kun for brugere med adgang til stævnet. Det offentlige statistiklink viser kun tal. Rigtige start- og resultatlister må ikke lægges i git; mappen `testdata/` er udelukket i `.gitignore`.

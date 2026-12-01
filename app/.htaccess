@@ -8,6 +8,14 @@ DirectoryIndex index.html
   RewriteRule ^config(\.sample)?\.php$ - [F,L]
 </IfModule>
 
+# Appens egne filer skal altid tjekkes mod serveren (ETag/Last-Modified), så en ny version
+# slår igennem med det samme i stedet for at browseren viser en gammel kopi fra sin cache.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|webmanifest|svg)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
 <FilesMatch "^(config|config\.sample)\.php$">
   <IfModule mod_authz_core.c>
     Require all denied

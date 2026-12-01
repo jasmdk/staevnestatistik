@@ -537,6 +537,9 @@ function entryAt(ev, heat, lane) {
   for (var i = 0; i < ev.entries.length; i++) if (ev.entries[i].heat === heat && ev.entries[i].lane === lane) return ev.entries[i];
   return null;
 }
+function elTaken(ev, heat, lane) {   /* er backuptid, >0,3 s eller spot-on allerede registreret på banen? */
+  return laneRecs(ev, heat, lane).some(function (r) { return r.type === 'BACKUP' || r.type === 'OVER03' || r.type === 'SPOTON'; });
+}
 function laneRecs(ev, heat, lane) {
   return liveRecs(ui.meetId).filter(function (r) { return r.eventId === ev.id && r.heat === heat && r.lane === lane; });
 }
@@ -1686,6 +1689,8 @@ function viewRun() {
       (en ? '<span class="lane-name">' + esc(en.name) + '</span><span class="lane-club">' + esc(en.club) + (en.birthYear ? ' · ' + en.birthYear : '') + '</span>' : '<span class="lane-name">Tom bane</span>') +
       (badges ? '<span class="badges">' + badges + '</span>' : '') + '</span></button>';
   }).join('') + '</div>';
+  h += '<p class="small muted" id="laneHint" style="margin:-4px 0 12px">Tryk på en bane for at registrere DSQ eller DNS' +
+    (m.electronicTiming ? ', backuptid, &gt;0,3 s eller spot-on' : ' (el-tid slås til under Opsætning)') + '.</p>';
   h += ev.status === 'done'
     ? '<button class="btn" id="btnReopen" data-act="reopenEv">Genåbn løb</button>'
     : '<button class="btn primary" id="btnFinish" data-act="finishEv" style="width:100%">Afslut løb</button>';
@@ -1731,12 +1736,17 @@ function renderSheetInner() {
         h += '<button class="btn danger" id="btnDsq" data-act="dsqOpen"' + (have.DSQ ? ' disabled' : '') + '>DSQ' + (have.DSQ ? ' (registreret)' : '') + '</button>' +
           '<button class="btn" id="btnDns" data-act="laneDns"' + (have.DNS ? ' disabled' : '') + '>DNS' + (have.DNS ? ' (registreret)' : '') + '</button>';
       }
+      /* Backuptid, >0,3 s og spot-on udelukker hinanden: højst én af dem pr. bane i et heat */
+      var elHave = have.BACKUP ? 'BACKUP' : have.OVER03 ? 'OVER03' : have.SPOTON ? 'SPOTON' : '';
       if (m.electronicTiming) {
-        h += '<button class="btn" id="btnBackup" data-act="backupOpen"' + (have.BACKUP ? ' disabled' : '') + '>Backuptid' + (have.BACKUP ? ' (registreret)' : '') + '</button>' +
-          '<button class="btn" id="btnOver03" data-act="laneAdd" data-type="OVER03"' + (have.OVER03 ? ' disabled' : '') + '>&gt;0,3 s' + (have.OVER03 ? ' (registreret)' : '') + '</button>' +
-          '<button class="btn" id="btnSpot" data-act="laneAdd" data-type="SPOTON"' + (have.SPOTON ? ' disabled' : '') + '>Spot-on' + (have.SPOTON ? ' (registreret)' : '') + '</button>';
+        var elBtn = function (id, act, type, label) {
+          return '<button class="btn" id="' + id + '" data-act="' + act + '"' + (act === 'laneAdd' ? ' data-type="' + type + '"' : '') +
+            (elHave ? ' disabled' : '') + '>' + label + (elHave === type ? ' (registreret)' : '') + '</button>';
+        };
+        h += elBtn('btnBackup', 'backupOpen', 'BACKUP', 'Backuptid') + elBtn('btnOver03', 'laneAdd', 'OVER03', '&gt;0,3 s') + elBtn('btnSpot', 'laneAdd', 'SPOTON', 'Spot-on');
       }
       h += '</div>';
+      if (m.electronicTiming && elHave) h += '<p class="small muted" id="elExclNote">Backuptid, &gt;0,3 s og spot-on udelukker hinanden. Slet den registrerede nedenfor for at vælge en anden.</p>';
       h += '<h3>Registreret på banen</h3>';
       if (!rs.length) h += '<p class="muted small">Ingen registreringer.</p>';
       else h += rs.map(function (r) {
@@ -1940,7 +1950,7 @@ function doAct(el) {
   }
   switch (a) {
     case 'tab':
-      ui.tab = el.dataset.tab; saveUi(); renderAll(); window.scrollTo(0, 0);
+      ui.tab = el.dataset.tab; ui.sheet = null; saveUi(); renderAll(); window.scrollTo(0, 0);   /* bane-panelet hører til Afvikling */
       if (ui.tab === 'admin') loadAdmin();
       return;
     case 'acctMenu': ui.menu = !ui.menu; ui.logoutAsk = false; ui.logoutErr = ''; renderAcct(); return;
@@ -2011,9 +2021,9 @@ function doAct(el) {
     case 'closeSheet': closeSheet(); return;
     case 'laneMenu': ui.sheet.kind = 'lane'; ui.sheet.step = 'menu'; break;
     case 'laneDns': if (!entryAt(ev, ui.sheet.heat, ui.sheet.lane)) return; saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'DNS'); return;
-    case 'laneAdd': saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, el.dataset.type); return;
-    case 'backupOpen': ui.sheet.step = 'backup'; break;
-    case 'backupReason': saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'BACKUP', { reason: el.dataset.reason }); return;
+    case 'laneAdd': if (elTaken(ev, ui.sheet.heat, ui.sheet.lane)) return; saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, el.dataset.type); return;
+    case 'backupOpen': if (elTaken(ev, ui.sheet.heat, ui.sheet.lane)) return; ui.sheet.step = 'backup'; break;
+    case 'backupReason': if (elTaken(ev, ui.sheet.heat, ui.sheet.lane)) return; saveAndToast(ev, ui.sheet.heat, ui.sheet.lane, 'BACKUP', { reason: el.dataset.reason }); return;
     case 'delRec': { var rec = (S.records[ui.meetId] || {})[el.dataset.id]; if (rec) removeRecord(rec); break; }
     case 'dsqOpen': if (!entryAt(ev, ui.sheet.heat, ui.sheet.lane)) return; ui.sheet = { kind: 'dsq', step: 'code', eventId: ui.sheet.eventId, heat: ui.sheet.heat, lane: ui.sheet.lane, q: '', open: {} }; break;
     case 'dqGroup': { var o = ui.sheet.open, g = el.dataset.group; var def = (STROKE_GROUP[ev.stroke] === g) || (ev.relay && g === 'Holdkap'); var cur = o[g] !== undefined ? o[g] : def; o[g] = !cur; var L = $('#dqList'); if (L) L.innerHTML = dqListHtml(ui.sheet, ev); return; }

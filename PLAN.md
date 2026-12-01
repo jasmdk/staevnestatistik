@@ -45,7 +45,7 @@ Alle registreringer er knyttet til **afsnit → løb → heat → bane**. Når h
 |---|---|---|
 | DSQ | nej | diskkode, ca. meter (valgfrit, de fleste koder) |
 | DNS | nej | – |
-| Backuptid brugt | ja | årsag: manglende pladetid / andet |
+| Backuptid brugt | ja | årsag: manglende pladetid / andet (udelukker >0,3 s og spot-on) |
 | Tid > 0,3 s afvigelse | ja | – |
 | Spot-on tid | ja | – |
 
@@ -117,6 +117,10 @@ Record    { id, meetId, sessionId, eventId, heat, lane, type, code?, meters?, re
 | 2026-12-01 | Rigtig løsning: selvstændig PHP-app i undermappe af aarhusswim-sitet; samme database som WordPress med præfiks `ss_` | Brugerens valg. Uafhængig af WordPress-opdateringer, let at flytte, offline (service worker) uden konflikter; virker på webhoteller med kun én database. |
 | 2026-12-01 | Afsnit og registreringer gemmes som JSON-dokumenter i MySQL (samme format som prototypen); registreringer får en server-sekvens, så enheder henter "ændringer siden" hvert 10. sek. | Genbruger prototypens frontend-model og offline-kø; enkel synkronisering uden websockets (virker på almindeligt webhotel). |
 | 2026-12-01 | Login-mails: `mail.mode` = log (udvikling: koden vises på skærmen og skrives til var/mail.log), mail (PHP mail()) eller smtp | WAMP kan ikke sende mail; webhotellet kan. |
+| 2026-12-01 | Backuptid, >0,3 s og spot-on udelukker hinanden: højst én af dem pr. bane i et heat. Når én er registreret, er de andre slået fra med en forklaring; man retter ved at slette den registrerede | Brugerens afklaring. Samme mønster som DSQ (slet og registrér igen). |
+| 2026-12-01 | Bane-panelet lukkes ved fanebyt (hører til Afvikling); under banerne står "Tryk på en bane for at registrere …" inkl. el-tid når det er slået til | Brugeren fandt ikke el-tids-knapperne, som ligger i bane-panelet. |
+| 2026-12-01 | `.htaccess` sætter `Cache-Control: no-cache` på html/js/webmanifest/svg (kræver mod_headers) | Browseren viste en gammel version efter opdatering. Lokalt er mod_headers slået fra i WAMP. |
+| 2026-12-01 | Mail på one.com: `mode` = smtp via `send.one.com`, port 587 (STARTTLS), login med en postkasse på eget domæne, som også er afsender. Bekræftet af brugeren: login-mails kommer frem | one.com's anbefaling til programmer; afsender på eget domæne undgår afvisning/spam. |
 | 2026-12-01 | Afstemning sker løb for løb under stævnet mod sekretariatets foreløbige resultat, før overdommeren godkender; den publicerede resultatliste bruges ikke (idéen om at indlæse resultatlisten er droppet) | Resultatlisten findes først efter stævnet; appens formål er at fange fejl undervejs (forkert indtastning, forsvundne disk-sedler). |
 | 2026-12-01 | Stævner oprettes ud fra et svømmetider.dk-link (kun id bruges); serveren henter stævnesiden og startliste-PDF'erne (proxy begrænset til svømmetider.dk/filer/staevner/{id}/uploads/), PDF'erne læses i browseren med pdf.js som før | Brugerens forslag: mindre tastearbejde og flere oplysninger om stævnet. Browseren kan ikke selv hente fra et andet domæne (CORS). Kontaktpersoner gemmes ikke (personoplysninger uden formål). |
 | 2026-12-01 | DSQ og DNS kan ikke registreres på en tom bane (ingen svømmer/hold på startlisten); banen viser "Tom bane – ingen svømmer på startlisten". El-tids-knapperne er uændrede | Brugerens krav. Gælder både prototype og rigtig løsning. |
