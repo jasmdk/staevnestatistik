@@ -117,6 +117,7 @@ Record    { id, meetId, sessionId, eventId, heat, lane, type, code?, meters?, re
 | 2026-12-01 | Rigtig løsning: selvstændig PHP-app i undermappe af aarhusswim-sitet; samme database som WordPress med præfiks `ss_` | Brugerens valg. Uafhængig af WordPress-opdateringer, let at flytte, offline (service worker) uden konflikter; virker på webhoteller med kun én database. |
 | 2026-12-01 | Afsnit og registreringer gemmes som JSON-dokumenter i MySQL (samme format som prototypen); registreringer får en server-sekvens, så enheder henter "ændringer siden" hvert 10. sek. | Genbruger prototypens frontend-model og offline-kø; enkel synkronisering uden websockets (virker på almindeligt webhotel). |
 | 2026-12-01 | Login-mails: `mail.mode` = log (udvikling: koden vises på skærmen og skrives til var/mail.log), mail (PHP mail()) eller smtp | WAMP kan ikke sende mail; webhotellet kan. |
+| 2026-12-01 | Admin-tabellen: "Sidst ændret" fjernet fra visningen (data gemmes stadig); navn + e-mail i én kolonne; sortering på alle kolonner. Tekst sorteres dansk, men "Aa" behandles som A, ikke Å | Brugerens ønske: "Sidst aktiv" er nok; e-mail blev brudt bogstav for bogstav; sortering på klub. "Aarhus Swim" skal stå under A. |
 | 2026-12-01 | Admin viser "Sidst aktiv" (`ss_users.last_seen_at`, sættes ved login og højst hvert 10. min. ved brug) og "Sidst ændret" (`last_change_at`, sættes ved enhver vellykket ændring under `meets/…`). Databasen opgraderes automatisk (schema_version 2 i `ss_settings`) | Brugere forbliver logget ind i op til 60 dage, så "sidst logget ind" siger ikke meget om aktivitet. |
 | 2026-12-01 | Backuptid, >0,3 s og spot-on udelukker hinanden: højst én af dem pr. bane i et heat. Når én er registreret, er de andre slået fra med en forklaring; man retter ved at slette den registrerede | Brugerens afklaring. Samme mønster som DSQ (slet og registrér igen). |
 | 2026-12-01 | Bane-panelet lukkes ved fanebyt (hører til Afvikling); under banerne står "Tryk på en bane for at registrere …" inkl. el-tid når det er slået til | Brugeren fandt ikke el-tids-knapperne, som ligger i bane-panelet. |
@@ -177,7 +178,8 @@ Krav og overvejelser:
 - **Den første bruger, der logger ind, bliver automatisk administrator.** Alle senere brugere er almindelige brugere.
 - En administrator har adgang til en eller flere administrationssider med en brugeroversigt:
   - navn, e-mail, klub
-  - hvornår brugeren sidst var logget ind, sidst var aktiv (har åbnet/brugt appen; opdateres højst hvert 10. min.) og sidst ændrede noget i et stævne
+  - hvornår brugeren sidst var logget ind og sidst var aktiv (har åbnet/brugt appen; opdateres højst hvert 10. min.)
+  - navn og e-mail vises samlet i én kolonne; alle kolonner kan sorteres ved klik på overskriften (dansk sortering, men "Aa" som A)
   - antal stævner brugeren har oprettet
   - om brugeren er administrator
 - En administrator kan gøre andre brugere til administratorer og fjerne administratorrollen igen.

@@ -221,6 +221,14 @@ input.code-in{font:700 30px/1 "Barlow Condensed",sans-serif;letter-spacing:.3em;
 .copy-row input{flex:1 1 auto}
 td.nw,th.nw{white-space:nowrap}
 .ow{overflow-wrap:anywhere}
+/* admin-brugertabel: navn + e-mail i én celle; sortérbare overskrifter */
+table.admin-users .user-cell{min-width:200px}
+table.admin-users .user-cell b{display:block}
+table.admin-users .user-cell span{display:block;overflow-wrap:anywhere}
+.th-sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;min-height:32px;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;white-space:nowrap}
+.th-sort:hover{color:var(--text)}
+.th-sort:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.sort-ind{font-size:10px;min-width:10px}
 .pub-head{padding-top:14px}
 .pub-head h1{font-size:30px;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
 .pub-head .small{margin-top:4px}
@@ -1599,15 +1607,47 @@ function viewAdmin() {
         (!a.confirmTo && user && String(cu.id) === String(user.id) ? ' Du mister selv adgang til administrationen.' : '') + '</p>' +
         '<div class="row"><button class="btn primary" id="btnAdminGo" data-act="adminGo"' + (a.busy ? ' disabled' : '') + '>Bekræft</button><button class="btn" id="btnAdminCancel" data-act="adminCancel">Annuller</button></div></div>';
     }
-    h += '<div class="tw"><table><thead><tr><th class="l">Navn</th><th class="l">E-mail</th><th class="l">Klub</th><th class="l">Rolle</th><th class="l nw">Oprettet</th><th class="l nw">Sidst logget ind</th><th class="l nw" title="Har åbnet eller brugt appen (opdateres højst hvert 10. minut)">Sidst aktiv</th><th class="l nw" title="Har registreret eller rettet noget i et stævne">Sidst ændret</th><th>Stævner</th><th></th></tr></thead><tbody>' +
-      a.users.map(function (u) {
+    /* Sortérbare kolonner: klik på overskriften; klik igen vender rækkefølgen */
+    var srt = a.sort || (a.sort = { key: 'name', dir: 1 });
+    var cols = [
+      { key: 'name', label: 'Bruger', cls: 'l', title: 'Navn og e-mail' },
+      { key: 'club', label: 'Klub', cls: 'l' },
+      { key: 'role', label: 'Rolle', cls: 'l' },
+      { key: 'created', label: 'Oprettet', cls: 'l nw' },
+      { key: 'login', label: 'Sidst logget ind', cls: 'l nw' },
+      { key: 'seen', label: 'Sidst aktiv', cls: 'l nw', title: 'Har åbnet eller brugt appen (opdateres højst hvert 10. minut)' },
+      { key: 'meets', label: 'Stævner', cls: '' }
+    ];
+    /* dansk sortering (Æ, Ø, Å sidst), men "Aa" som A og ikke som Å – fx "Aarhus Swim" under A */
+    var sk = function (s) { return String(s || '').toLowerCase().replace(/aa/g, 'a\u0001a'); };
+    var val = function (u, k) {
+      if (k === 'name') return sk(u.name || u.email);
+      if (k === 'club') return sk(u.club);
+      if (k === 'role') return u.isAdmin ? 0 : 1;
+      if (k === 'created') return parseDt(u.createdAt) ? parseDt(u.createdAt).getTime() : 0;
+      if (k === 'login') return parseDt(u.lastLoginAt) ? parseDt(u.lastLoginAt).getTime() : 0;
+      if (k === 'seen') return parseDt(u.lastSeenAt) ? parseDt(u.lastSeenAt).getTime() : 0;
+      return u.meetsCreated || 0;
+    };
+    var rows = a.users.slice().sort(function (x, y) {
+      var p = val(x, srt.key), q = val(y, srt.key), c;
+      if (typeof p === 'string') c = p.localeCompare(q, 'da'); else c = p - q;
+      if (c === 0) c = val(x, 'name').localeCompare(val(y, 'name'), 'da');   /* ens værdi: sortér på navn */
+      return c * srt.dir;
+    });
+    h += '<div class="tw"><table class="admin-users"><thead><tr>' + cols.map(function (c) {
+      var on = srt.key === c.key;
+      return '<th class="' + c.cls + '" aria-sort="' + (on ? (srt.dir > 0 ? 'ascending' : 'descending') : 'none') + '">' +
+        '<button class="th-sort" data-act="adminSort" data-key="' + c.key + '"' + (c.title ? ' title="' + esc(c.title) + '"' : '') + '>' + esc(c.label) +
+        '<span class="sort-ind" aria-hidden="true">' + (on ? (srt.dir > 0 ? '▲' : '▼') : '') + '</span></button></th>';
+    }).join('') + '<th></th></tr></thead><tbody>' +
+      rows.map(function (u) {
         var last = u.isAdmin && admins <= 1;
-        return '<tr><td class="l"><b>' + esc(u.name || '–') + '</b></td><td class="l ow">' + esc(u.email) + '</td><td class="l">' + esc(u.club || '–') + '</td>' +
+        return '<tr><td class="l user-cell"><b>' + esc(u.name || '–') + '</b><span class="small muted">' + esc(u.email) + '</span></td><td class="l">' + esc(u.club || '–') + '</td>' +
           '<td class="l">' + (u.isAdmin ? '<span class="pill acc">Admin</span>' : '<span class="pill">Bruger</span>') + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.createdAt)) + '">' + esc(fmtDate(u.createdAt)) + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.lastLoginAt)) + '">' + esc(fmtRel(u.lastLoginAt)) + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.lastSeenAt)) + '">' + esc(fmtRel(u.lastSeenAt)) + '</td>' +
-          '<td class="l nw" title="' + esc(u.lastChangeAt ? fmtDateTime(u.lastChangeAt) : 'Har ikke ændret noget endnu') + '">' + esc(u.lastChangeAt ? fmtRel(u.lastChangeAt) : '–') + '</td>' +
           '<td>' + (u.meetsCreated || 0) + '</td>' +
           '<td class="nw"><button class="btn sm" data-act="adminAsk" data-id="' + esc(u.id) + '" data-to="' + (u.isAdmin ? '0' : '1') + '"' + (last ? ' disabled title="Der skal være mindst én administrator"' : '') + '>' +
           (u.isAdmin ? 'Fjern administrator' : 'Gør til administrator') + '</button></td></tr>';
@@ -1996,6 +2036,12 @@ function doAct(el) {
     case 'newLinkGo': setShare('new'); return;
     case 'copyLink': if (m && m.publicToken) copyText(shareUrl(m)); return;
     case 'adminReload': loadAdmin(); return;
+    case 'adminSort': {
+      var sk = el.dataset.key, so = ui.admin.sort || { key: 'name', dir: 1 };
+      /* datoer og antal: nyeste/største først ved første klik; tekst: A–Å */
+      ui.admin.sort = so.key === sk ? { key: sk, dir: -so.dir } : { key: sk, dir: (sk === 'created' || sk === 'login' || sk === 'seen' || sk === 'meets') ? -1 : 1 };
+      break;
+    }
     case 'adminAsk': ui.admin.confirmId = el.dataset.id; ui.admin.confirmTo = el.dataset.to === '1'; ui.admin.error = ''; break;
     case 'adminCancel': ui.admin.confirmId = null; break;
     case 'adminGo': adminSet(); return;
