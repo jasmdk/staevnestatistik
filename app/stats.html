@@ -92,6 +92,8 @@ main{padding-top:16px;min-width:0}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .field label,.lbl{font-size:13px;font-weight:600;color:var(--muted)}
 input[type=text],input[type=email],select,textarea,input[type=search]{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);width:100%;min-width:0}
+/* egen pil på dropdowns: browserens pil ignorerer padding og sidder helt ude i kanten */
+select{-webkit-appearance:none;appearance:none;padding-right:40px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 21px) 50%,calc(100% - 15px) 50%;background-size:6px 6px,6px 6px;background-repeat:no-repeat}
 textarea{min-height:110px;resize:vertical;font-size:14px}
 input:disabled{opacity:.55;background:var(--surface2)}
 input[type=file]{width:100%;min-height:44px;padding:6px;border:1px dashed var(--line);border-radius:10px;background:var(--surface)}

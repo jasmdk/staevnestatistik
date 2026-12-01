@@ -5,7 +5,7 @@ require_once __DIR__ . '/auth.php';
 
 function admin_users_list(): array
 {
-    $rows = q_all('SELECT u.id, u.email, u.name, u.club, u.is_admin, u.created_at, u.last_login_at,
+    $rows = q_all('SELECT u.id, u.email, u.name, u.club, u.is_admin, u.created_at, u.last_login_at, u.last_seen_at, u.last_change_at,
         (SELECT COUNT(*) FROM {p}meets m WHERE m.owner_id = u.id AND m.deleted_at IS NULL) AS meets_created
         FROM {p}users u ORDER BY u.created_at, u.id');
     return array_map(fn($r) => [
@@ -16,6 +16,8 @@ function admin_users_list(): array
         'isAdmin' => (bool)$r['is_admin'],
         'createdAt' => iso($r['created_at']),
         'lastLoginAt' => iso($r['last_login_at']),
+        'lastSeenAt' => iso($r['last_seen_at'] ?? $r['last_login_at']),
+        'lastChangeAt' => iso($r['last_change_at']),
         'meetsCreated' => (int)$r['meets_created'],
     ], $rows);
 }

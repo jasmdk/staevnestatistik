@@ -50,7 +50,9 @@ Data om afsnit og registreringer gemmes som JSON-dokumenter, præcis som i proto
 
 | Tabel | Kolonner |
 |---|---|
-| `ss_users` | `id` INT PK AI, `email` VARCHAR(190) UNIQUE (lowercase), `name` VARCHAR(120), `club` VARCHAR(120), `is_admin` TINYINT, `created_at` DATETIME, `last_login_at` DATETIME NULL |
+| `ss_users` | `id` INT PK AI, `email` VARCHAR(190) UNIQUE (lowercase), `name` VARCHAR(120), `club` VARCHAR(120), `is_admin` TINYINT, `created_at` DATETIME, `last_login_at` DATETIME NULL, `last_seen_at` DATETIME NULL, `last_change_at` DATETIME NULL |
+
+Skemaændringer i en eksisterende database laves af `migrate_schema()` i `lib/db.php` (versionen står i `ss_settings.schema_version`); nye kolonner tilføjes også i `sql/schema.sql`.
 | `ss_login_codes` | `id` PK AI, `email`, `code_hash` CHAR(64) (sha256 af kode + app-salt), `expires_at`, `used_at` NULL, `attempts` INT, `created_at`, `ip` VARCHAR(45) |
 | `ss_auth_sessions` | `id` CHAR(64) PK (sha256 af cookie-token), `user_id`, `created_at`, `expires_at`, `last_seen_at`, `user_agent` VARCHAR(255) |
 | `ss_meets` | `id` VARCHAR(32) PK (klient-genereret, `[a-z0-9]{6,32}`), `owner_id`, `meta` JSON/LONGTEXT (meet-objekt uden sessions, inkl. `sessionOrder`), `updated_at` BIGINT (ms, fra klient), `deleted_at` DATETIME NULL, `deleted_by` NULL, `public_token` CHAR(32) NULL UNIQUE, `created_at` DATETIME |
@@ -134,7 +136,7 @@ Accepterede former (både `svømmetider.dk` og punycode `xn--svmmetider-1cb.dk`,
 ### Administration (kræver `is_admin`)
 | Metode | Sti | Body → Svar |
 |---|---|---|
-| GET | `admin/users` | → `{users:[{id, email, name, club, isAdmin, createdAt, lastLoginAt, meetsCreated}]}` (`meetsCreated` = ikke-slettede stævner med `owner_id`) |
+| GET | `admin/users` | → `{users:[{id, email, name, club, isAdmin, createdAt, lastLoginAt, lastSeenAt, lastChangeAt, meetsCreated}]}` (`meetsCreated` = ikke-slettede stævner med `owner_id`; `lastSeenAt` = sidst aktiv, højst 10 min. upræcis; `lastChangeAt` = sidste vellykkede ændring under `meets/…`, `null` hvis aldrig) |
 | PUT | `admin/users/{id}` | `{isAdmin}` → `{users:[…]}`. At fjerne admin fra den sidste admin → `409 {error:"last_admin"}`. Tjek og opdatering i samme transaktion (`SELECT COUNT(*) … FOR UPDATE`). `ss_audit` 'admin_on'/'admin_off'. |
 
 ## 7. Statistik-objekt (bruges af `public/{token}` og kan genbruges af frontend)

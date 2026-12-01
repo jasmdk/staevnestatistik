@@ -95,6 +95,8 @@ main{padding-top:16px;min-width:0}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .field label,.lbl{font-size:13px;font-weight:600;color:var(--muted)}
 input[type=text],input[type=email],select,textarea,input[type=search]{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);width:100%;min-width:0}
+/* egen pil på dropdowns: browserens pil ignorerer padding og sidder helt ude i kanten */
+select{-webkit-appearance:none;appearance:none;padding-right:40px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 21px) 50%,calc(100% - 15px) 50%;background-size:6px 6px,6px 6px;background-repeat:no-repeat}
 textarea{min-height:110px;resize:vertical;font-size:14px}
 input:disabled{opacity:.55;background:var(--surface2)}
 input[type=file]{width:100%;min-height:44px;padding:6px;border:1px dashed var(--line);border-radius:10px;background:var(--surface)}
@@ -1597,13 +1599,15 @@ function viewAdmin() {
         (!a.confirmTo && user && String(cu.id) === String(user.id) ? ' Du mister selv adgang til administrationen.' : '') + '</p>' +
         '<div class="row"><button class="btn primary" id="btnAdminGo" data-act="adminGo"' + (a.busy ? ' disabled' : '') + '>Bekræft</button><button class="btn" id="btnAdminCancel" data-act="adminCancel">Annuller</button></div></div>';
     }
-    h += '<div class="tw"><table><thead><tr><th class="l">Navn</th><th class="l">E-mail</th><th class="l">Klub</th><th class="l">Rolle</th><th class="l nw">Oprettet</th><th class="l nw">Sidst logget ind</th><th>Stævner</th><th></th></tr></thead><tbody>' +
+    h += '<div class="tw"><table><thead><tr><th class="l">Navn</th><th class="l">E-mail</th><th class="l">Klub</th><th class="l">Rolle</th><th class="l nw">Oprettet</th><th class="l nw">Sidst logget ind</th><th class="l nw" title="Har åbnet eller brugt appen (opdateres højst hvert 10. minut)">Sidst aktiv</th><th class="l nw" title="Har registreret eller rettet noget i et stævne">Sidst ændret</th><th>Stævner</th><th></th></tr></thead><tbody>' +
       a.users.map(function (u) {
         var last = u.isAdmin && admins <= 1;
         return '<tr><td class="l"><b>' + esc(u.name || '–') + '</b></td><td class="l ow">' + esc(u.email) + '</td><td class="l">' + esc(u.club || '–') + '</td>' +
           '<td class="l">' + (u.isAdmin ? '<span class="pill acc">Admin</span>' : '<span class="pill">Bruger</span>') + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.createdAt)) + '">' + esc(fmtDate(u.createdAt)) + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.lastLoginAt)) + '">' + esc(fmtRel(u.lastLoginAt)) + '</td>' +
+          '<td class="l nw" title="' + esc(fmtDateTime(u.lastSeenAt)) + '">' + esc(fmtRel(u.lastSeenAt)) + '</td>' +
+          '<td class="l nw" title="' + esc(u.lastChangeAt ? fmtDateTime(u.lastChangeAt) : 'Har ikke ændret noget endnu') + '">' + esc(u.lastChangeAt ? fmtRel(u.lastChangeAt) : '–') + '</td>' +
           '<td>' + (u.meetsCreated || 0) + '</td>' +
           '<td class="nw"><button class="btn sm" data-act="adminAsk" data-id="' + esc(u.id) + '" data-to="' + (u.isAdmin ? '0' : '1') + '"' + (last ? ' disabled title="Der skal være mindst én administrator"' : '') + '>' +
           (u.isAdmin ? 'Fjern administrator' : 'Gør til administrator') + '</button></td></tr>';

@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS `{p}users` (
   `is_admin` TINYINT(1) NOT NULL DEFAULT 0,
   `created_at` DATETIME NOT NULL,
   `last_login_at` DATETIME NULL,
+  `last_seen_at` DATETIME NULL,
+  `last_change_at` DATETIME NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

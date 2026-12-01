@@ -67,17 +67,49 @@ function ensure_schema(PDO $pdo): void
     } catch (PDOException) {
         $exists = false;
     }
-    if ($exists) {
-        return;
-    }
-    $sql = (string)file_get_contents(dirname(__DIR__) . '/sql/schema.sql');
-    $sql = preg_replace('/^\s*--.*$/m', '', $sql);
-    $sql = str_replace('{p}', $p, (string)$sql);
-    foreach (explode(';', $sql) as $stmt) {
-        if (trim($stmt) !== '') {
-            $pdo->exec($stmt);
+    if (!$exists) {
+        $sql = (string)file_get_contents(dirname(__DIR__) . '/sql/schema.sql');
+        $sql = preg_replace('/^\s*--.*$/m', '', $sql);
+        $sql = str_replace('{p}', $p, (string)$sql);
+        foreach (explode(';', $sql) as $stmt) {
+            if (trim($stmt) !== '') {
+                $pdo->exec($stmt);
+            }
         }
     }
+    migrate_schema($pdo, $p);
+}
+
+/**
+ * Opgraderinger af en eksisterende database. Hver migration kører én gang; versionen gemmes i settings.
+ * Nye kolonner står også i sql/schema.sql (nye installationer), derfor tjekkes om kolonnen allerede findes.
+ */
+const SCHEMA_VERSION = 2;
+function migrate_schema(PDO $pdo, string $p): void
+{
+    $st = $pdo->prepare("SELECT v FROM `{$p}settings` WHERE k = 'schema_version'");
+    $st->execute();
+    $v = (int)($st->fetchColumn() ?: 1);
+    if ($v >= SCHEMA_VERSION) {
+        return;
+    }
+    $hasCol = function (string $table, string $col) use ($pdo, $p): bool {
+        $q = $pdo->prepare('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?');
+        $q->execute([$p . $table, $col]);
+        return (int)$q->fetchColumn() > 0;
+    };
+    if ($v < 2) {
+        // v2: hvornår brugeren sidst var aktiv i appen, og hvornår vedkommende sidst ændrede noget i et stævne
+        if (!$hasCol('users', 'last_seen_at')) {
+            $pdo->exec("ALTER TABLE `{$p}users` ADD COLUMN `last_seen_at` DATETIME NULL AFTER `last_login_at`");
+        }
+        if (!$hasCol('users', 'last_change_at')) {
+            $pdo->exec("ALTER TABLE `{$p}users` ADD COLUMN `last_change_at` DATETIME NULL AFTER `last_seen_at`");
+        }
+        $pdo->exec("UPDATE `{$p}users` u SET u.last_seen_at = (SELECT MAX(s.last_seen_at) FROM `{$p}auth_sessions` s WHERE s.user_id = u.id) WHERE u.last_seen_at IS NULL");
+    }
+    $pdo->prepare("INSERT INTO `{$p}settings` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")
+        ->execute([(string)SCHEMA_VERSION]);
 }
 
 /** Kør $fn i en transaktion; prøv igen ved deadlock. */

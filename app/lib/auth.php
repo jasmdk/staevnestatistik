@@ -97,10 +97,10 @@ function h_auth_verify(): never
         $u = q_row('SELECT * FROM {p}users WHERE email = ? FOR UPDATE', [$email]);
         if (!$u) {
             $isAdmin = (int)q_val('SELECT COUNT(*) FROM {p}users') === 0 ? 1 : 0;
-            q('INSERT INTO {p}users (email, name, club, is_admin, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)', [$email, '', '', $isAdmin, $now, $now]);
+            q('INSERT INTO {p}users (email, name, club, is_admin, created_at, last_login_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$email, '', '', $isAdmin, $now, $now, $now]);
             $u = q_row('SELECT * FROM {p}users WHERE email = ?', [$email]);
         } else {
-            q('UPDATE {p}users SET last_login_at = ? WHERE id = ?', [$now, $u['id']]);
+            q('UPDATE {p}users SET last_login_at = ?, last_seen_at = ? WHERE id = ?', [$now, $now, $u['id']]);
         }
         q('UPDATE {p}meet_access SET user_id = ? WHERE email = ? AND user_id IS NULL', [$u['id'], $email]);
         return $u;
@@ -134,7 +134,9 @@ function current_user(): ?array
         return $cache = null;
     }
     if (strtotime($row['_seen'] . ' UTC') < time() - 600) {
+        // "Sidst aktiv" opdateres højst hvert 10. minut (både på sessionen og brugeren)
         q('UPDATE {p}auth_sessions SET last_seen_at = ? WHERE id = ?', [$now, hash('sha256', $tok)]);
+        q('UPDATE {p}users SET last_seen_at = ? WHERE id = ?', [$now, $row['id']]);
     }
     unset($row['_seen']);
     return $cache = $row;

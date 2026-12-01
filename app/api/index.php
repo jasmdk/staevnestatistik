@@ -53,6 +53,19 @@ try {
         fail(405, 'bad_request', 'Metoden er ikke tilladt.');
     }
 
+    // "Sidst ændret": enhver vellykket ændring i et stævne (meta, afsnit, registreringer, adgang, deling, sletning)
+    if ($method !== 'GET' && ($seg[0] ?? '') === 'meets') {
+        register_shutdown_function(function (): void {
+            try {
+                if (http_response_code() < 400 && ($u = current_user())) {
+                    q('UPDATE {p}users SET last_change_at = ? WHERE id = ?', [now_dt(), $u['id']]);
+                }
+            } catch (Throwable) {
+                // må aldrig ødelægge svaret
+            }
+        });
+    }
+
     // ---- Konto ----
     if ($seg === ['auth', 'request'] && $method === 'POST') h_auth_request();
     if ($seg === ['auth', 'verify'] && $method === 'POST') h_auth_verify();
