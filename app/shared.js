@@ -173,7 +173,7 @@ function normStat(s) {
   return o;
 }
 /* o = { st, per:[stat per afsnit], cats:[afsnitsnavne], el:bool, width:px, scopeLabel: afsnitsnavn når kun ét afsnit vises } */
-function pct(n, d) { return d > 0 ? (Math.round(n / d * 1000) / 10).toString().replace('.', ',') + ' %' : '–'; }
+function pct(n, d) { return d > 0 ? (n / d * 100).toFixed(1).replace('.', ',') + ' %' : '–'; }
 function statsBody(o) {
   var st = normStat(o.st), el = !!o.el;
   var h = '<div class="tiles">' +
@@ -187,16 +187,26 @@ function statsBody(o) {
   }
   h += '</div>';
   var per = (o.per || []).map(normStat), cats = o.cats || [];
-  var startRow = function (label, p, strong) {
-    var td = function (v) { return '<td>' + (strong ? '<b>' + v + '</b>' : v) + '</td>'; };
-    return '<tr><td class="l">' + (strong ? '<b>' + esc(label) + '</b>' : esc(label)) + '</td>' + td(p.startInd) + td(p.dsqInd) + td(pct(p.dsqInd, p.startInd)) +
-      td(p.startRelay) + td(p.dsqRelay) + td(pct(p.dsqRelay, p.startRelay)) + td(p.starts) + td(p.DNS) + '</tr>';
-  };
-  h += '<div class="card"><h3>Starter</h3><p class="small muted" style="margin:4px 0 8px">Besatte baner på startlisten minus DNS. Et holdkaphold tæller som én start.</p>' +
-    '<div class="tw"><table><thead><tr><th class="l">' + (cats.length ? 'Afsnit' : '') + '</th><th>Indiv.</th><th>DSQ</th><th>DSQ %</th><th>Holdkap</th><th>DSQ</th><th>DSQ %</th><th>Starter i alt</th><th>DNS</th></tr></thead><tbody>' +
-    (o.scopeLabel ? startRow(o.scopeLabel, st, true) :
-      (cats.length > 1 ? per.map(function (p, i) { return startRow(cats[i], p, false); }).join('') : '') +
-      startRow(cats.length > 1 ? 'I alt' : (cats[0] || 'I alt'), st, true)) + '</tbody></table></div></div>';
+  /* Starter: tabel på bred skærm, kompakte kort pr. afsnit på mobil (CSS skifter) */
+  var rows = o.scopeLabel ? [{ label: o.scopeLabel, p: st, sum: true }] :
+    (cats.length > 1 ? per.map(function (p, i) { return { label: cats[i], p: p }; }) : []).concat([{ label: cats.length > 1 ? 'I alt' : (cats[0] || 'I alt'), p: st, sum: true }]);
+  var hasRelay = st.entRelay > 0;
+  var B = function (v, on) { return on ? '<b>' + v + '</b>' : String(v); };
+  var tbl = '<div class="tw start-tbl"><table><thead><tr><th class="l" rowspan="2">Afsnit</th><th class="grp" colspan="3">Individuelle</th>' +
+    (hasRelay ? '<th class="grp" colspan="3">Holdkap</th>' : '') + '<th class="grp" colspan="2">I alt</th></tr><tr>' +
+    '<th>Starter</th><th>DSQ</th><th>DSQ %</th>' + (hasRelay ? '<th>Starter</th><th>DSQ</th><th>DSQ %</th>' : '') + '<th>Starter</th><th>DNS</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      var p = r.p, td = function (v) { return '<td>' + B(v, r.sum) + '</td>'; };
+      return '<tr' + (r.sum && rows.length > 1 ? ' class="sum"' : '') + '><td class="l">' + B(esc(r.label), r.sum) + '</td>' + td(p.startInd) + td(p.dsqInd) + td(pct(p.dsqInd, p.startInd)) +
+        (hasRelay ? td(p.startRelay) + td(p.dsqRelay) + td(pct(p.dsqRelay, p.startRelay)) : '') + td(p.starts) + td(p.DNS) + '</tr>';
+    }).join('') + '</tbody></table></div>';
+  var line = function (label, n, d) { return '<div class="sl-line"><span>' + label + '</span><span><b>' + n + '</b> starter</span><span>' + d + ' DSQ · ' + pct(d, n) + '</span></div>'; };
+  var cardsHtml = '<div class="start-cards">' + rows.map(function (r) {
+    var p = r.p;
+    return '<div class="sl-item' + (r.sum && rows.length > 1 ? ' sum' : '') + '"><div class="sl-head"><b>' + esc(r.label) + '</b><span><b>' + p.starts + '</b> starter' + (p.DNS ? ' · ' + p.DNS + ' DNS' : '') + '</span></div>' +
+      line('Individuelle', p.startInd, p.dsqInd) + (hasRelay ? line('Holdkap', p.startRelay, p.dsqRelay) : '') + '</div>';
+  }).join('') + '</div>';
+  h += '<div class="card"><h3>Starter</h3><p class="small muted" style="margin:4px 0 8px">Besatte baner på startlisten minus DNS. Et holdkaphold tæller som én start.</p>' + tbl + cardsHtml + '</div>';
   var codes = Object.keys(st.byCode).sort(function (a, b) { return st.byCode[b].total - st.byCode[a].total || a.localeCompare(b); });
   h += '<div class="card"><h3>DSQ pr. kode</h3>' + (codes.length ? '<div class="tw"><table><thead><tr><th>Kode</th><th class="l">Tekst</th><th>Damer</th><th>Herrer</th><th>Mix</th><th>I alt</th></tr></thead><tbody>' +
     codes.map(function (c) {
