@@ -133,6 +133,7 @@ Record    { id, meetId, sessionId, eventId, heat, lane, type, code?, meters?, re
 | 2026-12-01 | Holdkap: højst én DSQ per hold (bane) | Brugerens afklaring – én er nok. |
 | 2026-12-01 | Dialoger og beskeder vises i sidens flow under fanerne (ikke `position:fixed`) og scrolles ind i synsfeltet | I artifact-visningen kan rammen være lige så høj som indholdet, så en fast placeret dialog endte nederst på siden. |
 | 2026-12-01 | Prototype publiceret: https://claude.ai/artifact/RZygvdqTF2mqX4RBBVvMgo (privat) | Se db-layout v2 ovenfor. |
+| 2026-12-02 | Bunden af alle sider (app og offentlig statistik) har link til feedback-mail og GitHub-repo; login-siden har en kort introduktion rettet mod Ledende mål | Brugerens ønske, så nye brugere ved hvad de logger ind til og hvor de sender feedback. |
 
 ### Status for verifikation i prototypen
 - PDF-upload via pdf.js: virker – brugeren importerede klubmesterskabets PDF (24 løb) i artifactet.

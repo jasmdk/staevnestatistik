@@ -216,6 +216,10 @@ body.noauth .tabs,body.noauth #acct,body.noauth #syncChip{display:none}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
 .pill.acc{background:var(--accent-soft);color:var(--accent)}
 .login{max-width:440px;margin:24px auto}
+.login.teaser{margin-bottom:-8px;background:var(--surface2)}
+.teaser p{margin-top:6px}
+.teaser ul{margin:6px 0 8px;padding-left:20px}
+.teaser li{margin:3px 0}
 input.code-in{font:700 30px/1 "Barlow Condensed",sans-serif;letter-spacing:.3em;text-align:center}
 .copy-row{display:flex;gap:8px;margin:10px 0}
 .copy-row input{flex:1 1 auto}
@@ -232,6 +236,11 @@ table.admin-users .user-cell span{display:block;overflow-wrap:anywhere}
 .pub-head{padding-top:14px}
 .pub-head h1{font-size:30px;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
 .pub-head .small{margin-top:4px}
+.site-foot{margin-top:28px;padding:14px 0 4px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.site-foot a.gh{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;color:var(--muted);text-decoration:none;border-radius:8px}
+.site-foot a.gh:hover{color:var(--text)}
+.site-foot a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.site-foot a:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
 </style>
 </head>
 <body class="noauth">
@@ -252,6 +261,10 @@ table.admin-users .user-cell span{display:block;overflow-wrap:anywhere}
   <div class="toast" id="toastRoot" aria-live="polite"></div>
   <div id="sheetRoot"></div>
   <main id="view"></main>
+  <footer class="site-foot">
+    <span>Feedback: <a href="mailto:jacobstampemikkelsen@aarhusswim.dk?subject=St%C3%A6vnestatistik">jacobstampemikkelsen@aarhusswim.dk</a></span>
+    <a class="gh" href="https://github.com/jasmdk/staevnestatistik" target="_blank" rel="noopener" aria-label="Kildekode på GitHub" title="Kildekode på GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+  </footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
@@ -1257,7 +1270,15 @@ function viewBoot() {
   return '<div class="card login"><p class="muted">Indlæser…</p></div>';
 }
 function viewLogin() {
-  var l = ui.login, h = '<div class="card login"><h2>Log ind</h2>';
+  var l = ui.login, h = '';
+  if (l.step === 'email') h += '<div class="card login teaser" id="loginTeaser"><h2>Til Ledende mål</h2>' +
+    '<p>Stævnestatistik samler op undervejs i et svømmestævne:</p><ul>' +
+    '<li>Diskvalifikationer med kode og omtrentlig placering samt DNS</li>' +
+    '<li>Brug af backuptider, tider over 0,3 s og spot-on ved el-tid</li>' +
+    '<li>Afstemning af hvert løb mod sekretariatets foreløbige resultatliste, før overdommeren godkender</li>' +
+    '<li>Statistik for hvert afsnit og hele stævnet – med et offentligt link, du kan dele</li></ul>' +
+    '<p class="small muted">Virker på iPad og mobil, også uden net under afviklingen.</p></div>';
+  h += '<div class="card login"><h2>Log ind</h2>';
   if (l.step === 'email') {
     h += '<p class="muted" style="margin-top:6px">Skriv din e-mail, så sender vi en 6-cifret kode. Du behøver ingen adgangskode.</p>' +
       '<form data-form="loginEmail" novalidate><div class="field"><label for="loginEmail">E-mail</label>' +
