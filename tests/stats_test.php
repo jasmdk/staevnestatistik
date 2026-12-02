@@ -62,7 +62,29 @@ $s2 = calc_stats($recs, $g, ['s2']);
 eq('afsnit s2 DSQ/DNS/SPOTON', [$s2['DSQ'], $s2['DNS'], $s2['SPOTON']], [3, 1, 1]);
 
 $empty = stats_json(calc_stats([], []));
-eq('tom statistik serialiseres med {} for maps', json_encode($empty), '{"DSQ":0,"DNS":0,"BACKUP":0,"OVER03":0,"SPOTON":0,"backupPlade":0,"backupAndet":0,"gender":{"Damer":0,"Herrer":0,"Mix":0},"byCode":{},"byGroup":{}}');
+eq('tom statistik serialiseres med {} for maps', json_encode($empty), '{"DSQ":0,"DNS":0,"BACKUP":0,"OVER03":0,"SPOTON":0,"backupPlade":0,"backupAndet":0,"gender":{"Damer":0,"Herrer":0,"Mix":0},"byCode":{},"byGroup":{},"entInd":0,"entRelay":0,"dnsInd":0,"dnsRelay":0,"dsqInd":0,"dsqRelay":0}');
+
+// Starter: besatte baner fra startlisten (pakket og upakket), holdkap tæller ét pr. hold
+$docs = [
+    'a1' => ['events' => [
+        ['id' => 'i1', 'gender' => 'Damer', 'entries' => [[1, 1, 'A', 2010, 0, ''], [1, 2, 'B', 2010, 0, ''], [2, 1, 'C', 2010, 0, ''], [2, 1, 'C dublet', 2010, 0, '']]],
+        ['id' => 'r1', 'gender' => 'Mix', 'relay' => true, 'legs' => 4, 'entries' => [['heat' => 1, 'lane' => 3, 'name' => 'Hold 1'], ['heat' => 1, 'lane' => 4, 'name' => 'Hold 2']]],
+    ]],
+    'a2' => ['events' => [
+        ['id' => 'i2', 'gender' => 'Herrer', 'relay' => true, 'legs' => 1, 'entries' => [[1, 5, 'D', 2010, 0, '']]],
+    ]],
+];
+$srecs = [
+    ['type' => 'DNS', 'sessionId' => 'a1', 'eventId' => 'i1'],
+    ['type' => 'DSQ', 'sessionId' => 'a1', 'eventId' => 'i1', 'code' => '4.4'],
+    ['type' => 'DSQ', 'sessionId' => 'a1', 'eventId' => 'r1', 'code' => '10.4.4'],
+    ['type' => 'DNS', 'sessionId' => 'a2', 'eventId' => 'i2'],
+];
+$sa = calc_stats($srecs, event_genders(array_values($docs)), null, null, $docs);
+eq('starter hele stævnet', [$sa['entInd'], $sa['entRelay'], $sa['dnsInd'], $sa['dnsRelay'], $sa['dsqInd'], $sa['dsqRelay']], [4, 2, 2, 0, 1, 1]);
+$s1 = calc_stats($srecs, event_genders(array_values($docs)), ['a1'], null, $docs);
+eq('starter afsnit a1', [$s1['entInd'], $s1['entRelay'], $s1['dnsInd']], [3, 2, 1]);
+eq('uden afsnitsdata: ingen starter', calc_stats($srecs, [])['entInd'], 0);
 
 $codes = require __DIR__ . '/../app/lib/dqcodes.php';
 eq('dqcodes: 89 koder', count($codes), 89);

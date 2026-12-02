@@ -159,6 +159,10 @@ function normStat(s) {
   var o = { DSQ: +s.DSQ || 0, DNS: +s.DNS || 0, BACKUP: +s.BACKUP || 0, OVER03: +s.OVER03 || 0, SPOTON: +s.SPOTON || 0,
             backupPlade: +s.backupPlade || 0, backupAndet: +s.backupAndet || 0,
             gender: { Damer: +g.Damer || 0, Herrer: +g.Herrer || 0, Mix: +g.Mix || 0 }, byCode: {}, byGroup: {} };
+  ['entInd', 'entRelay', 'dnsInd', 'dnsRelay', 'dsqInd', 'dsqRelay'].forEach(function (k) { o[k] = +s[k] || 0; });
+  /* Starter = startlistens besatte baner minus DNS */
+  o.startInd = Math.max(0, o.entInd - o.dnsInd); o.startRelay = Math.max(0, o.entRelay - o.dnsRelay);
+  o.starts = o.startInd + o.startRelay;
   ['byCode', 'byGroup'].forEach(function (k) {
     var src = s[k] || {};
     Object.keys(src).forEach(function (n) {
@@ -168,11 +172,13 @@ function normStat(s) {
   });
   return o;
 }
-/* o = { st, per:[stat per afsnit], cats:[afsnitsnavne], el:bool, width:px } */
+/* o = { st, per:[stat per afsnit], cats:[afsnitsnavne], el:bool, width:px, scopeLabel: afsnitsnavn når kun ét afsnit vises } */
+function pct(n, d) { return d > 0 ? (Math.round(n / d * 1000) / 10).toString().replace('.', ',') + ' %' : '–'; }
 function statsBody(o) {
   var st = normStat(o.st), el = !!o.el;
   var h = '<div class="tiles">' +
-    '<div class="tile" style="border-left-color:var(--dsq)"><b>' + st.DSQ + '</b><span>DSQ</span><small>D ' + st.gender.Damer + ' · H ' + st.gender.Herrer + ' · Mix ' + st.gender.Mix + '</small></div>' +
+    '<div class="tile" style="border-left-color:var(--accent)"><b>' + st.starts + '</b><span>Starter</span><small>Individuelle ' + st.startInd + ' · Holdkap ' + st.startRelay + '</small></div>' +
+    '<div class="tile" style="border-left-color:var(--dsq)"><b>' + st.DSQ + '</b><span>DSQ</span><small>' + pct(st.DSQ, st.starts) + ' af starter · D ' + st.gender.Damer + ' · H ' + st.gender.Herrer + ' · Mix ' + st.gender.Mix + '</small></div>' +
     '<div class="tile" style="border-left-color:var(--dns)"><b>' + st.DNS + '</b><span>DNS</span></div>';
   if (el) {
     h += '<div class="tile" style="border-left-color:var(--c-backup)"><b>' + st.BACKUP + '</b><span>Backuptid</span><small>Pladetid ' + st.backupPlade + ' · Andet ' + st.backupAndet + '</small></div>' +
@@ -180,6 +186,17 @@ function statsBody(o) {
       '<div class="tile" style="border-left-color:var(--c-spot)"><b>' + st.SPOTON + '</b><span>Spot-on</span></div>';
   }
   h += '</div>';
+  var per = (o.per || []).map(normStat), cats = o.cats || [];
+  var startRow = function (label, p, strong) {
+    var td = function (v) { return '<td>' + (strong ? '<b>' + v + '</b>' : v) + '</td>'; };
+    return '<tr><td class="l">' + (strong ? '<b>' + esc(label) + '</b>' : esc(label)) + '</td>' + td(p.startInd) + td(p.dsqInd) + td(pct(p.dsqInd, p.startInd)) +
+      td(p.startRelay) + td(p.dsqRelay) + td(pct(p.dsqRelay, p.startRelay)) + td(p.starts) + td(p.DNS) + '</tr>';
+  };
+  h += '<div class="card"><h3>Starter</h3><p class="small muted" style="margin:4px 0 8px">Besatte baner på startlisten minus DNS. Et holdkaphold tæller som én start.</p>' +
+    '<div class="tw"><table><thead><tr><th class="l">' + (cats.length ? 'Afsnit' : '') + '</th><th>Indiv.</th><th>DSQ</th><th>DSQ %</th><th>Holdkap</th><th>DSQ</th><th>DSQ %</th><th>Starter i alt</th><th>DNS</th></tr></thead><tbody>' +
+    (o.scopeLabel ? startRow(o.scopeLabel, st, true) :
+      (cats.length > 1 ? per.map(function (p, i) { return startRow(cats[i], p, false); }).join('') : '') +
+      startRow(cats.length > 1 ? 'I alt' : (cats[0] || 'I alt'), st, true)) + '</tbody></table></div></div>';
   var codes = Object.keys(st.byCode).sort(function (a, b) { return st.byCode[b].total - st.byCode[a].total || a.localeCompare(b); });
   h += '<div class="card"><h3>DSQ pr. kode</h3>' + (codes.length ? '<div class="tw"><table><thead><tr><th>Kode</th><th class="l">Tekst</th><th>Damer</th><th>Herrer</th><th>Mix</th><th>I alt</th></tr></thead><tbody>' +
     codes.map(function (c) {
@@ -193,7 +210,6 @@ function statsBody(o) {
       return '<tr><td><b>' + esc(g) + '</b></td><td>' + b.Damer + '</td><td>' + b.Herrer + '</td><td>' + b.Mix + '</td><td><b>' + b.total + '</b></td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="muted">Ingen DSQ registreret endnu.</p>') + '</div>';
 
-  var per = (o.per || []).map(normStat), cats = o.cats || [];
   if (cats.length) {
     var w = Math.max(260, Math.floor((o.width || 360) - 30));
     var series = [{ label: 'DSQ', color: 'var(--dsq)', vals: per.map(function (p) { return p.DSQ; }) },

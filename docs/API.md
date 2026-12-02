@@ -145,9 +145,11 @@ Accepterede former (både `svømmetider.dk` og punycode `xn--svmmetider-1cb.dk`,
 { "DSQ": 3, "DNS": 1, "BACKUP": 0, "OVER03": 2, "SPOTON": 5, "backupPlade": 0, "backupAndet": 0,
   "gender": {"Damer": 2, "Herrer": 1, "Mix": 0},
   "byCode":  {"7.7-2": {"Damer":1,"Herrer":0,"Mix":0,"total":1}},
-  "byGroup": {"Bryst":  {"Damer":1,"Herrer":0,"Mix":0,"total":1}} }
+  "byGroup": {"Bryst":  {"Damer":1,"Herrer":0,"Mix":0,"total":1}},
+  "entInd": 120, "entRelay": 8, "dnsInd": 1, "dnsRelay": 0, "dsqInd": 3, "dsqRelay": 0 }
 ```
 Beregnes på serveren som prototypens `calcStats`: kun ikke-slettede records; køn fra løbets `gender` (afsnittets events); gruppe fra kodelisten (`lib/dqcodes.php`, samme 89 koder som prototypen; ukendt kode → "Uden kode").
+`entInd`/`entRelay` er besatte baner pr. heat på startlisten (holdkap: ét pr. hold; holdkap = `relay` og `legs > 1`). Frontend viser starter = startliste − DNS, opdelt på individuelle og holdkap, samt DSQ i procent af starter.
 
 ## 8. Frontend-adfærd
 

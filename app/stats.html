@@ -281,7 +281,8 @@ function render() {
   var h = '<div class="field"><label for="selScope">Visning</label><select id="selScope"><option value="all"' + (scope === 'all' ? ' selected' : '') + '>Hele stævnet</option>' +
     sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (scope === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>';
   h += SS.statsBody({ st: st, per: sessions.map(function (s) { return s.stats; }), cats: sessions.map(function (s) { return s.name; }),
-                      el: !!meet.electronicTiming, width: v.clientWidth });
+                      el: !!meet.electronicTiming, width: v.clientWidth,
+                      scopeLabel: scope === 'all' ? '' : sessions.filter(function (s) { return s.id === scope; })[0].name });
   v.innerHTML = h;
   var sel = $('#selScope');
   sel.addEventListener('change', function () { scope = sel.value; render(); });

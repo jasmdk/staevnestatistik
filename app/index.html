@@ -1687,7 +1687,8 @@ function viewStats(width) {
   var h = '<div class="field"><label for="selScope">Visning</label><select id="selScope" data-chg="scope"><option value="all"' + (ui.statScope === 'all' ? ' selected' : '') + '>Hele stævnet</option>' +
     m.sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (ui.statScope === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>';
   return h + SS.statsBody({ st: calcStats(m, ids), per: m.sessions.map(function (s) { return calcStats(m, [s.id]); }),
-                            cats: m.sessions.map(function (s) { return s.name; }), el: m.electronicTiming, width: width });
+                            cats: m.sessions.map(function (s) { return s.name; }), el: m.electronicTiming, width: width,
+                            scopeLabel: ids ? m.sessions.filter(function (s) { return s.id === ids[0]; })[0].name : '' });
 }
 
 function viewImport() {
@@ -1974,11 +1975,22 @@ function viewRecon() {
 function calcStats(m, sessionIds) {
   var evMap = {};
   m.sessions.forEach(function (s) { s.events.forEach(function (e) { evMap[e.id] = e; }); });
-  var st = { DSQ: 0, DNS: 0, BACKUP: 0, OVER03: 0, SPOTON: 0, backupPlade: 0, backupAndet: 0, byCode: {}, byGroup: {}, gender: { Damer: 0, Herrer: 0, Mix: 0 } };
+  var st = { DSQ: 0, DNS: 0, BACKUP: 0, OVER03: 0, SPOTON: 0, backupPlade: 0, backupAndet: 0, byCode: {}, byGroup: {}, gender: { Damer: 0, Herrer: 0, Mix: 0 },
+             entInd: 0, entRelay: 0, dnsInd: 0, dnsRelay: 0, dsqInd: 0, dsqRelay: 0 };
+  /* Starter på startlisten: én pr. besat bane og heat (holdkap: ét pr. hold) */
+  m.sessions.forEach(function (s) {
+    if (sessionIds && sessionIds.indexOf(s.id) === -1) return;
+    s.events.forEach(function (e) {
+      var seen = {};
+      (e.entries || []).forEach(function (x) { seen[x.heat + ':' + x.lane] = 1; });
+      st[isRelay(e) ? 'entRelay' : 'entInd'] += Object.keys(seen).length;
+    });
+  });
   liveRecs(m.id).forEach(function (r) {
     if (sessionIds && sessionIds.indexOf(r.sessionId) === -1) return;
     if (!(r.type in st)) return;
     st[r.type]++;
+    if (r.type === 'DNS' || r.type === 'DSQ') st[r.type.toLowerCase() + (isRelay(evMap[r.eventId]) ? 'Relay' : 'Ind')]++;
     if (r.type === 'BACKUP') { if (r.reason === 'Manglende pladetid') st.backupPlade++; else st.backupAndet++; }
     if (r.type === 'DSQ') {
       var ev = evMap[r.eventId], g = ev ? ev.gender : 'Mix';

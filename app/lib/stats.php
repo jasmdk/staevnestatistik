@@ -21,11 +21,38 @@ function dq_group(string $code, ?array $map = null): string
  * @param array|null $dqMap   kode => gruppe (null = lib/dqcodes.php)
  * @return array med gender/byCode/byGroup som almindelige arrays (brug stats_json() til output)
  */
-function calc_stats(array $records, array $eventGender, ?array $sessionIds = null, ?array $dqMap = null): array
+function calc_stats(array $records, array $eventGender, ?array $sessionIds = null, ?array $dqMap = null, ?array $sessionDocs = null): array
 {
     $st = ['DSQ' => 0, 'DNS' => 0, 'BACKUP' => 0, 'OVER03' => 0, 'SPOTON' => 0, 'backupPlade' => 0, 'backupAndet' => 0,
-        'gender' => ['Damer' => 0, 'Herrer' => 0, 'Mix' => 0], 'byCode' => [], 'byGroup' => []];
+        'gender' => ['Damer' => 0, 'Herrer' => 0, 'Mix' => 0], 'byCode' => [], 'byGroup' => [],
+        'entInd' => 0, 'entRelay' => 0, 'dnsInd' => 0, 'dnsRelay' => 0, 'dsqInd' => 0, 'dsqRelay' => 0];
     $types = ['DSQ', 'DNS', 'BACKUP', 'OVER03', 'SPOTON'];
+    $relay = [];
+    foreach (($sessionDocs ?? []) as $sid => $s) {
+        $inScope = $sessionIds === null || in_array((string)$sid, $sessionIds, true);
+        foreach ((is_array($s) ? ($s['events'] ?? []) : []) as $e) {
+            if (!is_array($e)) {
+                continue;
+            }
+            $isRelay = !empty($e['relay']) && (int)($e['legs'] ?? 1) > 1;
+            $relay[(string)($e['id'] ?? '')] = $isRelay;
+            if (!$inScope) {
+                continue;
+            }
+            // Starter på startlisten: én pr. besat bane og heat (holdkap: ét pr. hold)
+            $seen = [];
+            foreach (($e['entries'] ?? []) as $x) {
+                if (is_array($x)) {
+                    $h = $x['heat'] ?? $x[0] ?? null;
+                    $l = $x['lane'] ?? $x[1] ?? null;
+                    if (is_scalar($h) && is_scalar($l)) {
+                        $seen[$h . ':' . $l] = true;
+                    }
+                }
+            }
+            $st[$isRelay ? 'entRelay' : 'entInd'] += count($seen);
+        }
+    }
     foreach ($records as $r) {
         if (!is_array($r) || !empty($r['deleted'])) {
             continue;
@@ -38,6 +65,9 @@ function calc_stats(array $records, array $eventGender, ?array $sessionIds = nul
             continue;
         }
         $st[$type]++;
+        if ($type === 'DNS' || $type === 'DSQ') {
+            $st[strtolower($type) . (!empty($relay[(string)($r['eventId'] ?? '')]) ? 'Relay' : 'Ind')]++;
+        }
         if ($type === 'BACKUP') {
             if (($r['reason'] ?? '') === 'Manglende pladetid') {
                 $st['backupPlade']++;
@@ -126,7 +156,7 @@ function h_public(string $token): never
             'id' => (string)$id,
             'name' => (string)($d['name'] ?? ''),
             'date' => $d['date'] ?? null,
-            'stats' => stats_json(calc_stats($recs, $gender, [(string)$id])),
+            'stats' => stats_json(calc_stats($recs, $gender, [(string)$id], null, $docs)),
         ];
     }
     send_json([
@@ -137,7 +167,7 @@ function h_public(string $token): never
             'electronicTiming' => (bool)($meta['electronicTiming'] ?? false),
         ],
         'sessions' => $sessions,
-        'total' => stats_json(calc_stats($recs, $gender, null)),
+        'total' => stats_json(calc_stats($recs, $gender, null, null, $docs)),
         'generatedAt' => gmdate('c'),
     ]);
 }
