@@ -141,9 +141,34 @@ check('inviteret kan ikke slette stævnet (403 owner_only)', $s === 403 && ($j['
 [$s] = call($A, 'GET', "meets/$mid/full");
 check('stævnet findes stadig', $s === 200, "status $s");
 
+// --- arkivering (alle med adgang); fjerner offentligt link; kun ejeren sletter, også arkiverede ---
+[, $pj] = call($A, 'POST', "meets/$mid/share");
+$tok = $pj['publicToken'] ?? '';
+[$s] = call(client(), 'GET', "public/$tok");
+check('offentligt link virker før arkivering', $s === 200, "status $s");
+[$s, $j] = call($C, 'PUT', "meets/$mid/archive", ['archived' => true]);
+check('inviteret arkiverer stævnet', $s === 200 && ($j['meet']['archived'] ?? null) === true && array_key_exists('publicToken', $j ?? []) && $j['publicToken'] === null, "status $s " . json_encode($j));
+[$s] = call(client(), 'GET', "public/$tok");
+check('offentligt link virker ikke efter arkivering (404)', $s === 404, "status $s");
+[, $j] = call($A, 'GET', 'meets');
+$mine = array_values(array_filter($j['meets'] ?? [], fn($x) => ($x['id'] ?? '') === $mid));
+check('ejerens liste viser stævnet som arkiveret', ($mine[0]['archived'] ?? null) === true, json_encode($mine));
+[$s, $j] = call($A, 'POST', "meets/$mid/share");
+check('deling afvises for arkiveret stævne (409 archived)', $s === 409 && ($j['error'] ?? '') === 'archived', "status $s");
+[$s, $j] = call($A, 'PUT', "meets/$mid", ['meta' => ['id' => $mid, 'name' => 'Samtidighed', 'archived' => false, 'updatedAt' => (int)(microtime(true) * 1000), 'sessionOrder' => [$sid]]]);
+check('metadata kan ikke tage stævnet ud af arkivet', $s === 200 && ($j['meet']['archived'] ?? null) === true, "status $s " . json_encode($j['meet'] ?? null));
+[$s, $j] = call($A, 'PUT', "meets/$mid/archive", ['archived' => false]);
+check('ejer tager stævnet ud af arkivet; linket forbliver slået fra', $s === 200 && ($j['meet']['archived'] ?? null) === false && array_key_exists('publicToken', $j ?? []) && $j['publicToken'] === null, "status $s " . json_encode($j));
+[$s] = call($A, 'POST', "meets/$mid/share");
+check('deling virker igen efter genåbning', $s === 200, "status $s");
+[$s] = call($A, 'PUT', "meets/$mid/archive", ['archived' => true]);
+check('arkivér igen før sletning', $s === 200, "status $s");
+[$s] = call($C, 'DELETE', "meets/$mid");
+check('inviteret kan heller ikke slette et arkiveret stævne', $s === 403, "status $s");
+
 // --- oprydning ---
 [$s] = call($A, 'DELETE', "meets/$mid");
-check('slet teststævne', $s === 200, "status $s");
+check('ejer sletter det arkiverede stævne', $s === 200, "status $s");
 
 echo "\n$pass bestået, $failN fejlet\n";
 exit($failN === 0 ? 0 : 1);

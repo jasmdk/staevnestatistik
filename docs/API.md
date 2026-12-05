@@ -55,7 +55,7 @@ Data om afsnit og registreringer gemmes som JSON-dokumenter, præcis som i proto
 Skemaændringer i en eksisterende database laves af `migrate_schema()` i `lib/db.php` (versionen står i `ss_settings.schema_version`); nye kolonner tilføjes også i `sql/schema.sql`.
 | `ss_login_codes` | `id` PK AI, `email`, `code_hash` CHAR(64) (sha256 af kode + app-salt), `expires_at`, `used_at` NULL, `attempts` INT, `created_at`, `ip` VARCHAR(45) |
 | `ss_auth_sessions` | `id` CHAR(64) PK (sha256 af cookie-token), `user_id`, `created_at`, `expires_at`, `last_seen_at`, `user_agent` VARCHAR(255) |
-| `ss_meets` | `id` VARCHAR(32) PK (klient-genereret, `[a-z0-9]{6,32}`), `owner_id`, `meta` JSON/LONGTEXT (meet-objekt uden sessions, inkl. `sessionOrder`), `updated_at` BIGINT (ms, fra klient), `deleted_at` DATETIME NULL, `deleted_by` NULL, `public_token` CHAR(32) NULL UNIQUE, `created_at` DATETIME |
+| `ss_meets` | `id` VARCHAR(32) PK (klient-genereret, `[a-z0-9]{6,32}`), `owner_id`, `meta` JSON/LONGTEXT (meet-objekt uden sessions, inkl. `sessionOrder`), `updated_at` BIGINT (ms, fra klient), `deleted_at` DATETIME NULL, `deleted_by` NULL, `public_token` CHAR(32) NULL UNIQUE, `archived_at` DATETIME NULL (skema v3), `created_at` DATETIME |
 | `ss_meet_access` | `meet_id`, `email` (lowercase), `user_id` NULL, `invited_by`, `created_at`; PK (`meet_id`,`email`) |
 | `ss_sessions` | `meet_id`, `id` VARCHAR(32), `data` LONGTEXT (pakket afsnit som prototypens `packSessionDoc`), `updated_at` BIGINT; PK (`meet_id`,`id`) |
 | `ss_records` | `meet_id`, `id` VARCHAR(32), `data` LONGTEXT (record-objekt), `updated_at` BIGINT, `server_seq` BIGINT (global stigende, sat ved hver skrivning); PK (`meet_id`,`id`), INDEX (`meet_id`,`server_seq`) |
@@ -109,8 +109,9 @@ Alle stier er relative til `<base_path>/api/`. `{mid}` = meet-id, `{sid}` = afsn
 |---|---|---|
 | POST | `meets/{mid}/access` | `{email}` → `{access:[…]}`. Sender mail til e-mailen (eksisterende bruger: "du har fået adgang"; ny: "log ind med denne e-mail"). |
 | DELETE | `meets/{mid}/access?email=…` | → `{access:[…]}`. Ejeren kan ikke fjernes → `400`. |
-| POST | `meets/{mid}/share` | → `{publicToken}` (opretter eller laver nyt token; det gamle virker ikke mere) |
+| POST | `meets/{mid}/share` | → `{publicToken}` (opretter eller laver nyt token; det gamle virker ikke mere). Arkiveret stævne → `409 {error:"archived"}`. |
 | DELETE | `meets/{mid}/share` | → `{ok:true}` (slår offentlig deling fra) |
+| PUT | `meets/{mid}/archive` | `{archived: bool}` → `{meet, publicToken}`. Alle med adgang. Arkivering sætter `archived_at` og fjerner `public_token` (`ss_audit` 'archive'); ud af arkivet rydder `archived_at`, linket forbliver slået fra ('unarchive'). `meta.archived` i alle svar kommer fra kolonnen og kan ikke ændres via `PUT meets/{mid}`. `public/{token}` svarer 404 for arkiverede. |
 | GET | `public/{token}` | **Intet login.** → `{meet:{name, venue, poolLength, electronicTiming}, sessions:[{id, name, date, stats}], total: stats, generatedAt}`. `stats` er kun tal (se §7). Ingen navne, heats, baner, noter, holdsvømmernavne. Ukendt/slået fra → `404`. |
 
 ### Import fra svømmetider.dk (kræver login)

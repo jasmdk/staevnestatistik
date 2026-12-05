@@ -569,7 +569,7 @@ function setEvState(m, s, e, f, v) {
 }
 function ensureSelection() {
   var ms = liveMeets();
-  if (!curMeet()) ui.meetId = ms.length ? ms[0].id : null;
+  if (!curMeet()) { var act = ms.filter(function (x) { return !x.archived; }); ui.meetId = act.length ? act[0].id : null; }
   var m = curMeet();
   if (!m) { ui.sessionId = null; ui.eventId = null; return; }
   if (!curSession()) { ui.sessionId = m.sessions.length ? m.sessions[0].id : null; ui.eventId = null; }
@@ -683,7 +683,7 @@ function unpackSessionDoc(d) {
 }
 function packMetaDoc(m) {
   var o = Object.assign({}, m);
-  ['sessions', '_purge', 'access', 'publicToken', 'ownerId', 'ownerName', 'isOwner', 'deleted'].forEach(function (k) { delete o[k]; });
+  ['sessions', '_purge', 'access', 'publicToken', 'ownerId', 'ownerName', 'isOwner', 'archived', 'deleted'].forEach(function (k) { delete o[k]; });
   o.v = 2;
   o.sessionOrder = (m.sessions || []).map(function (s) { return s.id; });
   return clone(o);
@@ -728,7 +728,7 @@ async function flushKey(key) {
   var rm = res.meet;
   if (!m.access) loadFull(m.id).then(function () { if (ui.meetId === m.id) onRemoteChange(); }, function () { /* ignorer */ });
   if (rm && S.meets[m.id]) {
-    ['ownerId', 'ownerName', 'isOwner'].forEach(function (f) { if (rm[f] !== undefined) S.meets[m.id][f] = rm[f]; });
+    ['ownerId', 'ownerName', 'isOwner', 'archived'].forEach(function (f) { if (rm[f] !== undefined) S.meets[m.id][f] = rm[f]; });
   }
 }
 var staleMeets = {};
@@ -825,7 +825,7 @@ function applyFull(id, d, gen) {
     });
     S.meets[id] = m;
   } else {
-    ['ownerId', 'ownerName', 'isOwner'].forEach(function (f) { if (meta[f] !== undefined) loc[f] = meta[f]; });
+    ['ownerId', 'ownerName', 'isOwner', 'archived'].forEach(function (f) { if (meta[f] !== undefined) loc[f] = meta[f]; });
   }
   m.access = d.access || [];
   m.publicToken = d.publicToken || null;
@@ -853,7 +853,8 @@ async function pullMeets() {
     if (!loc || rU > lU) {
       try { await loadFull(id); changed = true; } catch (e) { if (e && e.status === 401) throw e; }
     } else {
-      ['ownerId', 'ownerName', 'isOwner'].forEach(function (f) { if (meta[f] !== undefined) loc[f] = meta[f]; });
+      ['ownerId', 'ownerName', 'isOwner', 'archived'].forEach(function (f) { if (meta[f] !== undefined) loc[f] = meta[f]; });
+      if (loc.archived && loc.publicToken) loc.publicToken = null;
       if (lU > rU && S.queue.indexOf('m:' + id) === -1) enqueue('m:' + id);
     }
   }
@@ -1406,10 +1407,22 @@ function viewSetup() {
   var m = curMeet(), h = '';
   h += '<section class="card"><div class="row between"><h2>Stævner</h2><div class="row gap">' +
     '<button class="btn primary" id="btnNewMeet" data-act="newMeet">Nyt stævne</button></div></div>';
-  var ms = liveMeets();
+  var all = liveMeets(), ms = all.filter(function (x) { return !x.archived; }), arch = all.filter(function (x) { return x.archived; });
   if (ui.nm) h += viewNewMeet();
-  if (!ms.length) h += '<div class="empty">Ingen stævner endnu. Opret et nyt stævne ud fra et link til stævnet på svømmetider.dk.</div>';
-  else {
+  if (!ms.length) h += '<div class="empty">' + (arch.length ? 'Ingen aktive stævner. Opret et nyt, eller find et arkiveret nedenfor.' : 'Ingen stævner endnu. Opret et nyt stævne ud fra et link til stævnet på svømmetider.dk.') + '</div>';
+  else h += meetListHtml(ms, m);
+  if (arch.length) {
+    h += '<button class="btn sm ghost" id="btnArchToggle" data-act="archToggle" aria-expanded="' + !!ui.showArch + '" style="margin-top:10px">' +
+      (ui.showArch ? '&#9662;' : '&#9656;') + ' Arkiverede (' + arch.length + ')</button>';
+    if (ui.showArch) h += meetListHtml(arch, m);
+  }
+  h += '</section>';
+  if (!m) return h;
+  return h + viewMeetSetup(m);
+}
+function meetListHtml(ms, m) {
+  var h = '';
+  {
     h += '<div class="list" style="margin-top:10px">' + ms.map(function (x) {
       var ev = 0; x.sessions.forEach(function (s) { ev += s.events.length; });
       return '<button class="item' + (m && x.id === m.id ? ' sel' : '') + '" data-act="selMeet" data-id="' + esc(x.id) + '" style="text-align:left;cursor:pointer;width:100%">' +
@@ -1417,11 +1430,13 @@ function viewSetup() {
         x.sessions.length + ' afsnit · ' + ev + ' løb' + (x.electronicTiming ? ' · el-tid' : '') +
         (x.isOwner === false && x.ownerName ? ' · delt af ' + esc(x.ownerName) : '') + '</span>' +
         (x.startDate || x.venue ? '<span class="small muted" style="display:block">' + esc([fmtRange(x.startDate, x.endDate), x.venue].filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
-        (m && x.id === m.id ? '<span class="pill done">Valgt</span>' : '') + '</button>';
+        (m && x.id === m.id ? '<span class="pill done">Valgt</span>' : (x.archived ? '<span class="pill">Arkiveret</span>' : '')) + '</button>';
     }).join('') + '</div>';
   }
-  h += '</section>';
-  if (!m) return h;
+  return h;
+}
+function viewMeetSetup(m) {
+  var h = '';
 
   h += '<section class="card"><h2>Stævne</h2>' +
     '<div class="field" style="margin-top:8px"><label for="inpMeetName">Navn</label><input type="text" id="inpMeetName" data-chg="meetName" value="' + esc(m.name) + '"></div>' +
@@ -1429,6 +1444,10 @@ function viewSetup() {
     [25, 50].map(function (n) { return '<option value="' + n + '"' + (poolLen(m) === n ? ' selected' : '') + '>' + n + ' m</option>'; }).join('') + '</select></div>' +
     '<label class="switch grow" for="chkEl"><input type="checkbox" id="chkEl" data-chg="el"' + (m.electronicTiming ? ' checked' : '') + '><span>El-tid <span class="small muted">(Backuptid, &gt;0,3 s, Spot-on)</span></span></label></div>' +
     meetInfoHtml(m);
+  if (m.archived) h += '<div class="note" id="archNote" style="margin-top:8px"><b>Arkiveret.</b> Stævnet vises kun under Arkiverede, og statistikken kan ikke deles.</div>';
+  h += '<div class="row" style="margin-top:6px"><button class="btn sm" id="btnArchive" data-act="' + (m.archived ? 'unarchive' : 'archive') + '"' + (ui.archBusy ? ' disabled' : '') + '>' +
+    (m.archived ? 'Tag ud af arkivet' : 'Arkivér stævne') + '</button></div>';
+  if (ui.archErr) h += '<div class="err">' + esc(ui.archErr) + '</div>';
   if (ui.delPanel === m.id) {
     var nrec = liveRecs(m.id).length;
     h += '<div class="panel danger" id="delPanel" role="alertdialog" aria-label="Slet stævne"><h3>Slet &quot;' + esc(m.name) + '&quot;?</h3>' +
@@ -1575,6 +1594,7 @@ function viewAccess(m) {
   return h + '</section>';
 }
 function viewShare(m) {
+  if (m.archived) return '<section class="card" id="shareCard"><h2>Offentligt link</h2><p class="small muted" style="margin-top:4px">Arkiverede stævner kan ikke deles. Tag stævnet ud af arkivet for at slå det offentlige link til igen.</p></section>';
   var on = !!m.publicToken;
   var h = '<section class="card" id="shareCard"><h2>Offentligt link</h2><p class="small muted" style="margin-top:4px">Et link, der kun viser stævnets statistik (tal og grafer) – ingen navne, heats eller baner. Kan åbnes af alle uden login.</p>' +
     '<label class="switch" for="chkShare"><input type="checkbox" id="chkShare" data-chg="share"' + (on ? ' checked' : '') + (ui.shareBusy ? ' disabled' : '') + '><span>Del statistik offentligt</span></label>';
@@ -1617,6 +1637,21 @@ async function removeAccess() {
     showToast('Adgang fjernet');
   } catch (e) { ui.accErr = errMsg(e); }
   renderView();
+}
+async function setArchived(on) {
+  var m = curMeet(); if (!m) return;
+  var pre = needOnlineMeet(m);
+  if (pre) { ui.archErr = pre; renderView(); return; }
+  var hadLink = !!m.publicToken;
+  ui.archBusy = true; ui.archErr = ''; renderView();
+  try {
+    var r = await api('PUT', 'meets/' + m.id + '/archive', { archived: on });
+    m.archived = !!(r.meet && r.meet.archived); m.publicToken = r.publicToken || null;
+    saveMeetsLocal();
+    if (on) { ui.showArch = true; showToast('Stævnet er arkiveret' + (hadLink ? ', og det offentlige link er slået fra' : '')); }
+    else showToast('Stævnet er taget ud af arkivet');
+  } catch (e) { ui.archErr = e && e.net ? 'Du skal have net for at arkivere.' : errMsg(e); }
+  ui.archBusy = false; renderAll();
 }
 async function setShare(mode) {
   var m = curMeet(); if (!m) return;
@@ -2062,7 +2097,7 @@ function calcStats(m, sessionIds) {
 /* =====================================================================
    10. EVENTS
    ===================================================================== */
-function resetMeetUi() { if (!(ui.upd && ui.upd.busy)) ui.upd = null; ui.delPanel = null; ui.rmAccess = null; ui.accErr = ''; ui.shareErr = ''; ui.shareConfirm = false; ui.inviteEmail = ''; }
+function resetMeetUi() { if (!(ui.upd && ui.upd.busy)) ui.upd = null; ui.delPanel = null; ui.archErr = ''; ui.rmAccess = null; ui.accErr = ''; ui.shareErr = ''; ui.shareConfirm = false; ui.inviteEmail = ''; }
 function openMeet(id) {
   ui.meetId = id; ui.sessionId = null; ui.eventId = null; ui.imp = null; resetMeetUi(); saveUi();
   if (navigator.onLine && S.meets[id]) loadFull(id).then(function () { if (ui.meetId === id) onRemoteChange(); }, function () { /* ignorer */ });
@@ -2106,6 +2141,9 @@ function doAct(el) {
       ui.meetId = nm.id; ui.sessionId = null; ui.imp = null; resetMeetUi(); saveUi(); break;
     }
     case 'selMeet': openMeet(el.dataset.id); break;
+    case 'archToggle': ui.showArch = !ui.showArch; break;
+    case 'archive': setArchived(true); return;
+    case 'unarchive': setArchived(false); return;
     case 'delMeetAsk': ui.delPanel = m && m.isOwner !== false ? m.id : null; break;
     case 'delMeetCancel': ui.delPanel = null; break;
     case 'delMeetGo': {

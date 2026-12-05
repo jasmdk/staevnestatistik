@@ -44,6 +44,7 @@ function meet_meta_out(array $m, array $u, ?string $ownerName = null): object
     $meta->ownerId = (int)$m['owner_id'];
     $meta->ownerName = $ownerName;
     $meta->isOwner = (int)$m['owner_id'] === (int)$u['id'];
+    $meta->archived = ($m['archived_at'] ?? null) !== null;
     return $meta;
 }
 
@@ -82,7 +83,7 @@ function h_meet_put(string $mid): never
     if (!is_object($meta)) {
         fail(400, 'bad_request', 'meta mangler.');
     }
-    foreach (['sessions', 'deleted', 'ownerId', 'ownerName', 'isOwner', '_purge'] as $k) {
+    foreach (['sessions', 'deleted', 'ownerId', 'ownerName', 'isOwner', 'archived', '_purge'] as $k) {
         unset($meta->$k);
     }
     $meta->id = $mid;
@@ -357,11 +358,41 @@ function h_access_remove(string $mid): never
     send_json(['access' => $still ? access_list($mid) : []]);
 }
 
+/**
+ * PUT meets/{mid}/archive {archived: bool}. Alle med adgang. Arkivering slår det offentlige link fra;
+ * det slås ikke til igen, når stævnet tages ud af arkivet.
+ */
+function h_meet_archive(string $mid): never
+{
+    $u = require_user();
+    meet_for($mid, $u);
+    $b = read_body();
+    if (!isset($b->archived) || !is_bool($b->archived)) {
+        fail(400, 'bad_request', 'archived (true/false) mangler.');
+    }
+    $on = $b->archived;
+    tx(function () use ($u, $mid, $on) {
+        $cur = q_row('SELECT archived_at FROM {p}meets WHERE id = ? FOR UPDATE', [$mid]);
+        if ($on && $cur['archived_at'] === null) {
+            q('UPDATE {p}meets SET archived_at = ?, public_token = NULL WHERE id = ?', [now_dt(), $mid]);
+            audit((int)$u['id'], $mid, 'archive', '');
+        } elseif (!$on && $cur['archived_at'] !== null) {
+            q('UPDATE {p}meets SET archived_at = NULL WHERE id = ?', [$mid]);
+            audit((int)$u['id'], $mid, 'unarchive', '');
+        }
+    });
+    $m = q_row('SELECT * FROM {p}meets WHERE id = ?', [$mid]);
+    send_json(['meet' => meet_meta_out($m, $u), 'publicToken' => $m['public_token']]);
+}
+
 /** POST meets/{mid}/share */
 function h_share_on(string $mid): never
 {
     $u = require_user();
-    meet_for($mid, $u);
+    $m = meet_for($mid, $u);
+    if ($m['archived_at'] !== null) {
+        fail(409, 'archived', 'Stævnet er arkiveret. Tag det ud af arkivet for at dele statistikken.');
+    }
     $token = bin2hex(random_bytes(16));
     q('UPDATE {p}meets SET public_token = ? WHERE id = ?', [$token, $mid]);
     audit((int)$u['id'], $mid, 'share_on', '');

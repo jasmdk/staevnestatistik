@@ -99,6 +99,7 @@ try {
                     if ($method === 'POST') h_access_add($mid);
                     if ($method === 'DELETE') h_access_remove($mid);
                     break;
+                case 'archive': if ($method === 'PUT') h_meet_archive($mid); break;
                 case 'share':
                     if ($method === 'POST') h_share_on($mid);
                     if ($method === 'DELETE') h_share_off($mid);

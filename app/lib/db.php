@@ -84,7 +84,7 @@ function ensure_schema(PDO $pdo): void
  * Opgraderinger af en eksisterende database. Hver migration kører én gang; versionen gemmes i settings.
  * Nye kolonner står også i sql/schema.sql (nye installationer), derfor tjekkes om kolonnen allerede findes.
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 function migrate_schema(PDO $pdo, string $p): void
 {
     $st = $pdo->prepare("SELECT v FROM `{$p}settings` WHERE k = 'schema_version'");
@@ -107,6 +107,12 @@ function migrate_schema(PDO $pdo, string $p): void
             $pdo->exec("ALTER TABLE `{$p}users` ADD COLUMN `last_change_at` DATETIME NULL AFTER `last_seen_at`");
         }
         $pdo->exec("UPDATE `{$p}users` u SET u.last_seen_at = (SELECT MAX(s.last_seen_at) FROM `{$p}auth_sessions` s WHERE s.user_id = u.id) WHERE u.last_seen_at IS NULL");
+    }
+    if ($v < 3) {
+        // v3: arkiverede stævner (vises ikke i listen; ingen offentlig statistik)
+        if (!$hasCol('meets', 'archived_at')) {
+            $pdo->exec("ALTER TABLE `{$p}meets` ADD COLUMN `archived_at` DATETIME NULL AFTER `public_token`");
+        }
     }
     $pdo->prepare("INSERT INTO `{$p}settings` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")
         ->execute([(string)SCHEMA_VERSION]);

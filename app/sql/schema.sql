@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS `{p}meets` (
   `deleted_at` DATETIME NULL,
   `deleted_by` INT UNSIGNED NULL,
   `public_token` CHAR(32) NULL,
+  `archived_at` DATETIME NULL,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_public_token` (`public_token`),

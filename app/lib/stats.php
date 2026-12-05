@@ -126,7 +126,7 @@ function h_public(string $token): never
     if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
         fail(404, 'not_found', 'Linket findes ikke eller er slået fra.');
     }
-    $m = q_row('SELECT id, meta FROM {p}meets WHERE public_token = ? AND deleted_at IS NULL', [$token]);
+    $m = q_row('SELECT id, meta FROM {p}meets WHERE public_token = ? AND deleted_at IS NULL AND archived_at IS NULL', [$token]);
     if (!$m) {
         fail(404, 'not_found', 'Linket findes ikke eller er slået fra.');
     }
