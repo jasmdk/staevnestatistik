@@ -133,6 +133,9 @@ Record    { id, meetId, sessionId, eventId, heat, lane, type, code?, meters?, re
 | 2026-12-01 | Holdkap: højst én DSQ per hold (bane) | Brugerens afklaring – én er nok. |
 | 2026-12-01 | Dialoger og beskeder vises i sidens flow under fanerne (ikke `position:fixed`) og scrolles ind i synsfeltet | I artifact-visningen kan rammen være lige så høj som indholdet, så en fast placeret dialog endte nederst på siden. |
 | 2026-12-01 | Prototype publiceret: https://claude.ai/artifact/RZygvdqTF2mqX4RBBVvMgo (privat) | Se db-layout v2 ovenfor. |
+| 2026-12-05 | Kun ejeren kan slette stævnet; inviterede ser i stedet "Kun ejeren (navn) kan slette stævnet". Serveren afviser andre med 403. Erstatter delen om sletning i beslutningen fra 2026-12-01 | Brugerens ønske. |
+| 2026-12-05 | To nye el-tidsvalg: "Under 0,1 s" (UNDER01) og "Manglende backuptid" (NOBACKUP). Alle fem el-tidsvalg udelukker hinanden pr. bane og heat. Statistikken viser spot-on, under 0,1 s og >0,3 s også som andel af de målte | Under 0,1 s er ingen regel, men viser at officials er opmærksomme, når de fleste ligger der. Manglende backuptid kunne have ført til omsvømning, hvis der heller ikke var en pladetid. |
+| 2026-12-05 | "Afsluttet" og "afstemt" gemmes pr. løb som egne registreringer (EVSTATE) i stedet for i afsnittets dokument; serveren afviser en anden el-tidsregistrering på samme løb/heat/bane (409), og appen fjerner så sin egen og viser en besked. Gamle værdier blev flyttet med et midlertidigt migreringsscript, som er kørt og fjernet igen; appen læser ikke længere de gamle felter | To officials kan taste i samme løb og afsnit uden at overskrive hinanden. |
 | 2026-12-05 | Baner gemmes pr. løb som de baner, startlisten faktisk trykker (også tomme), fx 2–7 når bane 1 ikke bruges. Afvikling viser løbets egne baner; ældre importer uden baner pr. løb bruger afsnittets baner | Eksempel: svømmetider 13674 bruger bane 2–7. Banerne er som regel de samme i hele stævnet, men kan variere mellem løb; inden for ét løb er de ens i alle heats. |
 | 2026-12-02 | Statistikken viser antal starter: besatte baner på startlisten minus DNS, opdelt på individuelle og holdkap (et hold = én start), samt DSQ i procent af starter – pr. afsnit og for hele stævnet | Brugerens krav: antal starter er en vigtig del af statistikken. |
 | 2026-12-02 | Bunden af alle sider (app og offentlig statistik) har link til feedback-mail og GitHub-repo; login-siden har en kort introduktion rettet mod Ledende mål | Brugerens ønske, så nye brugere ved hvad de logger ind til og hvor de sender feedback. |
@@ -194,9 +197,9 @@ Krav og overvejelser:
 - Ejeren af et stævne kan invitere andre ved at angive deres e-mail.
   - Har e-mailen allerede en bruger, får vedkommende adgang med det samme og en mail om det.
   - Har e-mailen ingen bruger endnu, gemmes invitationen og der sendes en mail; adgangen træder i kraft, når personen logger ind første gang med den e-mail.
-- **Inviterede får samme rettigheder som ejeren**: registrere, afstemme, importere og slette afsnit, se statistik, invitere andre, fjerne adgange og slette stævnet.
+- **Inviterede får samme rettigheder som ejeren**: registrere, afstemme, importere og slette afsnit, se statistik, invitere andre og fjerne adgange. **Kun ejeren kan slette stævnet** (ændret 2026-12-05).
 - Alle med adgang kan se, hvem der har adgang, og fjerne en invitation/adgang igen. Ejeren (den der oprettede stævnet) kan ikke fjernes; ejeren tæller som opretter i admin-oversigten.
-- Fordi alle med adgang kan slette stævnet, skal sletning bekræftes i brugerfladen (vis stævnenavn og antal afsnit/registreringer), og det logges hvem der slettede hvornår.
+- Sletning af stævnet skal bekræftes i brugerfladen (vis stævnenavn og antal afsnit/registreringer), og det logges hvem der slettede hvornår.
 
 ### 4.4 Datamodel (første udkast – erstattet af docs/API.md §3, hvor afsnit og registreringer gemmes som JSON-dokumenter som i prototypen)
 ```

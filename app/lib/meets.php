@@ -178,6 +178,9 @@ function h_meet_delete(string $mid): never
         send_json(['ok' => true]); // allerede slettet
     }
     $m = meet_for($mid, $u);
+    if ((int)$m['owner_id'] !== (int)$u['id']) {
+        fail(403, 'owner_only', 'Kun ejeren kan slette stævnet.');
+    }
     tx(function () use ($u, $m, $mid) {
         $meta = json_decode((string)$m['meta'], true) ?: [];
         $ns = (int)q_val('SELECT COUNT(*) FROM {p}sessions WHERE meet_id = ?', [$mid]);
@@ -242,9 +245,15 @@ function h_record_put(string $mid, string $rid): never
     if (strlen($json) > LIM_RECORD) {
         fail(413, 'too_large', 'Registreringen er for stor (maks. 16 KB).');
     }
-    $seq = tx(function () use ($mid, $rid, $json, $ts) {
+    $seq = tx(function () use ($mid, $rid, $json, $ts, $d) {
         // Seq-rækken låses først og holdes til commit, så seq-rækkefølge = commit-rækkefølge.
         $n = next_seq();
+        // Backuptid, >0,3 s og spot-on udelukker hinanden pr. bane og heat. Tjekkes under seq-låsen,
+        // så to enheder ikke begge kan nå at gemme hver sin.
+        $other = el_taken_by($mid, $rid, $d);
+        if ($other !== null) {
+            fail(409, 'el_taken', 'Banen har allerede en el-tidsregistrering (' . $other . ').', ['type' => $other]);
+        }
         q('INSERT INTO {p}records (meet_id, id, data, updated_at, server_seq) VALUES (?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
              data = IF(VALUES(updated_at) >= updated_at, VALUES(data), data),
@@ -254,6 +263,30 @@ function h_record_put(string $mid, string $rid): never
         return (int)q_val('SELECT server_seq FROM {p}records WHERE meet_id = ? AND id = ?', [$mid, $rid]);
     });
     send_json(['ok' => true, 'seq' => $seq]);
+}
+
+const EL_TYPES = ['BACKUP', 'NOBACKUP', 'SPOTON', 'UNDER01', 'OVER03'];
+
+/** Typen på en anden levende el-tidsregistrering på samme løb/heat/bane, eller null. */
+function el_taken_by(string $mid, string $rid, object $d): ?string
+{
+    if (!in_array($d->type ?? null, EL_TYPES, true) || !empty($d->deleted)) {
+        return null;
+    }
+    $ev = (string)($d->eventId ?? '');
+    $heat = $d->heat ?? null;
+    $lane = $d->lane ?? null;
+    if ($ev === '' || !is_numeric($heat) || !is_numeric($lane)) {
+        return null;
+    }
+    foreach (q_all('SELECT data FROM {p}records WHERE meet_id = ? AND id <> ?', [$mid, $rid]) as $o) {
+        $x = json_decode((string)$o['data'], true);
+        if (is_array($x) && empty($x['deleted']) && in_array($x['type'] ?? null, EL_TYPES, true)
+            && (string)($x['eventId'] ?? '') === $ev && (int)($x['heat'] ?? -1) === (int)$heat && (int)($x['lane'] ?? -1) === (int)$lane) {
+            return (string)$x['type'];
+        }
+    }
+    return null;
 }
 
 /** GET meets/{mid}/changes?since= */

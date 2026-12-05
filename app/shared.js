@@ -156,7 +156,7 @@ function barChart(W, cats, series, stacked, label) {
 function normStat(s) {
   s = s || {};
   var g = s.gender || {};
-  var o = { DSQ: +s.DSQ || 0, DNS: +s.DNS || 0, BACKUP: +s.BACKUP || 0, OVER03: +s.OVER03 || 0, SPOTON: +s.SPOTON || 0,
+  var o = { DSQ: +s.DSQ || 0, DNS: +s.DNS || 0, BACKUP: +s.BACKUP || 0, OVER03: +s.OVER03 || 0, SPOTON: +s.SPOTON || 0, UNDER01: +s.UNDER01 || 0, NOBACKUP: +s.NOBACKUP || 0,
             backupPlade: +s.backupPlade || 0, backupAndet: +s.backupAndet || 0,
             gender: { Damer: +g.Damer || 0, Herrer: +g.Herrer || 0, Mix: +g.Mix || 0 }, byCode: {}, byGroup: {} };
   ['entInd', 'entRelay', 'dnsInd', 'dnsRelay', 'dsqInd', 'dsqRelay'].forEach(function (k) { o[k] = +s[k] || 0; });
@@ -181,9 +181,13 @@ function statsBody(o) {
     '<div class="tile" style="border-left-color:var(--dsq)"><b>' + st.DSQ + '</b><span>DSQ</span><small>' + pct(st.DSQ, st.starts) + ' af starter · D ' + st.gender.Damer + ' · H ' + st.gender.Herrer + ' · Mix ' + st.gender.Mix + '</small></div>' +
     '<div class="tile" style="border-left-color:var(--dns)"><b>' + st.DNS + '</b><span>DNS</span></div>';
   if (el) {
-    h += '<div class="tile" style="border-left-color:var(--c-backup)"><b>' + st.BACKUP + '</b><span>Backuptid</span><small>Pladetid ' + st.backupPlade + ' · Andet ' + st.backupAndet + '</small></div>' +
-      '<div class="tile" style="border-left-color:var(--c-over)"><b>' + st.OVER03 + '</b><span>&gt;0,3 s afvigelse</span></div>' +
-      '<div class="tile" style="border-left-color:var(--c-spot)"><b>' + st.SPOTON + '</b><span>Spot-on</span></div>';
+    /* Spot-on, under 0,1 s og over 0,3 s vises også som andel af de målte afvigelser */
+    var meas = st.SPOTON + st.UNDER01 + st.OVER03, share = function (n) { return '<small>' + pct(n, meas) + ' af målte</small>'; };
+    h += '<div class="tile" style="border-left-color:var(--c-backup)"><b>' + st.BACKUP + '</b><span>Backuptid brugt</span><small>Pladetid ' + st.backupPlade + ' · Andet ' + st.backupAndet + '</small></div>' +
+      '<div class="tile" style="border-left-color:var(--c-nobackup)"><b>' + st.NOBACKUP + '</b><span>Manglende backuptid</span></div>' +
+      '<div class="tile" style="border-left-color:var(--c-spot)"><b>' + st.SPOTON + '</b><span>Spot-on</span>' + share(st.SPOTON) + '</div>' +
+      '<div class="tile" style="border-left-color:var(--c-under)"><b>' + st.UNDER01 + '</b><span>Under 0,1 s</span>' + share(st.UNDER01) + '</div>' +
+      '<div class="tile" style="border-left-color:var(--c-over)"><b>' + st.OVER03 + '</b><span>&gt;0,3 s afvigelse</span>' + share(st.OVER03) + '</div>';
   }
   h += '</div>';
   var per = (o.per || []).map(normStat), cats = o.cats || [];
@@ -226,8 +230,10 @@ function statsBody(o) {
                   { label: 'DNS', color: 'var(--dns)', vals: per.map(function (p) { return p.DNS; }) }];
     if (el) {
       series.push({ label: 'Backuptid', color: 'var(--c-backup)', vals: per.map(function (p) { return p.BACKUP; }) });
-      series.push({ label: '>0,3 s', color: 'var(--c-over)', vals: per.map(function (p) { return p.OVER03; }) });
+      series.push({ label: 'Manglende backuptid', color: 'var(--c-nobackup)', vals: per.map(function (p) { return p.NOBACKUP; }) });
       series.push({ label: 'Spot-on', color: 'var(--c-spot)', vals: per.map(function (p) { return p.SPOTON; }) });
+      series.push({ label: 'Under 0,1 s', color: 'var(--c-under)', vals: per.map(function (p) { return p.UNDER01; }) });
+      series.push({ label: '>0,3 s', color: 'var(--c-over)', vals: per.map(function (p) { return p.OVER03; }) });
     }
     h += '<div class="card"><h3>Hændelser pr. afsnit</h3>' + legend(series) + barChart(w, cats, series, false, 'Søjlediagram: hændelser pr. afsnit') + '</div>';
     var gs = [{ label: 'Damer', color: 'var(--g-d)', vals: per.map(function (p) { return p.gender.Damer; }) },

@@ -62,7 +62,7 @@ $s2 = calc_stats($recs, $g, ['s2']);
 eq('afsnit s2 DSQ/DNS/SPOTON', [$s2['DSQ'], $s2['DNS'], $s2['SPOTON']], [3, 1, 1]);
 
 $empty = stats_json(calc_stats([], []));
-eq('tom statistik serialiseres med {} for maps', json_encode($empty), '{"DSQ":0,"DNS":0,"BACKUP":0,"OVER03":0,"SPOTON":0,"backupPlade":0,"backupAndet":0,"gender":{"Damer":0,"Herrer":0,"Mix":0},"byCode":{},"byGroup":{},"entInd":0,"entRelay":0,"dnsInd":0,"dnsRelay":0,"dsqInd":0,"dsqRelay":0}');
+eq('tom statistik serialiseres med {} for maps', json_encode($empty), '{"DSQ":0,"DNS":0,"BACKUP":0,"OVER03":0,"SPOTON":0,"UNDER01":0,"NOBACKUP":0,"backupPlade":0,"backupAndet":0,"gender":{"Damer":0,"Herrer":0,"Mix":0},"byCode":{},"byGroup":{},"entInd":0,"entRelay":0,"dnsInd":0,"dnsRelay":0,"dsqInd":0,"dsqRelay":0}');
 
 // Starter: besatte baner fra startlisten (pakket og upakket), holdkap tæller ét pr. hold
 $docs = [
@@ -85,6 +85,9 @@ eq('starter hele stævnet', [$sa['entInd'], $sa['entRelay'], $sa['dnsInd'], $sa[
 $s1 = calc_stats($srecs, event_genders(array_values($docs)), ['a1'], null, $docs);
 eq('starter afsnit a1', [$s1['entInd'], $s1['entRelay'], $s1['dnsInd']], [3, 2, 1]);
 eq('uden afsnitsdata: ingen starter', calc_stats($srecs, [])['entInd'], 0);
+
+$nr = calc_stats([['type' => 'UNDER01', 'sessionId' => 's1', 'eventId' => 'e1'], ['type' => 'UNDER01', 'sessionId' => 's1', 'eventId' => 'e1'], ['type' => 'NOBACKUP', 'sessionId' => 's1', 'eventId' => 'e1']], $g);
+eq('UNDER01 / NOBACKUP tælles', [$nr['UNDER01'], $nr['NOBACKUP']], [2, 1]);
 
 $codes = require __DIR__ . '/../app/lib/dqcodes.php';
 eq('dqcodes: 89 koder', count($codes), 89);

@@ -23,10 +23,10 @@ function dq_group(string $code, ?array $map = null): string
  */
 function calc_stats(array $records, array $eventGender, ?array $sessionIds = null, ?array $dqMap = null, ?array $sessionDocs = null): array
 {
-    $st = ['DSQ' => 0, 'DNS' => 0, 'BACKUP' => 0, 'OVER03' => 0, 'SPOTON' => 0, 'backupPlade' => 0, 'backupAndet' => 0,
+    $st = ['DSQ' => 0, 'DNS' => 0, 'BACKUP' => 0, 'OVER03' => 0, 'SPOTON' => 0, 'UNDER01' => 0, 'NOBACKUP' => 0, 'backupPlade' => 0, 'backupAndet' => 0,
         'gender' => ['Damer' => 0, 'Herrer' => 0, 'Mix' => 0], 'byCode' => [], 'byGroup' => [],
         'entInd' => 0, 'entRelay' => 0, 'dnsInd' => 0, 'dnsRelay' => 0, 'dsqInd' => 0, 'dsqRelay' => 0];
-    $types = ['DSQ', 'DNS', 'BACKUP', 'OVER03', 'SPOTON'];
+    $types = ['DSQ', 'DNS', 'BACKUP', 'OVER03', 'SPOTON', 'UNDER01', 'NOBACKUP'];
     $relay = [];
     foreach (($sessionDocs ?? []) as $sid => $s) {
         $inScope = $sessionIds === null || in_array((string)$sid, $sessionIds, true);

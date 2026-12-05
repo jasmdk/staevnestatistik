@@ -98,10 +98,10 @@ Alle stier er relative til `<base_path>/api/`. `{mid}` = meet-id, `{sid}` = afsn
 | GET | `meets` | → `{meets:[meta…]}` – kun stævner brugeren har adgang til, ikke-slettede. `meta` = gemt meta-JSON + `{id, updatedAt, ownerId, ownerName, isOwner}` |
 | PUT | `meets/{mid}` | `{meta}` → `{meet: meta}`. Opretter hvis id er nyt (ejer = brugeren, `ss_audit` 'create_meet'). Findes stævnet og brugeren har ikke adgang → `403`. Ignoreres hvis `meta.updatedAt` < gemt `updated_at` (svar med den gemte version + `stale:true`). |
 | GET | `meets/{mid}/full` | → `{meta, sessions:[pakkede afsnit i sessionOrder], records:[…], seq, access:[{email, name, userId, isOwner, pending}], publicToken}` |
-| DELETE | `meets/{mid}` | → `{ok:true}`. Sletter afsnit, registreringer, adgang; sætter `deleted_at`, `deleted_by`, rydder `meta` til `{"deleted":true}`; `ss_audit` 'delete_meet' med navn og antal. Alle med adgang må slette. |
+| DELETE | `meets/{mid}` | → `{ok:true}`. Sletter afsnit, registreringer, adgang; sætter `deleted_at`, `deleted_by`, rydder `meta` til `{"deleted":true}`; `ss_audit` 'delete_meet' med navn og antal. Kun ejeren må slette; andre med adgang får `403 {error:"owner_only"}`. |
 | PUT | `meets/{mid}/sessions/{sid}` | `{data}` (pakket afsnit, `data.updatedAt`) → `{ok:true}`. Max 1 MB → `413 too_large`. |
 | DELETE | `meets/{mid}/sessions/{sid}` | → `{ok:true}` |
-| PUT | `meets/{mid}/records/{rid}` | `{data}` → `{ok:true, seq}`. Sidste skrivning vinder efter `data.updatedAt` (ældre ignoreres). Sletning af en registrering = `data.deleted=true` (tombstone, så andre enheder får den med i `changes`). |
+| PUT | `meets/{mid}/records/{rid}` | `{data}` → `{ok:true, seq}`. Sidste skrivning vinder efter `data.updatedAt` (ældre ignoreres). Sletning af en registrering = `data.deleted=true` (tombstone, så andre enheder får den med i `changes`). El-tidstyperne udelukker hinanden pr. løb/heat/bane: findes der allerede en anden levende el-tidsregistrering, svares `409 {error:"el_taken", type}` (tjekkes under seq-låsen). Løbsstatus og afstemning er også registreringer: `type:"EVSTATE"`, id `es<løbs-id>` (`field:"status"`, `value:"done"|"open"`) og `er<løbs-id>` (`field:"reconciled"`, `value:true|false`); de tælles ikke i statistik. Mangler registreringen, er løbet åbent og ikke afstemt. Ældre afsnit kan have felterne `status`/`reconciled` på løbet; de bruges ikke længere (migreret december 2026). |
 | GET | `meets/{mid}/changes?since={seq}` | → `{records:[… med server_seq > since], seq, metaUpdatedAt, deleted:bool}`. Kaldes hvert 10. sek. mens et stævne er åbent. `deleted:true` → klienten fjerner stævnet lokalt. |
 
 ### Adgang og deling
@@ -142,7 +142,7 @@ Accepterede former (både `svømmetider.dk` og punycode `xn--svmmetider-1cb.dk`,
 ## 7. Statistik-objekt (bruges af `public/{token}` og kan genbruges af frontend)
 
 ```json
-{ "DSQ": 3, "DNS": 1, "BACKUP": 0, "OVER03": 2, "SPOTON": 5, "backupPlade": 0, "backupAndet": 0,
+{ "DSQ": 3, "DNS": 1, "BACKUP": 0, "OVER03": 2, "SPOTON": 5, "UNDER01": 9, "NOBACKUP": 1, "backupPlade": 0, "backupAndet": 0,
   "gender": {"Damer": 2, "Herrer": 1, "Mix": 0},
   "byCode":  {"7.7-2": {"Damer":1,"Herrer":0,"Mix":0,"total":1}},
   "byGroup": {"Bryst":  {"Damer":1,"Herrer":0,"Mix":0,"total":1}},

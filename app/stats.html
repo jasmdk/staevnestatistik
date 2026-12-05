@@ -19,7 +19,7 @@
   --accent:#0a5a91; --accent-ink:#ffffff; --accent-soft:#d6eaf8;
   --dsq:#c4271c; --dsq-soft:#fde5e2; --dns:#5f6e7b; --dns-soft:#e3e8ec;
   --warn:#8a6500; --warn-soft:#fff1c2; --ok:#1b7a43; --ok-soft:#dcf2e4;
-  --c-backup:#2a67d1; --c-over:#0c8a97; --c-spot:#3c9a4a;
+  --c-backup:#2a67d1; --c-over:#0c8a97; --c-spot:#3c9a4a; --c-under:#5d7f12; --c-nobackup:#b4500e;
   --g-d:#0c8a97; --g-h:#2c4cb0; --g-m:#d39a00;
   --focus:#e0a800; --shadow:0 1px 2px rgba(10,40,70,.10),0 4px 14px rgba(10,40,70,.07);
   --scrim:rgba(6,20,32,.55);
@@ -31,7 +31,7 @@
     --accent:#62b8f0; --accent-ink:#04202f; --accent-soft:#143b54;
     --dsq:#ff6d60; --dsq-soft:#3d1916; --dns:#9fadb9; --dns-soft:#22313d;
     --warn:#f0c64a; --warn-soft:#3a3010; --ok:#58cf8a; --ok-soft:#133a27;
-    --c-backup:#6ea2ff; --c-over:#3cc4d2; --c-spot:#6cd17a;
+    --c-backup:#6ea2ff; --c-over:#3cc4d2; --c-spot:#6cd17a; --c-under:#b5d96a; --c-nobackup:#ff9a57;
     --g-d:#3cc4d2; --g-h:#7f9bff; --g-m:#f0bf3a;
     --focus:#f5c33b; --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
     --scrim:rgba(0,0,0,.65);
@@ -44,7 +44,7 @@
   --accent:#62b8f0; --accent-ink:#04202f; --accent-soft:#143b54;
   --dsq:#ff6d60; --dsq-soft:#3d1916; --dns:#9fadb9; --dns-soft:#22313d;
   --warn:#f0c64a; --warn-soft:#3a3010; --ok:#58cf8a; --ok-soft:#133a27;
-  --c-backup:#6ea2ff; --c-over:#3cc4d2; --c-spot:#6cd17a;
+  --c-backup:#6ea2ff; --c-over:#3cc4d2; --c-spot:#6cd17a; --c-under:#b5d96a; --c-nobackup:#ff9a57;
   --g-d:#3cc4d2; --g-h:#7f9bff; --g-m:#f0bf3a;
   --focus:#f5c33b; --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);
   --scrim:rgba(0,0,0,.65);
@@ -144,6 +144,8 @@ input[type=file]::file-selector-button{min-height:36px;padding:0 14px;margin-rig
 .badge.BACKUP{background:var(--accent-soft);color:var(--c-backup)}
 .badge.OVER03{background:var(--accent-soft);color:var(--c-over)}
 .badge.SPOTON{background:var(--ok-soft);color:var(--c-spot)}
+.badge.UNDER01{background:var(--ok-soft);color:var(--c-under)}
+.badge.NOBACKUP{background:var(--warn-soft);color:var(--c-nobackup)}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--muted)}
 .pill.done{background:var(--ok-soft);color:var(--ok)}
 /* sheets */
