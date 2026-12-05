@@ -24,6 +24,7 @@ PHP 8.1+ med PDO MySQL, MySQL 5.7+ eller MariaDB 10.3+, Apache med `mod_rewrite`
 ## Udrulning på webhotel
 
 1. Upload indholdet af `app/` til en mappe på webhotellet, fx `/staevnestatistik/` (undtagen `config.php` og `var/`).
+   Mappen indeholder også `preview/index.php` og `og-image.png` (link-forhåndsvisning af den offentlige statistik; `og-image.png` genereres med `php tools/make_og_image.php`) samt PNG-ikonerne `apple-touch-icon.png`, `favicon-32.png`, `icon-192.png` og `icon-512.png` (genereres med `php tools/make_icons.php`). `mod_headers` er ikke påkrævet.
 2. Opret `config.php` på serveren med webhotellets databaseoplysninger, `base_path` = URL-stien til mappen, `mail.mode` = `mail` eller `smtp`, og `dev` = `false`.
 3. Log ind som den første bruger (bliver administrator), eller kør røgtesten mod en separat testinstallation.
 

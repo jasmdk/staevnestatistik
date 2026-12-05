@@ -6,6 +6,9 @@ DirectoryIndex index.html
   RewriteEngine On
   RewriteRule ^(lib|sql|var)(/|$) - [F,L]
   RewriteRule ^config(\.sample)?\.php$ - [F,L]
+  # Offentlig statistikside: samme side, men med Open Graph-tags til link-forhåndsvisning (query beholdes)
+  # (preview/index.php, ikke stats.php: webhotellet afviser PHP-filer, der ikke hedder index.php)
+  RewriteRule ^stats\.html$ preview/index.php [QSA,L]
 </IfModule>
 
 # Appens egne filer skal altid tjekkes mod serveren (ETag/Last-Modified), så en ny version

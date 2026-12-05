@@ -10,6 +10,8 @@ staevnestatistik/            git-repo (D:\projects\staevnestatistik)
   app/                       ← det der udrulles; mappen serveres som /aarhusswim/staevnestatistik/
     index.html               appen (login, opsætning, afvikling, afstemning, statistik, admin)
     stats.html               offentlig statistikside: stats.html?t=<token>  (kun statistik, intet login)
+    preview/index.php        serverer stats.html med Open Graph-tags (link-forhåndsvisning); .htaccess omskriver stats.html → preview/index.php (QSA)
+    og-image.png             1200×630 forhåndsvisningsbillede (genereres af tools/make_og_image.php)
     sw.js                    service worker (offline app-shell)
     manifest.webmanifest
     .htaccess                beskytter lib/, sql/, var/, config.php; ingen directory listing
@@ -113,6 +115,8 @@ Alle stier er relative til `<base_path>/api/`. `{mid}` = meet-id, `{sid}` = afsn
 | DELETE | `meets/{mid}/share` | → `{ok:true}` (slår offentlig deling fra) |
 | PUT | `meets/{mid}/archive` | `{archived: bool}` → `{meet, publicToken}`. Alle med adgang. Arkivering sætter `archived_at` og fjerner `public_token` (`ss_audit` 'archive'); ud af arkivet rydder `archived_at`, linket forbliver slået fra ('unarchive'). `meta.archived` i alle svar kommer fra kolonnen og kan ikke ændres via `PUT meets/{mid}`. `public/{token}` svarer 404 for arkiverede. |
 | GET | `public/{token}` | **Intet login.** → `{meet:{name, venue, poolLength, electronicTiming}, sessions:[{id, name, date, stats}], total: stats, generatedAt}`. `stats` er kun tal (se §7). Ingen navne, heats, baner, noter, holdsvømmernavne. Ukendt/slået fra → `404`. |
+
+**Link-forhåndsvisning (Open Graph).** `stats.html?t=<token>` omskrives af `app/.htaccess` (`RewriteRule ^stats\.html$ preview/index.php [QSA,L]`) til `app/preview/index.php`, som læser `stats.html` fra disken og indsætter `<title>`, `og:*`, `twitter:*` og `description` i `<head>`, så crawlere (iMessage, Messenger, Slack) uden JavaScript kan vise et kort. Opslaget deler `public_meet_data()` med `public/{token}`. Gyldigt token: titel `<stævnenavn> – statistik`, beskrivelse = sted · datoer · antal starter · DSQ · DNS (kun aggregerede tal, aldrig navne, klubber, heats eller baner). Ugyldigt/ukendt/slået fra/arkiveret token, intet token eller fejl i DB/config giver generiske tags. Billedet er `og-image.png` (1200×630, lavet med `tools/make_og_image.php`). Uden `mod_rewrite` serveres `stats.html` som før (uden forhåndsvisning, men fuldt funktionel). Formateringen ligger i `app/lib/og.php` (testes af `tests/og_test.php`).
 
 ### Import fra svømmetider.dk (kræver login)
 Alle stævner oprettes på svømmetider.dk. Brugeren indsætter et link; kun stævne-id'et bruges (resten af URL'en er kosmetisk).

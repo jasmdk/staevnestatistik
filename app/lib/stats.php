@@ -119,16 +119,20 @@ function event_genders(array $sessionDocs): array
     return $m;
 }
 
-/** GET public/{token} */
-function h_public(string $token): never
+/**
+ * Slå et offentligt stævne op på token. Null hvis token er ugyldigt, ukendt, slettet eller arkiveret.
+ * Returnerer kun aggregater (ingen navne): ['meet' => [...], 'sessions' => [...], 'total' => stats].
+ * meet indeholder også startDate/endDate (bruges af link-forhåndsvisningen, ikke af public/{token}).
+ */
+function public_meet_data(string $token): ?array
 {
     require_once __DIR__ . '/db.php';
     if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
-        fail(404, 'not_found', 'Linket findes ikke eller er slået fra.');
+        return null;
     }
     $m = q_row('SELECT id, meta FROM {p}meets WHERE public_token = ? AND deleted_at IS NULL AND archived_at IS NULL', [$token]);
     if (!$m) {
-        fail(404, 'not_found', 'Linket findes ikke eller er slået fra.');
+        return null;
     }
     $meta = json_decode((string)$m['meta'], true) ?: [];
     $rows = q_all('SELECT id, data FROM {p}sessions WHERE meet_id = ?', [$m['id']]);
@@ -159,15 +163,28 @@ function h_public(string $token): never
             'stats' => stats_json(calc_stats($recs, $gender, [(string)$id], null, $docs)),
         ];
     }
-    send_json([
+    return [
         'meet' => [
             'name' => (string)($meta['name'] ?? ''),
             'venue' => $meta['venue'] ?? null,
             'poolLength' => $meta['poolLength'] ?? null,
             'electronicTiming' => (bool)($meta['electronicTiming'] ?? false),
+            'startDate' => $meta['startDate'] ?? null,
+            'endDate' => $meta['endDate'] ?? null,
         ],
         'sessions' => $sessions,
         'total' => stats_json(calc_stats($recs, $gender, null, null, $docs)),
-        'generatedAt' => gmdate('c'),
-    ]);
+    ];
+}
+
+/** GET public/{token} */
+function h_public(string $token): never
+{
+    $d = public_meet_data($token);
+    if ($d === null) {
+        fail(404, 'not_found', 'Linket findes ikke eller er slået fra.');
+    }
+    unset($d['meet']['startDate'], $d['meet']['endDate']);
+    $d['generatedAt'] = gmdate('c');
+    send_json($d);
 }
