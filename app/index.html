@@ -290,7 +290,7 @@ function parseSwimifyText(text) {
   var lines = String(text || '').replace(/\r/g, '').split('\n');
   var res = { meetName: '', venue: '', poolLength: null, dateText: '', laneNumbers: [], events: [] };
   var byNum = {};
-  var cur = null, curHeat = 1, inTable = false, maxLane = 0, seenEvent = false;
+  var cur = null, curHeat = 1, inTable = false, maxLane = 0, seenEvent = false, allLanes = {};
 
   function normGender(w) {
     w = String(w || '').toLowerCase();
@@ -337,7 +337,7 @@ function parseSwimifyText(text) {
       var ev = byNum[num];
       if (!ev) {
         ev = { number: num, distance: leg * legs, legs: legs, stroke: stroke, gender: gender,
-               relay: legs > 1, heats: 1, entries: [] };
+               relay: legs > 1, heats: 1, entries: [], lanes: [] };
         byNum[num] = ev;
         res.events.push(ev);
       }
@@ -374,6 +374,8 @@ function parseSwimifyText(text) {
       var lane = parseInt(lm[1], 10);
       if (lane < 1 || lane > 16) continue;
       if (lane > maxLane) maxLane = lane;
+      if (cur.lanes.indexOf(lane) === -1) cur.lanes.push(lane);   /* trykte baner, også tomme */
+      allLanes[lane] = 1;
       var rem = (lm[2] || '').trim();
       if (!rem) continue; // empty lane
       var em = rem.match(/^(.*?)\s+((?:19|20)\d\d)(?:\s+(.*))?$/);
@@ -396,7 +398,9 @@ function parseSwimifyText(text) {
   res.events.forEach(function (e) {
     e.entries.sort(function (a, b) { return a.heat - b.heat || a.lane - b.lane; });
   });
-  for (var n = 1; n <= maxLane; n++) res.laneNumbers.push(n);
+  /* Kun de baner, startlisten faktisk viser (fx 2–7 når bane 1 ikke bruges) */
+  res.events.forEach(function (e) { e.lanes.sort(function (a, b) { return a - b; }); });
+  res.laneNumbers = Object.keys(allLanes).map(Number).sort(function (a, b) { return a - b; });
   return res;
 }
 
@@ -1014,7 +1018,7 @@ function addSessionFromParsed(m, parsed, name, source) {
             importedFrom: source, laneNumbers: parsed.laneNumbers.slice(), events: [] };
   parsed.events.forEach(function (e) {
     s.events.push({ id: uid(), number: e.number, distance: e.distance, legs: e.legs, stroke: e.stroke, gender: e.gender,
-                    relay: e.relay, heats: e.heats, entries: e.entries.map(function (x) { return Object.assign({}, x); }),
+                    relay: e.relay, heats: e.heats, lanes: (e.lanes || []).slice(), entries: e.entries.map(function (x) { return Object.assign({}, x); }),
                     status: 'open', reconciled: false });
   });
   s.currentEventId = s.events.length ? s.events[0].id : null;
@@ -1750,14 +1754,13 @@ function viewRun() {
       e.number + '<small>' + (e.status === 'done' ? 'afsluttet' : 'åben') + (cnt[e.id] ? ' · ' + cnt[e.id] : '') + '</small></button>';
   }).join('') + '</div>';
   if (!ev) return h + '<div class="card empty">Ingen løb i afsnittet.</div>';
-  var idx = s.events.indexOf(ev);
+  var idx = s.events.indexOf(ev), lanes = evLanes(ev, s, m);
   h += '<div class="card"><div class="ev-head"><button class="btn arrow" id="btnPrevEv" data-act="prevEv" aria-label="Forrige løb"' + (idx <= 0 ? ' disabled' : '') + '>&#8249;</button>' +
     '<div class="ev-title"><h2>Løb ' + ev.number + ' · ' + esc(evLabel(ev)) + '</h2><div>heat ' + ui.heat + '/' + ev.heats + (ev.status === 'done' ? ' · <span class="pill done">afsluttet</span>' : '') + '</div></div>' +
     '<button class="btn arrow" id="btnNextEv" data-act="nextEv" aria-label="Næste løb"' + (idx >= s.events.length - 1 ? ' disabled' : '') + '>&#8250;</button></div>';
   h += '<div class="seg" role="group" aria-label="Heat">';
   for (var i = 1; i <= ev.heats; i++) h += '<button data-act="selHeat" data-heat="' + i + '" aria-pressed="' + (i === ui.heat) + '">Heat ' + i + '</button>';
   h += '</div>';
-  var lanes = (s.laneNumbers && s.laneNumbers.length) ? s.laneNumbers : (m.laneNumbers || []);
   h += '<div class="lanes">' + lanes.map(function (ln) {
     var en = entryAt(ev, ui.heat, ln), rs = laneRecs(ev, ui.heat, ln);
     var badges = rs.map(function (r) { return '<span class="badge ' + r.type + '">' + esc(TYPES[r.type] ? TYPES[r.type].label : r.type) + (r.type === 'DSQ' && r.code ? ' ' + esc(r.code.replace('SW ', '')) : '') + (r.leg ? ' · ' + r.leg + '.sv' : '') + '</span>'; }).join('');
@@ -1898,6 +1901,11 @@ function dqMeters(sh, pl, ev) {
 }
 /* ---- Holdkap: hvilken svømmer (tur) ---- */
 var MEDLEY_RELAY_ORDER = ['ryg', 'bryst', 'butterfly', 'fri'];
+/* Løbets baner fra startlisten; ældre importer uden 'lanes' bruger afsnittets/stævnets baner */
+function evLanes(ev, s, m) {
+  if (ev && ev.lanes && ev.lanes.length) return ev.lanes;
+  return (s && s.laneNumbers && s.laneNumbers.length) ? s.laneNumbers : ((m && m.laneNumbers) || []);
+}
 function isRelay(ev) { return !!(ev && ev.relay && ev.legs > 1); }
 function legDist(ev) { return isRelay(ev) ? ev.distance / ev.legs : ev.distance; }
 function legName(ev, i) {

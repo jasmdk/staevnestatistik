@@ -88,7 +88,7 @@ Den publicerede resultatliste (fx "Resultatliste" på svømmetider.dk) kommer f�
 ```
 Meet      { id, name, venue, poolLength, electronicTiming, laneNumbers[], createdAt, updatedAt }
 Session   { id, meetId, name, date, order, currentEventId, importedFrom }
-Event     { id, sessionId, number, distance, stroke, gender, heats, status: open|done, reconciled }
+Event     { id, sessionId, number, distance, stroke, gender, heats, lanes[], status: open|done, reconciled }
 Entry     { eventId, heat, lane, name, birthYear, club, entryTime }       (gemmes i Event)
 Record    { id, meetId, sessionId, eventId, heat, lane, type, code?, meters?, reason?, note?, createdAt, updatedAt, deleted? }
           type ∈ DSQ | DNS | BACKUP | OVER03 | SPOTON
@@ -133,6 +133,7 @@ Record    { id, meetId, sessionId, eventId, heat, lane, type, code?, meters?, re
 | 2026-12-01 | Holdkap: højst én DSQ per hold (bane) | Brugerens afklaring – én er nok. |
 | 2026-12-01 | Dialoger og beskeder vises i sidens flow under fanerne (ikke `position:fixed`) og scrolles ind i synsfeltet | I artifact-visningen kan rammen være lige så høj som indholdet, så en fast placeret dialog endte nederst på siden. |
 | 2026-12-01 | Prototype publiceret: https://claude.ai/artifact/RZygvdqTF2mqX4RBBVvMgo (privat) | Se db-layout v2 ovenfor. |
+| 2026-12-05 | Baner gemmes pr. løb som de baner, startlisten faktisk trykker (også tomme), fx 2–7 når bane 1 ikke bruges. Afvikling viser løbets egne baner; ældre importer uden baner pr. løb bruger afsnittets baner | Eksempel: svømmetider 13674 bruger bane 2–7. Banerne er som regel de samme i hele stævnet, men kan variere mellem løb; inden for ét løb er de ens i alle heats. |
 | 2026-12-02 | Statistikken viser antal starter: besatte baner på startlisten minus DNS, opdelt på individuelle og holdkap (et hold = én start), samt DSQ i procent af starter – pr. afsnit og for hele stævnet | Brugerens krav: antal starter er en vigtig del af statistikken. |
 | 2026-12-02 | Bunden af alle sider (app og offentlig statistik) har link til feedback-mail og GitHub-repo; login-siden har en kort introduktion rettet mod Ledende mål | Brugerens ønske, så nye brugere ved hvad de logger ind til og hvor de sender feedback. |
 
