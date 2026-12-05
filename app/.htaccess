@@ -1,6 +1,8 @@
 # Stævnestatistik – beskyt interne mapper og filer
 Options -Indexes
 DirectoryIndex index.html
+# Manifestet skal have den rigtige filtype, ellers ignorerer nogle browsere ikonerne
+AddType application/manifest+json .webmanifest
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
