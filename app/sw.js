@@ -1,9 +1,9 @@
 /* Stævnestatistik service worker: offline app-shell. Cacher aldrig noget under api/. */
-var VERSION = 'ss-v2';
+var VERSION = 'ss-v3';
 var CACHE = 'staevnestatistik-' + VERSION;
 var SCOPE = self.registration.scope;
 var API_PATH = new URL('api/', SCOPE).pathname;
-var SHELL = ['./', 'index.html', 'stats.html', 'manifest.webmanifest', 'icon.svg', 'shared.js'];
+var SHELL = ['./', 'index.html', 'stats.html', 'manifest.webmanifest', 'icon.svg', 'css/base.css', 'css/app.css', 'css/stats.css', 'js/shared.js', 'js/app.js', 'js/stats.js'];
 var CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',

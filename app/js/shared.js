@@ -20,8 +20,8 @@ var DQ_CODES = [
   {"code": "6.1-1", "group": "Start", "area": "Ryg + HM", "text": "Tæerne på begge fødder har ikke kontakt med el-tidspladen eller væggen", "noMeters": true},
   {"code": "6.1-2", "group": "Start", "area": "Ryg + HM", "text": "Begge hænder var ikke på rygstartgrebet", "noMeters": true},
   {"code": "6.1-3", "group": "Start", "area": "Ryg + HM", "text": "Står i skvulperenden eller tæerne er bøjet over kanten", "noMeters": true},
-  {"code": "4.4", "group": "Start", "area": "", "text": "Initierer en start før startsignalet", "noMeters": true},
-  {"code": "10.2.2-1", "group": "Start", "area": "", "text": "Startede ikke på den tildelte bane", "noMeters": true},
+  {"code": "4.4", "group": "Start", "area": "", "text": "Initierer en start før startsignalet", "noMeters": true, "kw": "tyvstart falsk start for tidlig start"},
+  {"code": "10.2.2-1", "group": "Start", "area": "", "text": "Startede ikke på den tildelte bane", "noMeters": true, "kw": "forkert bane"},
   {"code": "5.2", "group": "Fri", "area": "Vending/mål", "text": "Berører ikke væggen ved vending eller i mål"},
   {"code": "5.3-1", "group": "Fri", "area": "Udsvømning/vending", "text": "Hovedet brød ikke vandoverfladen ved eller før 15 m-markeringen efter start og vending"},
   {"code": "5.3-2", "group": "Fri", "area": "Svømning", "text": "Fuldt neddykket under svømningen (undtagen de første 15 m efter start eller vending)"},
@@ -29,14 +29,14 @@ var DQ_CODES = [
   {"code": "6.2", "group": "Ryg", "area": "Svømning", "text": "Forlod rygliggende stilling undtagen for at udføre en vending."},
   {"code": "6.3-1", "group": "Ryg", "area": "Udsvømning/vending", "text": "Hovedet brød ikke vandoverfladen ved eller før 15 m-markeringen efter start og vending"},
   {"code": "6.3-2", "group": "Ryg", "area": "Svømning", "text": "Fuldt neddykket under svømningen (undtagen de første 15 m efter start eller vending)"},
-  {"code": "6.4-1", "group": "Ryg", "area": "Vending", "text": "Vendingen ikke gennemført som en fortsat bevægelse"},
+  {"code": "6.4-1", "group": "Ryg", "area": "Vending", "text": "Vendingen ikke gennemført som en fortsat bevægelse", "kw": "efb ej fortsat bevægelse"},
   {"code": "6.4-2", "group": "Ryg", "area": "Vending/mål", "text": "Berører ikke væggen ved vending eller i mål"},
   {"code": "6.4-3", "group": "Ryg", "area": "Vending", "text": "Svømning på maven"},
   {"code": "6.4-4", "group": "Ryg", "area": "Vending", "text": "Ikke rygliggende efter vending"},
   {"code": "6.5-1", "group": "Ryg", "area": "Mål", "text": "Fuldt neddykket under svømningen (undtagen de sidste 5 m inden afslutningen, hvor svømmeren må være fuldt neddykket i forbindelse med målgang)"},
   {"code": "6.5-2", "group": "Ryg", "area": "Mål", "text": "Afsluttede ikke løbet rygliggende"},
-  {"code": "7.1-1", "group": "Bryst", "area": "Udsvømning/vending", "text": "Mere end ét butterflybenspark før første brystsvømningsbenspark efter start eller vending"},
-  {"code": "7.1-2", "group": "Bryst", "area": "Udsvømning/vending", "text": "Butterflybenspark foretaget efter første brystsvømningsbenspark efter start eller vending"},
+  {"code": "7.1-1", "group": "Bryst", "area": "Udsvømning/vending", "text": "Mere end ét butterflybenspark før første brystsvømningsbenspark efter start eller vending", "kw": "delfinspark"},
+  {"code": "7.1-2", "group": "Bryst", "area": "Udsvømning/vending", "text": "Butterflybenspark foretaget efter første brystsvømningsbenspark efter start eller vending", "kw": "delfinspark"},
   {"code": "7.1-3", "group": "Bryst", "area": "Udsvømning/vending", "text": "Hovedet brød ikke vandoverfladen, før hænderne nåede yderste punkt under andet armtag efter start eller vending"},
   {"code": "7.2", "group": "Bryst", "area": "Svømning", "text": "Svømmerens krop er ikke brystliggende under løbet – bortset fra inden begyndelsen af første armtag efter start eller vending"},
   {"code": "7.3-1", "group": "Bryst", "area": "Svømning", "text": "Forkert svømmetagrækkefølge - ikke et armtag for hvert benspark i den rækkefølge"},
@@ -45,17 +45,17 @@ var DQ_CODES = [
   {"code": "7.4-2", "group": "Bryst", "area": "Svømning", "text": "Albuerne over vandet bortset fra sidste armtag før vendingen, under vendingen eller i mål"},
   {"code": "7.4-3", "group": "Bryst", "area": "Svømning", "text": "Hænderne ført forbi hoften (bortset fra første armtag efter start eller vending)"},
   {"code": "7.5-1", "group": "Bryst", "area": "Svømning", "text": "Hovedet bryder ikke overfladen under hvert fulde svømmetag"},
-  {"code": "7.5-2", "group": "Bryst", "area": "Svømning", "text": "Benbevægelser ikke samtidige (eller skiftevis bevægelse)"},
+  {"code": "7.5-2", "group": "Bryst", "area": "Svømning", "text": "Benbevægelser ikke samtidige (eller skiftevis bevægelse)", "kw": "saksespark flagrespark"},
   {"code": "7.6-1", "group": "Bryst", "area": "Svømning", "text": "Fødderne er ikke drejet udad i den fremdrivende del af bensparket"},
-  {"code": "7.6-2", "group": "Bryst", "area": "Svømning", "text": "Udført et nedadgående butterflybenspark (undtagen efter starten og efter vendingen som beskrevet i 7.1)"},
+  {"code": "7.6-2", "group": "Bryst", "area": "Svømning", "text": "Udført et nedadgående butterflybenspark (undtagen efter starten og efter vendingen som beskrevet i 7.1)", "kw": "delfinspark"},
   {"code": "7.7-1", "group": "Bryst", "area": "Vending/mål", "text": "Berøring ved mål eller vending - kun med én hånd"},
   {"code": "7.7-2", "group": "Bryst", "area": "Vending/mål", "text": "Berøring ved mål eller vending - ikke rørt samtidigt med begge hænder"},
   {"code": "7.7-3", "group": "Bryst", "area": "Vending/mål", "text": "Berøring ved mål eller vending - hænderne var ikke adskilte"},
   {"code": "8.1", "group": "Butterfly", "area": "Start/vending", "text": "Svømmerens krop er ikke brystliggende under løbet – bortset fra inden begyndelsen af første armtag efter start eller vending"},
   {"code": "8.3-1", "group": "Butterfly", "area": "Svømning", "text": "Armene ikke ført frem samtidigt over vandet"},
   {"code": "8.3-2", "group": "Butterfly", "area": "Svømning", "text": "Armene ikke ført tilbage samtidigt under vandet"},
-  {"code": "8.4-1", "group": "Butterfly", "area": "Svømning", "text": "Skiftende bevægelser med ben eller fødder"},
-  {"code": "8.4-2", "group": "Butterfly", "area": "Svømning", "text": "Brystsvømningsbenspark under svømning"},
+  {"code": "8.4-1", "group": "Butterfly", "area": "Svømning", "text": "Skiftende bevægelser med ben eller fødder", "kw": "flagrespark saksespark"},
+  {"code": "8.4-2", "group": "Butterfly", "area": "Svømning", "text": "Brystsvømningsbenspark under svømning", "kw": "frøspark"},
   {"code": "8.5-1", "group": "Butterfly", "area": "Vending/mål", "text": "Berøring ved mål eller vending - kun med én hånd"},
   {"code": "8.5-2", "group": "Butterfly", "area": "Vending/mål", "text": "Berøring ved mål eller vending - ikke rørt samtidigt med begge hænder"},
   {"code": "8.5-3", "group": "Butterfly", "area": "Vending/mål", "text": "Berøring ved mål eller vending - hænderne var ikke adskilte"},
@@ -81,8 +81,8 @@ var DQ_CODES = [
   {"code": "10.2.9-2", "group": "Svømning", "area": "PACE", "text": "Svømmeren anvendte eller forsøgte at anvende et pacemaking-hjælpemiddel eller plan", "noMeters": true},
   {"code": "10.4.1", "group": "Holdkap", "area": "Holdkap løb", "text": "Færre end 4 svømmere på et holdkaphold", "noMeters": true},
   {"code": "10.4.2", "group": "Holdkap", "area": "Holdkap løb", "text": "Holdkaphold svømmede ikke i den anmeldte rækkefølge", "noMeters": true},
-  {"code": "10.4.4", "group": "Holdkap", "area": "Holdkap løb", "text": "Holdkapskifte ikke påbegyndt fra startskamlen.", "noMeters": true},
-  {"code": "10.4.5", "group": "Holdkap", "area": "Holdkap løb", "text": "Svømmer i et holdkapløb starter før foregående svømmer har rørt endevæggen", "noMeters": true},
+  {"code": "10.4.4", "group": "Holdkap", "area": "Holdkap løb", "text": "Holdkapskifte ikke påbegyndt fra startskamlen.", "noMeters": true, "kw": "skifte"},
+  {"code": "10.4.5", "group": "Holdkap", "area": "Holdkap løb", "text": "Svømmer i et holdkapløb starter før foregående svømmer har rørt endevæggen", "noMeters": true, "kw": "tyvstart tidligt skifte for tidlig skifte skiftefejl"},
   {"code": "10.4.6", "group": "Holdkap", "area": "Holdkap løb", "text": "Svømmer på holdkaphold hoppede i vandet igen, inden alle hold havde afsluttet deres løb", "noMeters": true},
   {"code": "10.4.7", "group": "Holdkap", "area": "Holdkap løb", "text": "Forlod ikke bassinet så hurtigt som muligt efter afslutning af sit løb, eller sin del i en holdkap.", "noMeters": true},
   {"code": "14.1-1", "group": "Udstyr", "area": "", "text": "Svømmedragt overholder ikke gældende bestemmelser eller bærer mere end én svømmedragt", "noMeters": true},
@@ -101,6 +101,17 @@ var DQ_CODES = [
   {"code": "SSR 12.8", "group": "Stævnereglement", "area": "Opførsel", "text": "Retter sig ikke efter anvisninger fra stævnets officials (gælder også trænere, holdledere og tilskuere)", "noMeters": true},
   {"code": "SSR 14", "group": "Stævnereglement", "area": "Opførsel", "text": "Usportslig optræden", "noMeters": true}
 ];
+/* Sortér efter svømmeregel-nummer (4.1.1-1 < 4.1.3-1 < 4.2.1 < 10.2.2-1, SSR 11 < SSR 12.1 < SSR 14), numerisk pr. led */
+function codeKey(c) { return (String(c).match(/\d+/g) || []).map(Number); }   /* "SSR 12.1" -> [12, 1] */
+function codeCmp(a, b) {
+  var x = codeKey(a), y = codeKey(b);
+  for (var i = 0; i < Math.max(x.length, y.length); i++) {
+    var d = (x[i] === undefined ? -1 : x[i]) - (y[i] === undefined ? -1 : y[i]);
+    if (d) return d;
+  }
+  return 0;
+}
+DQ_CODES.sort(function (a, b) { return codeCmp(a.code, b.code); });
 var DQ_BY_CODE = {};
 DQ_CODES.forEach(function (c) { DQ_BY_CODE[c.code] = c; });
 
@@ -211,7 +222,7 @@ function statsBody(o) {
       line('Individuelle', p.startInd, p.dsqInd) + (hasRelay ? line('Holdkap', p.startRelay, p.dsqRelay) : '') + '</div>';
   }).join('') + '</div>';
   h += '<div class="card"><h3>Starter</h3><p class="small muted" style="margin:4px 0 8px">Besatte baner på startlisten minus DNS. Et holdkaphold tæller som én start.</p>' + tbl + cardsHtml + '</div>';
-  var codes = Object.keys(st.byCode).sort(function (a, b) { return st.byCode[b].total - st.byCode[a].total || a.localeCompare(b); });
+  var codes = Object.keys(st.byCode).sort(function (a, b) { return st.byCode[b].total - st.byCode[a].total || codeCmp(a, b); });
   h += '<div class="card"><h3>DSQ pr. kode</h3>' + (codes.length ? '<div class="tw"><table><thead><tr><th>Kode</th><th class="l">Tekst</th><th>Damer</th><th>Herrer</th><th>Mix</th><th>I alt</th></tr></thead><tbody>' +
     codes.map(function (c) {
       var b = st.byCode[c], d = DQ_BY_CODE[c];
@@ -239,11 +250,11 @@ function statsBody(o) {
     var gs = [{ label: 'Damer', color: 'var(--g-d)', vals: per.map(function (p) { return p.gender.Damer; }) },
               { label: 'Herrer', color: 'var(--g-h)', vals: per.map(function (p) { return p.gender.Herrer; }) },
               { label: 'Mix', color: 'var(--g-m)', vals: per.map(function (p) { return p.gender.Mix; }) }];
-    h += '<div class="card"><h3>DSQ fordelt på køn pr. afsnit</h3>' + legend(gs) + barChart(w, cats, gs, true, 'Stablet søjlediagram: DSQ fordelt på køn pr. afsnit') + '</div>';
+    h += '<div class="card"><h3>DSQ fordelt på køn pr. afsnit</h3>' + legend(gs) + barChart(w, cats, gs, false, 'Søjlediagram: DSQ fordelt på køn pr. afsnit, kønnene side om side') + '</div>';
   }
   return h;
 }
 
-window.SS = { esc: esc, GROUPS: GROUPS, DQ_CODES: DQ_CODES, DQ_BY_CODE: DQ_BY_CODE, legend: legend, niceScale: niceScale,
+window.SS = { esc: esc, codeCmp: codeCmp, GROUPS: GROUPS, DQ_CODES: DQ_CODES, DQ_BY_CODE: DQ_BY_CODE, legend: legend, niceScale: niceScale,
               barChart: barChart, normStat: normStat, statsBody: statsBody };
 })();

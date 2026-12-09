@@ -1,6 +1,6 @@
 # Stævnestatistik – arkitektur og API-kontrakt
 
-Kontrakten mellem frontend (`app/index.html`, `app/stats.html`, `app/sw.js`) og backend (`app/api/`, `app/lib/`).
+Kontrakten mellem frontend (`app/index.html`, `app/stats.html`, `app/js/`, `app/css/`, `app/sw.js`) og backend (`app/api/`, `app/lib/`).
 Ændres kontrakten, opdateres denne fil først.
 
 ## 1. Mappestruktur og udrulning
@@ -8,8 +8,13 @@ Kontrakten mellem frontend (`app/index.html`, `app/stats.html`, `app/sw.js`) og 
 ```
 staevnestatistik/            git-repo (D:\projects\staevnestatistik)
   app/                       ← det der udrulles; mappen serveres som /aarhusswim/staevnestatistik/
-    index.html               appen (login, opsætning, afvikling, afstemning, statistik, admin)
+    index.html               appen: kun HTML-skelet (login, opsætning, afvikling, afstemning, statistik, admin)
     stats.html               offentlig statistikside: stats.html?t=<token>  (kun statistik, intet login)
+    css/base.css             fælles stilark (farver, typografi, kort, knapper, tabeller, diagrammer)
+    css/app.css, css/stats.css   sidernes egne stilark, indlæses efter base.css
+    js/shared.js             fælles JS (window.SS): DSQ-koder sorteret efter regelnummer, diagrammer, statistikvisning
+    js/app.js                appens logik: startliste-parser, lager/synkronisering, visninger, handlinger
+    js/stats.js              den offentlige statistiksides logik
     preview/index.php        serverer stats.html med Open Graph-tags (link-forhåndsvisning); .htaccess omskriver stats.html → preview/index.php (QSA)
     og-image.png             1200×630 forhåndsvisningsbillede (genereres af tools/make_og_image.php)
     sw.js                    service worker (offline app-shell)
