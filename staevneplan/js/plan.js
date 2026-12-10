@@ -294,12 +294,15 @@ function renderView(keepScroll) {
 SP.renderView = renderView;
 function ctxBar() {
   var m = curMeet(), s = curSession(), ms = SP.liveMeets().filter(function (x) { return !x.archived || x.id === ui.meetId; });
-  var h = '<div class="ctx"><div class="field"><label for="selMeet">Stævne</label><select id="selMeet" data-chg="meet">' +
-    ms.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === ui.meetId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>';
-  if (m && m.sessions.length) {
-    h += '<div class="field"><label for="selSess">Afsnit</label><select id="selSess" data-chg="session">' +
-      m.sessions.map(function (x) { return '<option value="' + esc(x.id) + '"' + (s && x.id === s.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>';
-  }
+  var h = '<div class="ctx">';
+  if (ms.length > 1) {
+    h += '<label class="sr-only" for="selMeet">Stævne</label><select id="selMeet" data-chg="meet" class="ctx-sel">' +
+      ms.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === ui.meetId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
+  } else h += '<span class="ctx-one" id="selMeet" title="Stævne">' + esc(m ? m.name : '') + '</span>';
+  if (m && m.sessions.length > 1) {
+    h += '<label class="sr-only" for="selSess">Afsnit</label><select id="selSess" data-chg="session" class="ctx-sel">' +
+      m.sessions.map(function (x) { return '<option value="' + esc(x.id) + '"' + (s && x.id === s.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
+  } else if (m && m.sessions.length) h += '<span class="ctx-one" id="selSess" title="Afsnit">' + esc(m.sessions[0].name) + '</span>';
   return h + '</div>' + (m && !m.sessions.length ? '<div class="note">Stævnet har ingen afsnit endnu. Hent startlister under Stævner.</div>' : '');
 }
 
