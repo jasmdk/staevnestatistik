@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stævneplan</title>
+<meta name="description" content="Din plan for svømmestævnet: følg dine svømmere og se hvornår de skal i vandet">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Stævneplan">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../ss-shared/css/base.css">
+<link rel="stylesheet" href="css/plan.css">
+</head>
+<body class="noauth">
+<div class="wrap" id="app">
+  <header class="top">
+    <div class="top-row">
+      <div class="brand"><span class="brand-t">Stævneplan</span><span class="brand-m" id="brandMeet"></span></div>
+      <div class="top-right">
+        <span class="chip" id="syncChip" role="status">Offline</span>
+        <div class="acct" id="acct">
+          <button class="btn acct-btn" id="btnAcct" data-act="acctMenu" aria-haspopup="true" aria-expanded="false" aria-label="Konto"><span id="acctInit">?</span></button>
+          <div class="menu" id="acctMenu" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div class="offset-bar" id="offsetBar" role="group" aria-label="Tidsforskydning" hidden></div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Faner"></nav>
+  </header>
+  <div class="toast" id="toastRoot" aria-live="polite"></div>
+  <main id="view"></main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="../ss-shared/js/util.js"></script>
+<script src="../ss-shared/js/schedule.js"></script>
+<script src="../ss-shared/js/startlist.js"></script>
+<script src="../ss-shared/js/storage.js"></script>
+<script src="../ss-shared/js/parser.js"></script>
+<script src="../ss-shared/js/core.js"></script>
+<script src="../ss-shared/js/sources.js"></script>
+<script src="js/docs.js"></script>
+<script src="js/focus.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/views-meets.js"></script>
+<script src="js/views-swimmers.js"></script>
+<script src="js/views-stubs.js"></script>
+<script src="js/start.js"></script>
+</body>
+</html>

@@ -430,9 +430,9 @@ function create(opts) {
     return c && c.id ? c : null;
   }
   /* efter logud på serveren: ryd lager (kun hvis intet venter i køen), glem bruger og tilstand */
-  function clearSession() {
+  function clearSession(keep) {
     var old = core.user;
-    if (old && !S.queue.length) clearUserStorage(old.id);
+    if (old && !S.queue.length && !keep) clearUserStorage(old.id);
     storage.del(LAST_USER);
     core.user = null; resetState();
     F.authLost = false; F.syncErr = false;
