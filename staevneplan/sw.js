@@ -1,9 +1,9 @@
 /* Stævneplan service worker: offline app-shell. Cacher aldrig noget under api/. */
-var VERSION = 'sp-v1';
+var VERSION = 'sp-v2';
 var CACHE = 'staevneplan-' + VERSION;
 var SCOPE = self.registration.scope;
 var API_PATH = new URL('api/', SCOPE).pathname;
-var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', '../ss-shared/css/base.css', 'css/plan.css', '../ss-shared/js/util.js', '../ss-shared/js/schedule.js', '../ss-shared/js/startlist.js', '../ss-shared/js/storage.js', '../ss-shared/js/parser.js', '../ss-shared/js/core.js', '../ss-shared/js/sources.js', 'js/docs.js', 'js/focus.js', 'js/plan.js', 'js/views-meets.js', 'js/views-swimmers.js', 'js/views-stubs.js', 'js/start.js'];
+var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', '../ss-shared/css/base.css', 'css/plan.css', '../ss-shared/js/util.js', '../ss-shared/js/schedule.js', '../ss-shared/js/startlist.js', '../ss-shared/js/storage.js', '../ss-shared/js/parser.js', '../ss-shared/js/core.js', '../ss-shared/js/sources.js', 'js/docs.js', 'js/focus.js', 'js/plan.js', 'js/views-meets.js', 'js/views-swimmers.js', 'js/live-logic.js', 'js/views-live.js', 'js/views-next.js', 'js/views-stubs.js', 'js/start.js'];
 var CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
