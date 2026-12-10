@@ -12,6 +12,7 @@ function $(s, r) { return (r || document).querySelector(s); }
 var SP = window.SP = { tabs: [], act: {}, chg: {}, inp: {}, sub: {}, esc: esc, $: $ };
 
 var store = SSStorage.idb('staevneplan');
+SP.store = store;
 var ui = SP.ui = {
   screen: 'boot', tab: 'swimmers', meetId: null, bootError: '', menu: false, logoutAsk: false, logoutErr: '',
   login: { step: 'email', email: '', code: '', busy: false, error: '', devCode: '' },
@@ -283,9 +284,10 @@ function renderView(keepScroll) {
   if (ui.tab === 'settings') h = viewSettings();
   else if (!t) h = '';
   else if (t.needsMeet && !curMeet()) h = '<div class="card empty"><p>Vælg eller opret et stævne for at komme i gang.</p><button class="btn primary" data-act="tab" data-tab="meets" id="btnToMeets">Gå til Stævner</button></div>';
-  else h = (t.needsMeet ? ctxBar() : '') + t.render();
+  else h = (t.needsMeet ? ctxBar() : '') + ((ui.tab === 'meets' || ui.tab === 'next') && SP.newsBanner ? SP.newsBanner() : '') + t.render();
   v.innerHTML = h;
   if (t && ui.tab !== 'settings' && t.after) t.after(v);
+  if (SP.afterView) SP.afterView();
   if (keepScroll !== false) {
     window.scrollTo(0, y);
     if (fid && !isTyping(document.activeElement)) { var fe = document.getElementById(fid); if (fe && v.contains(fe)) { try { fe.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }

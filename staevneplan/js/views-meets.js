@@ -7,7 +7,7 @@ var errMsg = U.errMsg, fmtRange = U.fmtRange, fmtIso = U.fmtIso;
 var svm = SSSources.register(SSSources.svommetider(core));
 var parseSwimifyText = SSParser.parseSwimifyText;
 
-ui.nm = null; ui.upd = null; ui.delPanel = null; ui.rmAccess = null; ui.inviteEmail = ''; ui.accErr = ''; ui.accBusy = false;
+ui.nm = null; ui.upd = null; ui.delPanel = null; ui.rmAccess = null; ui.news = {}; ui.inviteEmail = ''; ui.accErr = ''; ui.accBusy = false;
 
 function newSt(extra) { return Object.assign({ url: '', busy: false, stage: '', error: '', data: null, cands: [], checked: [], errs: [], progress: '', done: false, made: 0 }, extra || {}); }
 function refreshSt(st) { if ((ui.nm === st || ui.upd === st) && ui.screen === 'app' && ui.tab === 'meets') SP.renderView(); }
@@ -35,38 +35,10 @@ function addSessionFromParsed(m, parsed, name, source) {
   core.touchMeet(m);
   return s;
 }
-function applySource(m, d, keepName) {
-  var x = d.meet || {}, v = x.venue || {};
-  if (!keepName) { m.name = x.name || m.name; if (x.poolLength) m.poolLength = x.poolLength; }
-  m.source = d.source; m.startDate = x.startDate || null; m.endDate = x.endDate || null;
-  m.organizer = x.organizer || ''; m.localOrganizer = x.localOrganizer || '';
-  m.venueInfo = v;
-  m.venue = [v.name, v.city].filter(Boolean).join(', ');
-  m.files = d.files || [];
-}
+var applySource = SPUpdate.applySource;
 
 /* ---------- svømmetider.dk ---------- */
-var WEEKDAY_RANK = { mandag: 0, tirsdag: 1, onsdag: 2, torsdag: 3, fredag: 4, 'lørdag': 5, 'søndag': 6 };
-function fileKey(f) { var seg = String(f.url || '').split('/').pop(); try { return decodeURIComponent(seg); } catch (e) { return seg; } }
-function weekRank(name) {
-  var k = String(name || '').toLowerCase();
-  for (var w in WEEKDAY_RANK) if (Object.prototype.hasOwnProperty.call(WEEKDAY_RANK, w) && k.indexOf(w) !== -1) return WEEKDAY_RANK[w];
-  return 99;
-}
-function sortStartlists(a) {
-  return a.slice().sort(function (x, y) {
-    var dx = x.date || '9999', dy = y.date || '9999';
-    if (dx !== dy) return dx < dy ? -1 : 1;
-    var rx = weekRank(x.name), ry = weekRank(y.name);
-    if (rx !== ry) return rx - ry;
-    return String(x.name).localeCompare(String(y.name), 'da', { numeric: true });
-  });
-}
-function startlistCands(d, m) {
-  var have = {};
-  if (m) m.sessions.forEach(function (s) { if (s.sourceFile) have[s.sourceFile] = 1; });
-  return sortStartlists((d.files || []).filter(function (f) { return f.type === 'Startliste'; })).filter(function (f) { return !have[fileKey(f)]; });
-}
+var fileKey = SPUpdate.fileKey, startlistCands = SPUpdate.startlistCands;
 async function srcLookup(st, input) {
   st.busy = true; st.stage = 'lookup'; st.error = ''; st.data = null; refreshSt(st);
   try { return await svm.lookup(input); }
@@ -85,6 +57,12 @@ async function importStartlists(mid, files, st) {
       try { p = parseSwimifyText(txt); } catch (e) { p = null; }
       if (!p || !p.events.length) throw new Error('Fandt ingen løb i PDF\'en – filen er sprunget over.');
       m = S.meets[mid]; if (!m || m.deleted) break;
+      var sid = await askUpdate(st, mid, p, f);
+      m = S.meets[mid]; if (!m || m.deleted) break;
+      if (sid) {
+        var rep = updateSessionFromParsed(mid, sid, p);
+        if (rep) { (st.reports = st.reports || []).push(rep); made++; continue; }
+      }
       var s = addSessionFromParsed(m, p, f.name || fileKey(f), 'pdf');
       s.sourceFile = fileKey(f); core.touchMeet(m); made++;
     } catch (e) { st.errs.push(f.name + ': ' + errMsg(e)); }
@@ -92,6 +70,41 @@ async function importStartlists(mid, files, st) {
   st.progress = ''; st.made = made;
   return made;
 }
+/* ---------- opdatering af eksisterende afsnit ---------- */
+function focusKeysOf(sessions) {
+  var o = {};
+  sessions.forEach(function (s) { (s.events || []).forEach(function (ev) { (ev.entries || []).forEach(function (e) { if (SP.focusOf(e).on) o[SSStartlist.swimmerKey(e)] = 1; }); }); });
+  return Object.keys(o);
+}
+function planDocs(mid) { return SP.docs.list(mid, 'rp').filter(function (p) { return SPRaceplan.hasContent(p.v); }); }
+function askUpdate(st, mid, p, f) {
+  var m = S.meets[mid], best = m && SSStartlist.bestMatch(p, m);
+  if (!best || st !== ui.upd) return Promise.resolve(null);
+  var rep = SPUpdate.buildReport(SSStartlist.diffSession(best.session, p, focusKeysOf([best.session, { events: p.events }])), { oldSession: best.session });
+  return new Promise(function (resolve) {
+    st.ask = { sid: best.session.id, name: best.session.name, file: f.name || fileKey(f), lines: rep.focus.map(function (x) { return (x.name ? x.name + ': ' : '') + x.text; }).concat(rep.lines), resolve: resolve };
+    refreshSt(st);
+  });
+}
+function answerAsk(upd) { var st = ui.upd, a = st && st.ask; if (!a) return; st.ask = null; a.resolve(upd ? a.sid : null); }
+function updateSessionFromParsed(mid, sid, p) {
+  var m = S.meets[mid], idx = -1;
+  m.sessions.forEach(function (x, i) { if (x.id === sid) idx = i; });
+  if (idx < 0) return null;
+  var old = m.sessions[idx], plans = planDocs(mid);
+  var before = SPUpdate.orphanIds(m, plans);
+  var changes = SSStartlist.diffSession(old, p, focusKeysOf([old].concat([{ events: p.events }])));
+  var res = SSStartlist.applyUpdate(old, p);
+  m.sessions[idx] = res.session;
+  var lanes = {}; (m.laneNumbers || []).concat(p.laneNumbers).forEach(function (n) { lanes[n] = 1; });
+  m.laneNumbers = Object.keys(lanes).map(Number).sort(function (a, b) { return a - b; });
+  core.touchMeet(m);
+  var after = SPUpdate.orphanIds(m, plans);
+  var rep = SPUpdate.buildReport(changes, { oldSession: old, newSession: res.session, orphans: SPUpdate.newOrphans(before, after).length });
+  rep.name = old.name;
+  return rep;
+}
+
 async function nmFetch() {
   var st = ui.nm; if (!st || st.busy) return;
   var u = (st.url || '').trim();
@@ -119,7 +132,12 @@ async function updOpen() {
   var st = ui.upd = newSt({ mid: m.id });
   var d = await srcLookup(st, String(m.source.id));
   var mm = S.meets[st.mid];
-  if (d && mm) { st.data = d; st.cands = startlistCands(d, mm); st.checked = st.cands.map(function () { return true; }); }
+  if (d && mm) {
+    var sig = SPUpdate.sourceSig(mm);
+    applySource(mm, d, true);
+    if (SPUpdate.sourceSig(mm) !== sig) core.touchMeet(mm);
+    st.data = d; st.cands = startlistCands(d, mm, true); st.checked = st.cands.map(function (f) { return !f._have; });
+  }
   refreshSt(st);
 }
 async function updRun() {
@@ -129,7 +147,8 @@ async function updRun() {
   st.busy = true; st.stage = 'create'; refreshSt(st);
   var n = await importStartlists(st.mid, files, st);
   st.busy = false; st.stage = ''; st.done = true;
-  if (!st.errs.length) { if (ui.upd === st) ui.upd = null; SP.toast(n + ' afsnit tilføjet'); }
+  ui.news[st.mid] = false;
+  if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; SP.toast(n + ' afsnit tilføjet'); }
   SP.renderAll();
 }
 
@@ -182,7 +201,7 @@ function srcFilesHtml(st, mode) {
     st.cands.map(function (f, i) {
       var id = 'srcF-' + mode + '-' + i;
       return '<label class="switch" for="' + id + '"><input type="checkbox" id="' + id + '" data-chg="srcFile" data-mode="' + mode + '" data-i="' + i + '"' + (st.checked[i] ? ' checked' : '') + (st.busy ? ' disabled' : '') + '>' +
-        '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + '</span></label>';
+        '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· allerede hentet (opdatér)</span>' : '') + '</span></label>';
     }).join('') + '</div>';
 }
 function viewNewMeet() {
@@ -203,15 +222,61 @@ function viewNewMeet() {
   }
   return h + '<div class="row"><button class="btn sm ghost" id="btnNmCancel" data-act="nmCancel"' + (st.busy ? ' disabled' : '') + '>Annuller</button></div></div>';
 }
+function reportHtml(r) {
+  var h = '<div class="panel" id="updReport" style="margin-top:8px"><p><b>Afsnittet «' + esc(r.name) + '» er opdateret</b></p>';
+  if (r.focus.length) {
+    h += '<p class="small" style="margin-top:6px"><b>Dine markerede svømmere</b></p><ul class="small" id="updFocus">' + r.focus.map(function (x) {
+      return '<li>' + (x.name ? '<span class="' + SP.hl(x.entry) + '"><b>' + esc(x.name) + '</b></span> – ' : '') + esc(x.text) + '</li>';
+    }).join('') + '</ul>';
+  }
+  if (r.lines.length) h += '<p class="small muted" style="margin-top:6px">I alt</p><ul class="small">' + r.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+  else if (!r.focus.length) h += '<p class="small muted">Ingen ændringer.</p>';
+  if (r.orphans) h += '<div class="note" id="updOrphans"><b>' + esc(r.orphanText) + '</b> Se dem under Raceplaner.</div>';
+  return h + '</div>';
+}
+function newsBanner() {
+  var m = SP.curMeet();
+  if (!m || !ui.news[m.id] || dismissed[m.id]) return '';
+  return '<div class="note" id="newsBanner"><span>Der er nye eller ændrede startlister på svømmetider.dk.</span> ' +
+    '<span class="row" style="display:inline-flex;margin:4px 0 0"><button class="btn sm primary" id="btnNewsGet" data-act="newsGet">Hent</button><button class="btn sm ghost" id="btnNewsHide" data-act="newsHide">Skjul</button></span></div>';
+}
+SP.newsBanner = newsBanner;
+
+/* ---------- automatisk kontrol: banner, aldrig automatisk opdatering ---------- */
+var dismissed = {}, checking = {};
+function chkKey(mid) { return core.K('updchk:' + mid); }
+async function checkNews() {
+  var m = SP.curMeet();
+  if (!m || m.archived || !m.source || !m.source.id || checking[m.id] || ui.screen !== 'app') return;
+  if (!navigator.onLine) return;
+  if (S.queue.indexOf('m:' + m.id) !== -1) return;
+  var now = Date.now();
+  if (!SPUpdate.shouldCheck(SP.store.get(chkKey(m.id)), now)) return;
+  SP.store.set(chkKey(m.id), String(now));
+  checking[m.id] = true;
+  try {
+    var d = await svm.lookup(String(m.source.id)), mm = S.meets[m.id];
+    if (d && mm && SPUpdate.hasNews(mm, d)) { ui.news[m.id] = true; dismissed[m.id] = false; if (ui.meetId === m.id && (ui.tab === 'meets' || ui.tab === 'next')) SP.renderView(); }
+  } catch (e) { /* offline eller fejl: ingen besked */ }
+  checking[m.id] = false;
+}
+SP.afterView = function () { checkNews(); };
+
 function viewUpd(st) {
   var h = '<div class="panel" id="updPanel"><h3>Hent flere startlister</h3>';
   if (st.stage === 'lookup') h += '<p class="muted">Henter stævne…</p>';
   h += srcStatusHtml(st);
-  if (st.data && !st.done) {
-    var n = srcCount(st);
+  if (st.ask) {
+    h += '<div class="panel" id="updAsk" style="margin-top:8px"><p><b>Ligner afsnittet «' + esc(st.ask.name) + '».</b> Opdatér afsnittet eller tilføj som nyt afsnit?</p>' +
+      '<p class="small muted">Startliste: ' + esc(st.ask.file) + '</p><ul class="small">' + st.ask.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+      '<p class="small muted">Opdatering beholder dine markeringer, farver og raceplaner; heats, baner og starttider erstattes.</p>' +
+      '<div class="row"><button class="btn primary" id="btnAskUpd" data-act="updAskUpdate">Opdatér afsnittet</button><button class="btn" id="btnAskNew" data-act="updAskNew">Tilføj som nyt afsnit</button></div></div>';
+  } else if (st.data && !st.done) {
+    var n = srcCount(st), hv = st.cands.some(function (f, i) { return f._have && st.checked[i]; });
     h += srcFilesHtml(st, 'upd');
-    if (st.cands.length) h += '<div class="row"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>Hent ' + n + ' som afsnit</button></div>';
+    if (st.cands.length) h += '<div class="row"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>Hent ' + n + (hv ? ' startliste' + (n === 1 ? '' : 'r') : ' som afsnit') + '</button></div>';
   }
+  (st.reports || []).forEach(function (r) { h += reportHtml(r); });
   return h + '<div class="row"><button class="btn sm ghost" id="btnUpdClose" data-act="updClose"' + (st.busy ? ' disabled' : '') + '>Luk</button></div></div>';
 }
 function sessionStats(s) {
@@ -304,6 +369,10 @@ SP.act.rmAccAsk = function (el) { ui.rmAccess = el.dataset.email; SP.renderView(
 SP.act.rmAccCancel = function () { ui.rmAccess = null; SP.renderView(); };
 SP.act.rmAccGo = removeAccess;
 SP.act.updOpen = updOpen;
+SP.act.updAskUpdate = function () { answerAsk(true); };
+SP.act.updAskNew = function () { answerAsk(false); };
+SP.act.newsHide = function () { var m = SP.curMeet(); if (m) dismissed[m.id] = true; SP.renderView(); };
+SP.act.newsGet = function () { SP.gotoTab('meets'); updOpen(); };
 SP.act.updRun = updRun;
 SP.act.updClose = function () { if (ui.upd && ui.upd.busy) return; ui.upd = null; SP.renderView(); };
 SP.sub.nmFetch = nmFetch;
