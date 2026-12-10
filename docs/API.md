@@ -23,6 +23,15 @@ staevnestatistik/            git-repo (D:\projects\staevnestatistik)
     api/index.php            eneste PHP-indgang: router for /api/...
     api/.htaccess            omskriver api/<sti> → api/index.php
     lib/stats.php, dqcodes.php, og.php   app-specifik kode (ikke direkte tilgængelige)
+  staevneplan/               ← appen for forældre og trænere; serveres som /aarhusswim/staevneplan/ (lokalt) eller /staevneplan/ (webhotel)
+    index.html               appen: login, Svømmere, Live, Næste start, Stævner og Raceplaner
+    css/plan.css             stilark
+    js/                      plan.js (kerne og visninger), views-*.js, focus.js, docs.js (brugerdokumenter), planupdate.js, raceplan.js, live-logic.js, start.js
+    sw.js, manifest.webmanifest, icon*.png, favicon-32.png, apple-touch-icon.png
+    api/index.php            eneste PHP-indgang: router for /api/... (se §9)
+    api/.htaccess            omskriver api/<sti> → api/index.php
+    lib/userdocs.php         brugerens egne dokumenter (tabellen user_docs), flettning og grænser (ikke direkte tilgængelig)
+    config.php               valgfri app-konfiguration, fx base_path (gitignored)
   ss-shared/                 ← fælles PHP-kode; ligger som /aarhusswim/ss-shared/ ved siden af appen, låst af .htaccess
     .htaccess                beskytter lib/, sql/, var/, config.php; ingen directory listing
     lib/*.php                http, db, auth, mail, import, meets, admin (ikke direkte tilgængelige)
@@ -174,3 +183,116 @@ Beregnes på serveren som prototypens `calcStats`: kun ikke-slettede records; k�
 - Service worker cacher app-shell (index.html, stats.html, ikon, pdf.js fra cdnjs, fonte) så appen kan åbnes uden net, når man har været logget ind før. API-kald caches aldrig.
 - Faner: Opsætning · Afvikling · Afstemning · Statistik, + Admin for administratorer. Konto-menu (navn, klub, log ud).
 - Opsætning: Adgang (liste + "Inviter e-mail"), Offentligt link (slå til/fra, kopiér link, nyt link), Slet stævne med bekræftelsespanel der viser navn + antal afsnit/registreringer.
+
+## 9. Stævneplan-API
+
+Stævneplan (`staevneplan/`) er appen for forældre og trænere. Den bruger samme database, login og stævnetabel som Stævnestatistik (`ss-shared/lib/`), men har sin egen router `staevneplan/api/index.php` og sin egen kode i `staevneplan/lib/userdocs.php`. Alle stier er relative til `<base_path>/api/` (lokalt `/aarhusswim/staevneplan/api/`). Svarformat, fejlkoder, `X-SS`-header og login (§4–§5) gælder også her.
+
+Stævneplan får aldrig registreringer. Routerens `full`- og `changes`-kald kører med `withRecords = false`, så `records`, `seq` og `publicToken` udelades. Ukendte stier giver `404`, også stier der findes i Stævnestatistik (fx `admin/*`, `public/*`, `meets/{mid}/records/*`, `meets/{mid}/share`, `meets/{mid}/archive`).
+
+### 9.1 Endpoints
+
+**Konto**
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| POST | `auth/request`, `auth/verify`, `auth/logout` | Som §6. Dev-tilstand (`mail.mode='log'`) giver `devCode` i svaret på `auth/request`. |
+| GET | `me` | → `{user}` med `user.app_role`: `"parent"`, `"coach"` eller `null` (ikke valgt endnu) |
+| PUT | `me` | `{name, club, app_role?}` → `{user}`. `name` og `club` er påkrævet (`400` ved tom). `app_role` skal være `parent` eller `coach`; `null` eller `""` fjerner rollen; udelades feltet, bevares rollen. Andet → `400`. |
+
+**Stævner** (kræver login og adgang: ejer eller række i `ss_meet_access` med `user_id`)
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| GET | `meets` | → `{meets:[meta…]}` (samme som §6) |
+| PUT | `meets/{mid}` | `{meta}` → `{meet}`. Samme som §6; `stale:true` hvis en nyere version findes. |
+| GET | `meets/{mid}/full` | → `{meta, sessions:[…], access:[…]}`. Ingen `records`, `seq` eller `publicToken`. |
+| GET | `meets/{mid}/changes?since={n}` | → `{records:[], seq, metaUpdatedAt, deleted}`. `records` er altid tom; kun stævnets `updatedAt`/`deleted` bruges. |
+| DELETE | `meets/{mid}` | → `{ok:true}`. Kun ejeren (`403 owner_only` for andre). Sletter også brugerdokumenter for stævnet. |
+| PUT | `meets/{mid}/sessions/{sid}` | `{data}` (pakket afsnit, som §6) → `{ok:true}`. Max 1 MB. |
+| DELETE | `meets/{mid}/sessions/{sid}` | → `{ok:true}` |
+
+**Adgang**
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| POST | `meets/{mid}/access` | `{email}` → `{access:[…]}` (samme som §6). Adgangslisten er kun synlig for brugere med adgang til stævnet. |
+| DELETE | `meets/{mid}/access?email=…` | → `{access:[…]}`. Ejeren kan ikke fjernes → `400`. |
+
+**Import fra svømmetider.dk** (kræver login)
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| POST | `import/svommetider` | `{url}` → samme svar som Stævnestatistik (§6, Import). |
+| GET | `import/svommetider/file?id=…&f=…` | → startlisten som PDF (proxy, samme som §6). |
+
+**Brugerens egne dokumenter** (kun ejeren ser dem; kræver adgang til stævnet, ellers `403`)
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| GET | `meets/{mid}/mine` | → `{docs:[…], seq}`. Kun levende dokumenter; `seq` er højeste `server_seq`. |
+| GET | `meets/{mid}/mine/changes?since={seq}` | → `{docs:[…], seq}`. Dokumenter med `seq > since`, inkl. gravsten (`deleted:true`). Højst 5000 pr. kald. |
+| PUT | `meets/{mid}/mine/{docId}` | `{fields:{…}}` og/eller `{deleted:bool, t}` → `{doc, seq}`. `doc` er det flettede dokument. Ingen ændring (alle indkomne felter ældre) giver samme `seq` som før. |
+
+**Løbsplaner andre har delt** (kun læsning)
+| Metode | Sti | Body → Svar |
+|---|---|---|
+| GET | `meets/{mid}/plans` | → `{plans:[{id, userId, ownerName, fields, updatedAt}]}`. Se §9.4. |
+
+### 9.2 Dokumentmodel
+
+Et dokument er en samling felter. Det gemmes på serveren som `{"fields": {"<navn>": {"v": <værdi>, "t": <ms>}}}` og returneres som:
+
+```json
+{ "id": "fc:Q2x1YmE", "kind": "fc", "fields": { "color": {"v": "pink", "t": 1765360000000} },
+  "deleted": false, "updatedAt": 1765360000000, "seq": 42 }
+```
+
+- `v` er en vilkårlig JSON-værdi. `t` er klientens tidspunkt i milisekunder (heltal ≥ 0, højst 9·10¹⁵).
+- **Id:** skal matche `^[A-Za-z0-9:_\-.]{1,120}$`. Kind er teksten før første `:` (eller hele id'et, hvis der ikke er kolon). Tilladte kinds:
+  - `fc`: fokusfarve på en klub (`fc:<base64url af klubnøgle>`)
+  - `fs`: fokusfarve på en svømmer (`fs:<base64url af svømmernøgle>`)
+  - `prefs`: indstillinger for brugeren i stævnet, fx `sessionId`, `offsetMin` og `sharePlans`
+  - `rp`: løbsplan for en svømmer i et løb (`rp:<løbsnummer>|<svømmernøgle>` i base64url)
+  
+  Lange nøgler: `kind:.<to FNV-1a-hashes i hex>`. Ukendt kind → `400`. Ugyldigt id → `400`.
+- **Felter:** navn `^[A-Za-z0-9_.\-]{1,64}$`. Værdier uden `t` → `400`.
+- **Sletning:** `{deleted:true, t}` skriver feltet `_deleted: {v:true, t}`. Dokumentet bliver stående i databasen som gravsten, så andre enheder får sletningen i `mine/changes`. `{deleted:false, t}` gendanner det, hvis `t` er nyere end sletningen.
+
+### 9.3 Flettning (per felt)
+
+Serveren og klienten bruger samme regel (`ud_merge` i `staevneplan/lib/userdocs.php` og `SPDocs.merge` i `staevneplan/js/docs.js`):
+
+1. For hvert indkomne felt: hvis feltet ikke findes, eller indkomne `t` er **større eller lig** med gemt `t`, vinder det indkomne. Ellers beholdes det gemte.
+2. Felter, der ikke er i det indkomne, bevares.
+3. Størst `t` vinder, og ved lighed vinder det indkomne. Dokumentets `updatedAt` er største `t` blandt felterne.
+4. Hvis intet ændrer sig, skrives intet, og `seq` stiger ikke.
+5. Efter en sletning (`_deleted` med størst `t`) kan et ældre felt ikke genoplive dokumentet.
+
+### 9.4 Planer og deling
+
+`GET meets/{mid}/plans` returnerer `rp`-dokumenter fra **andre** brugere med adgang til stævnet, hvis den brugers `prefs`-dokument for det stævne har `sharePlans.v === true`.
+
+- Standard er privat: uden `sharePlans = true` vises ingenting.
+- Deling gælder kun for det stævne, hvor præferencen er sat.
+- Brugerens egne planer indgår ikke (`GET meets/{mid}/mine` viser dem).
+- Svaret indeholder kun `id`, `userId`, `ownerName` (visningsnavn), `fields` og `updatedAt`. Ingen e-mail, ingen `prefs`, `fc` eller `fs`.
+- Gravsten og slettede planer udelades.
+
+### 9.5 Grænser
+
+Konstanterne står i `staevneplan/lib/userdocs.php` og i `ss-shared/lib/meets.php`.
+
+| Grænse | Værdi | Ved overskridelse |
+|---|---|---|
+| Ét dokuments JSON (`UD_MAX_DATA`) | 65 536 byte | `413 too_large` |
+| Felter pr. dokument (`UD_MAX_FIELDS`) | 200 | `400` |
+| Dokumenter pr. bruger pr. stævne (`UD_MAX_DOCS`) | 2000 | `413 too_large` ved nyt dokument |
+| Dokumenter pr. `mine/changes`-kald | 5000 | Klienten henter igen med nyt `since` |
+| Id-længde | 120 tegn | `400` |
+| Feltnavn | 1–64 tegn | `400` |
+| Stævnets metadata (`LIM_META`) | 64 KB | `413` |
+| Afsnit (`LIM_SESSION`) | 1 MB | `413` |
+
+Store dokumenter afvises med `413` og lagres ikke; klienten skal derfor holde dokumenterne under grænsen.
+
+### 9.6 Stævneplan og Stævnestatistik
+
+- Samme database, samme tabeller for brugere, login og stævner (`ss_`-præfiks på webhotellet). Brugerdokumenter ligger i `ss_user_docs` og læses kun af Stævneplan.
+- Sletning af et stævne fra Stævneplan (kun ejeren) sletter også `ss_user_docs` for stævnet.
+- Lokal test: `staevneplan/config.php` kan sætte `db.prefix` til `sst_`. Seed (`php tools/seed.php`) og røgtests (`php tests/plan_api_smoke.php`) afbryder, hvis præfikset ikke starter med `sst_`.
