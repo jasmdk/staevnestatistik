@@ -142,3 +142,62 @@ header.top{padding-bottom:0}
 .st-act{padding:0 12px 10px}
 .stl.done .st,.st.over{opacity:.55}
 .st-hd{font-size:14px;color:var(--muted);margin:16px 2px 8px;text-transform:uppercase;letter-spacing:.04em}
+
+/* ---- Raceplaner ---- */
+.rp-b{min-width:44px;font-size:14px}
+.rp-b.has{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.st-act .rp-b{width:100%}
+.ln .rp-ln{flex:none;padding:0 10px;font-size:13px}
+.rp-sw{flex:none;padding:0 8px;font-size:13px;margin-right:2px}
+.rp-swl{background:var(--surface2);border-top:1px solid var(--line);padding:6px 8px}
+.rp-sl{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:14px}
+.rp-sl .grow{flex:1 1 auto;min-width:0;line-height:1.25}
+.rp-sl small{color:var(--muted)}
+.rp-sl .rp-b{flex:none}
+.rp-gh{display:flex;flex-direction:column;padding:8px 12px;background:var(--surface2);border-bottom:1px solid var(--line)}
+.rp-g .club-n{display:block}
+.rp-pls{display:flex;flex-direction:column}
+.rp-pl{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:56px;padding:8px 12px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);text-align:left;cursor:pointer;font:inherit}
+.rp-pl:last-child{border-bottom:0}
+.rp-pl-t{font-weight:600;overflow-wrap:anywhere}
+.rp-pl small{color:var(--muted);font-size:13px}
+.rp-pl.orph{opacity:.85}
+.rp-owner{margin:14px 0 8px;font-size:15px;color:var(--muted)}
+.rp-share{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.rp-share .switch{margin:6px 0 2px}
+
+/* editor: fuldskærm */
+body.rp-lock{overflow:hidden}
+.rp-ov{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.rp-ov[hidden]{display:none}
+.rp-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:8px max(12px,env(safe-area-inset-left,0px)) 8px max(12px,env(safe-area-inset-right,0px));padding-top:calc(8px + env(safe-area-inset-top,0px));background:var(--bg);border-bottom:1px solid var(--line)}
+.rp-top .btn{flex:none}
+.rp-ttl{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.rp-ttl b{font:700 20px/1.15 "Barlow Condensed",sans-serif;overflow-wrap:anywhere}
+.rp-ttl small{color:var(--muted);font-size:12px}
+.rp-save{flex:none;max-width:34%;text-align:right;font-size:12px;color:var(--ok);font-weight:600;line-height:1.2}
+.rp-save.pend{color:var(--warn)}
+.rp-body{max-width:640px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-left,0px)) calc(40px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-right,0px))}
+.rp-sec{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-bottom:12px}
+.rp-sec>summary{min-height:52px;display:flex;align-items:center;gap:8px;padding:0 14px;font:700 20px/1.1 "Barlow Condensed",sans-serif;cursor:pointer;list-style:none}
+.rp-sec>summary::-webkit-details-marker{display:none}
+.rp-sec>summary::before{content:"▸";color:var(--accent);font-size:16px;transition:transform .12s}
+.rp-sec[open]>summary::before{transform:rotate(90deg)}
+.rp-sec>summary small{font:400 12px/1.2 Inter,sans-serif;margin-left:auto;text-align:right}
+.rp-sec-b{padding:2px 14px 8px}
+.rp-help{font-size:12px;margin-top:-2px}
+.rp-help2{margin:-4px 0 10px}
+.rp-time{font-variant-numeric:tabular-nums}
+input.rp-time{max-width:220px}
+.rp-spg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin:6px 0}
+.rp-sp{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rp-sp label{font-size:12px;font-weight:600;color:var(--muted)}
+.rp-sp input.rp-time{max-width:none}
+.rp-cum{font-size:12px;color:var(--muted);min-height:15px}
+.rp-spl{margin-bottom:10px}
+.rp-sum{margin:4px 0 0;color:var(--text)}
+.rp-ov input[aria-invalid="true"]{border-color:var(--dsq);box-shadow:0 0 0 1px var(--dsq)}
+.rp-del{margin-top:8px}
+.rp-ro{margin-bottom:10px}
+.rp-ro p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media (min-width:560px){.rp-spg{grid-template-columns:repeat(3,minmax(0,1fr))}}

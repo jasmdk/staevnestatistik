@@ -274,6 +274,7 @@ function viewAccess(m) {
     '<input type="email" id="inpInvite" data-input="invite" autocomplete="off" inputmode="email" autocapitalize="off" placeholder="navn@eksempel.dk" value="' + esc(ui.inviteEmail) + '"></div>' +
     '<button class="btn primary" id="btnInvite" type="submit"' + (ui.accBusy ? ' disabled' : '') + '>' + (ui.accBusy ? 'Sender…' : 'Inviter') + '</button></form>';
   if (ui.accErr) h += '<div class="err">' + esc(ui.accErr) + '</div>';
+  if (SP.sharePlansHtml) h += SP.sharePlansHtml(m);
   return h + '</section>';
 }
 function viewMeets() {

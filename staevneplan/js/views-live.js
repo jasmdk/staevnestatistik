@@ -60,7 +60,7 @@ function laneRows(item, session, meet) {
       if (e.birthYear != null && !relay) meta.push('f. ' + esc(e.birthYear));
       if (e.entryTime) meta.push('tilmeldt ' + esc(e.entryTime));
       return '<li class="ln' + (f ? ' foc' : '') + '"><span class="ln-n">' + ln + '</span><span class="ln-b"><span class="ln-name' + (f ? ' ' + SP.hl(e) : '') + '">' + esc(e.name || '') + '</span>' +
-        '<small>' + esc(e.club || '') + (meta.length ? ' · ' + meta.join(' · ') : '') + '</small></span></li>';
+        '<small>' + esc(e.club || '') + (meta.length ? ' · ' + meta.join(' · ') : '') + '</small></span>' + (SP.laneActions ? SP.laneActions(e, item.ev) : '') + '</li>';
     }).join('');
   }).join('') + '</ol>';
 }

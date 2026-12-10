@@ -1,0 +1,154 @@
+/* Stævneplan – ren logik til trænernes raceplaner (ingen DOM, testes i tests/raceplan_test.js).
+   En raceplan er et bruger-dokument af slagsen 'rp' med id = SPDocs.docId('rp', '<løbsnummer>|<svømmernøgle>'),
+   hvor svømmernøglen er SSStartlist.swimmerKey(entry) ("navn|klub", små bogstaver). Hvert felt gemmes for sig (flettes felt for felt).
+   Tider i minutter er hundrededele sekunder (hs) internt og "m:ss,hh" / "ss,hh" som tekst. */
+(function (root) {
+'use strict';
+
+var BEFORE = ['targetTime', 'splitsPlan', 'tempo', 'start', 'underwater', 'turns', 'finish', 'notes'];
+var AFTER = ['actualTime', 'actualSplits', 'evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'];
+var EVALS = ['evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'];
+var CONTEXT = ['evNumber', 'evLabel', 'swimmerName', 'club', 'sessionId', 'distance', 'legs'];
+var MAX_HS = 3 * 3600 * 100;
+
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+/* "1:05,32" | "1:05.32" | "65.32" | "32,10" | "32" -> { ok, empty, hs, text }.  Tomt er gyldigt (empty:true). */
+function parseTime(input) {
+  var s = String(input == null ? '' : input).replace(/\s+/g, '');
+  if (!s) return { ok: true, empty: true, hs: null, text: '' };
+  var m = /^(?:(\d{1,3}):)?(\d{1,4})(?:[.,](\d{1,2}))?$/.exec(s);
+  if (!m) return { ok: false, error: 'Skriv tiden som fx 1:05,32 eller 32,10.' };
+  var min = m[1] == null ? null : parseInt(m[1], 10), sec = parseInt(m[2], 10), frac = m[3] == null ? 0 : parseInt((m[3] + '0').slice(0, 2), 10);
+  if (min != null && (sec > 59 || m[2].length > 2)) return { ok: false, error: 'Sekunderne skal være under 60, når der er minutter (fx 1:05,32).' };
+  var hs = ((min || 0) * 60 + sec) * 100 + frac;
+  if (hs <= 0) return { ok: false, error: 'Tiden skal være større end nul.' };
+  if (hs > MAX_HS) return { ok: false, error: 'Tiden er urealistisk lang.' };
+  return { ok: true, empty: false, hs: hs, text: fmtTime(hs) };
+}
+function fmtTime(hs) {
+  if (hs == null || !isFinite(hs)) return '';
+  hs = Math.round(Math.abs(hs));
+  var m = Math.floor(hs / 6000), s = Math.floor((hs % 6000) / 100), c = hs % 100;
+  return m ? m + ':' + pad2(s) + ',' + pad2(c) : s + ',' + pad2(c);
+}
+/* fortegnsbehæftet forskel: "+0,40" / "−1,05" / "±0,00" */
+function fmtDiff(hs) {
+  if (hs == null || !isFinite(hs)) return '';
+  hs = Math.round(hs);
+  return (hs > 0 ? '+' : hs < 0 ? '−' : '±') + fmtTime(Math.abs(hs));
+}
+
+/* antal 50 m-mellemtider; stafetter bruger distancen pr. stafetben. 0 når distancen er ukendt. */
+function splitCount(distance, legs) {
+  var d = Number(distance) || 0, l = Number(legs) > 1 ? Number(legs) : 1;
+  if (d <= 0) return 0;
+  var leg = d / l;
+  return Math.max(1, Math.round(leg / 50));
+}
+function legDistance(distance, legs) { var l = Number(legs) > 1 ? Number(legs) : 1; return (Number(distance) || 0) / l; }
+
+/* tekst-array -> hs-array (ugyldige/tomme -> null) */
+function splitValues(arr) { return (arr || []).map(function (t) { var p = parseTime(t); return p.ok && !p.empty ? p.hs : null; }); }
+/* kumulative tider; null fra og med første hul */
+function cumulative(hsArr) {
+  var out = [], sum = 0, gap = false;
+  (hsArr || []).forEach(function (h) {
+    if (h == null) gap = true;
+    if (gap) out.push(null); else { sum += h; out.push(sum); }
+  });
+  return out;
+}
+/* { sum, filled, total, complete } */
+function sumSplits(hsArr, total) {
+  var sum = 0, filled = 0;
+  (hsArr || []).forEach(function (h) { if (h != null) { sum += h; filled++; } });
+  total = total == null ? (hsArr || []).length : total;
+  return { sum: sum, filled: filled, total: total, complete: total > 0 && filled === total };
+}
+/* normaliser en række tekst-mellemtider til lagring: n pladser, normaliseret tekst eller ''; null når alt er tomt */
+function normSplits(arr, n) {
+  var out = [], any = false;
+  for (var i = 0; i < n; i++) {
+    var p = parseTime(arr && arr[i]);
+    var t = p.ok && !p.empty ? p.text : '';
+    if (t) any = true;
+    out.push(t);
+  }
+  return any ? out : null;
+}
+
+/* ---- felter ---- */
+function isFilled(v) {
+  if (v == null) return false;
+  if (Array.isArray(v)) return v.some(function (x) { return String(x == null ? '' : x).trim() !== ''; });
+  return String(v).trim() !== '';
+}
+function hasContent(v) {
+  v = v || {};
+  return BEFORE.concat(AFTER).some(function (k) { return isFilled(v[k]); });
+}
+function evalCount(v) { v = v || {}; return EVALS.filter(function (k) { return isFilled(v[k]); }).length; }
+/* kort status til oversigten */
+function status(v) {
+  v = v || {};
+  var n = evalCount(v), done = isFilled(v.actualTime) || isFilled(v.actualSplits);
+  if (n === EVALS.length) return 'Evalueret';
+  if (n > 0) return 'Evaluering ' + n + '/' + EVALS.length;
+  if (done) return 'Tid noteret';
+  return 'Ikke evalueret';
+}
+
+/* ---- id'er og start-indeks ---- */
+function docKey(evNumber, swimmerKey) { return evNumber + '|' + swimmerKey; }
+function docIdFor(evNumber, swimmerKey) { return root.SPDocs.docId('rp', docKey(evNumber, swimmerKey)); }
+function evLabel(ev) {
+  var d = ev.legs > 1 ? ev.legs + 'x' + Math.round(ev.distance / ev.legs) + 'm' : (ev.distance || 0) + 'm';
+  return (d + ' ' + (ev.stroke || '') + ' ' + (ev.gender || '')).replace(/\s+/g, ' ').trim();
+}
+function buildContext(ev, entry, sessionId) {
+  return { evNumber: ev.number, evLabel: evLabel(ev), swimmerName: entry.name || '', club: entry.club || '', sessionId: sessionId || null,
+           distance: ev.distance || 0, legs: ev.legs > 1 ? ev.legs : 1 };
+}
+/* alle starter i et stævne: doc-id -> { ev, entry, sessionId, heat } (den første start pr. løb+svømmer) */
+function startIndex(meet, swimmerKeyFn) {
+  var idx = {};
+  ((meet && meet.sessions) || []).forEach(function (s) {
+    (s.events || []).forEach(function (ev) {
+      (ev.entries || []).forEach(function (e) {
+        var id = docIdFor(ev.number, swimmerKeyFn(e));
+        if (!idx[id]) idx[id] = { ev: ev, entry: e, sessionId: s.id, session: s, heat: e.heat };
+      });
+    });
+  });
+  return idx;
+}
+/* en plan uden start i den nuværende startliste */
+function isOrphan(id, idx) { return !idx[id]; }
+function splitOrphans(plans, idx) {
+  var keep = [], orphans = [];
+  plans.forEach(function (p) { (isOrphan(p.id, idx) ? orphans : keep).push(p); });
+  return { withStart: keep, orphans: orphans };
+}
+
+/* plan-liste [{id, v}] -> [{ key, name, club, plans:[...] }] – svømmere A–Å, planer efter løbsnummer. */
+function groupBySwimmer(plans, swimmerKeyFn) {
+  var by = {};
+  plans.forEach(function (p) {
+    var v = p.v || {}, k = swimmerKeyFn({ name: v.swimmerName || '', club: v.club || '' });
+    var g = by[k] || (by[k] = { key: k, name: v.swimmerName || '(ukendt)', club: v.club || '', plans: [] });
+    g.plans.push(p);
+  });
+  var out = Object.keys(by).map(function (k) { return by[k]; });
+  out.sort(function (a, b) { return a.name.localeCompare(b.name, 'da') || a.club.localeCompare(b.club, 'da'); });
+  out.forEach(function (g) { g.plans.sort(function (a, b) { return (Number(a.v.evNumber) || 0) - (Number(b.v.evNumber) || 0); }); });
+  return out;
+}
+
+var api = { BEFORE: BEFORE, AFTER: AFTER, EVALS: EVALS, CONTEXT: CONTEXT, parseTime: parseTime, fmtTime: fmtTime, fmtDiff: fmtDiff,
+            splitCount: splitCount, legDistance: legDistance, splitValues: splitValues, cumulative: cumulative, sumSplits: sumSplits, normSplits: normSplits,
+            isFilled: isFilled, hasContent: hasContent, evalCount: evalCount, status: status, docKey: docKey, docIdFor: docIdFor, evLabel: evLabel,
+            buildContext: buildContext, startIndex: startIndex, isOrphan: isOrphan, splitOrphans: splitOrphans, groupBySwimmer: groupBySwimmer };
+root.SPRaceplan = api;
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);

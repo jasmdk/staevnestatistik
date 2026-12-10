@@ -68,7 +68,8 @@ function listHtml(session) {
         h += '<div class="sw"><label class="chk" for="' + id + '"><input type="checkbox" id="' + id + '" data-chg="swOn" data-sk="' + esc(s.sk) + '"' + (f.on ? ' checked' : '') + ' aria-label="Markér ' + esc(s.name) + '"><i></i></label>' +
           '<div class="sw-n"><span class="' + (f.on ? 'hl hl-' + f.color : '') + '">' + esc(s.name) + '</span>' +
           '<small>' + (s.team ? '<span class="pill">Hold</span> ' : (s.year ? s.year + ' · ' : '')) + 'løb ' + esc(s.evs.join(', ')) + '</small></div>' +
-          dot(hid('sd-', s.sk), f.color, f.own, 'Farve for ' + s.name, f.on, 'pal', sk) + '</div>';
+          (SP.swimmerPlansBtn ? SP.swimmerPlansBtn(s.sk, s.name) : '') + dot(hid('sd-', s.sk), f.color, f.own, 'Farve for ' + s.name, f.on, 'pal', sk) + '</div>';
+        if (SP.swimmerPlansList) h += SP.swimmerPlansList(s.sk);
         if (ui.pal === sk) h += palette(sk, f.own ? f.color : null, true);
       });
       h += '</div>';

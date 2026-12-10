@@ -6,9 +6,5 @@
 (function () {
 'use strict';
 var SP = window.SP;
-function soon(title, text) {
-  return function () { return '<section class="card empty soon"><h2>' + title + '</h2><p>Kommer snart</p><p class="small">' + text + '</p></section>'; };
-}
-SP.registerTab({ id: 'plans', label: 'Raceplaner', order: 40, needsMeet: true, show: function () { return SP.isCoach(); },
-  render: soon('Raceplaner', 'Lav og del raceplaner for dine svømmere.') });
+/* (Raceplaner-fanen bor nu i views-plans.js; tilføj nye pladsholdere her.) */
 })();
