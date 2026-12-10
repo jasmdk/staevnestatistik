@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Genererer app/og-image.png (1200x630) til link-forhåndsvisning: php tools/make_og_image.php */
+/** Genererer staevnestatistik/og-image.png (1200x630) til link-forhåndsvisning: php tools/make_og_image.php */
 
 $W = 1200;
 $H = 630;
@@ -30,5 +30,5 @@ imagesetthickness($im, 1);
 imagettftext($im, 96, 0, 80, 270, $white, $font, 'Stævnestatistik');
 imagettftext($im, 38, 0, 84, 360, $soft, $fontLight, 'Starter · DSQ · el-tid · afstemning');
 
-imagepng($im, __DIR__ . '/../app/og-image.png', 9);
+imagepng($im, __DIR__ . '/../staevnestatistik/og-image.png', 9);
 echo "OK\n";

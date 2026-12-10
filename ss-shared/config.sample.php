@@ -4,7 +4,11 @@ return [
   // Database (MySQL >= 5.7 / MariaDB >= 10.3). Tabellerne oprettes automatisk ved første API-kald.
   'db' => ['host' => 'localhost', 'port' => 3306, 'name' => 'aarhusswim', 'user' => 'root', 'pass' => '', 'prefix' => 'ss_'],
   // URL-sti til app-mappen, uden afsluttende /
+  // En app-mappe (fx staevnestatistik/) kan have sin egen config.php, der returnerer fx
+  // ['base_path' => '/staevneplan'] og overskriver de værdier, der står her.
   'base_path' => '/aarhusswim/staevnestatistik',
+  // Sæt til '/' når flere apps (fx Stævneplan) skal dele login på samme domæne. Tom = appens base_path.
+  'cookie_path' => '',
   'mail' => [
     // 'log'  = skriv mails til var/mail.log og vis koden i API-svaret (KUN udvikling!)
     // 'mail' = PHP's mail()

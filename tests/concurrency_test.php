@@ -5,16 +5,16 @@ declare(strict_types=1);
  * To enheder i samme stævne: el-tidsreglen håndhæves af serveren, og løbsstatus/afstemning gemmes
  * som egne registreringer, så de ikke overskriver hinanden.
  *   php tests/concurrency_test.php http://localhost/aarhusswim/staevnestatistik
- * Kører KUN mod en testdatabase: config.php skal have et db-prefix, der starter med "sst_".
+ * Kører KUN mod en testdatabase: ss-shared/config.php skal have et db-prefix, der starter med "sst_".
  */
 
 if ($argc < 2) {
     fwrite(STDERR, "Brug: php concurrency_test.php <base-url>\n");
     exit(2);
 }
-$cfg = require __DIR__ . '/../app/config.php';
+$cfg = require __DIR__ . '/../ss-shared/config.php';
 if (!str_starts_with((string)($cfg['db']['prefix'] ?? ''), 'sst_')) {
-    fwrite(STDERR, "Afbrudt: config.php peger ikke på et testprefix (sst_...). Testen opretter og sletter data.\n");
+    fwrite(STDERR, "Afbrudt: ss-shared/config.php peger ikke på et testprefix (sst_...). Testen opretter og sletter data.\n");
     exit(2);
 }
 $base = rtrim($argv[1], '/');

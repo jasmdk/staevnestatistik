@@ -2,12 +2,12 @@
 declare(strict_types=1);
 
 /**
- * Laver PNG-udgaver af app/icon.svg (samme motiv: blå flade, stiplede banetove, tre søjler).
+ * Laver PNG-udgaver af staevnestatistik/icon.svg (samme motiv: blå flade, stiplede banetove, tre søjler).
  * Bruges af beskeder/iOS (apple-touch-icon), browsere uden SVG-favicon og manifestet.
  *   php tools/make_icons.php
  */
 
-$out = dirname(__DIR__) . '/app/';
+$out = dirname(__DIR__) . '/staevnestatistik/';
 $sizes = ['apple-touch-icon.png' => [180, false], 'icon-192.png' => [192, true], 'icon-512.png' => [512, true], 'favicon-32.png' => [32, true]];
 
 foreach ($sizes as $file => [$px, $rounded]) {

@@ -2,7 +2,7 @@
 
 Statistik-modul til svømmestævner: registrering af diskvalifikationer (DSQ), DNS og el-tids-hændelser per løb/heat/bane, afstemning per løb og statistik per afsnit og samlet stævne.
 
-- **Fase 1 (nu):** prototype som Claude artifact med storage – `app/index.html`.
+- **Fase 1 (nu):** prototype som Claude artifact med storage – `staevnestatistik/index.html`.
 - **Fase 2 (senere):** selvstændig webapp der kan køre på et almindeligt webhotel.
 
 Planen vedligeholdes løbende. Nye beslutninger tilføjes nederst i beslutningsloggen med dato.
@@ -165,7 +165,7 @@ Projekt: `D:\projects\staevnestatistik` (git, branch `main`; skal senere på Git
 Prototypen ligger i `prototype/index.html` til reference.
 
 Krav og overvejelser:
-- **Placering:** selvstændig PHP-app i en undermappe af aarhusswim-WordPress-sitet (`/aarhusswim/staevnestatistik/`), alene fordi det sparer et separat domæne og webhotel. Ingen link eller anden integration med WordPress; appen er uafhængig af sitet og kan flyttes. Ikke et WordPress-plugin. Lokalt via WAMP (junction fra `C:\wamp64\www\aarhusswim\staevnestatistik` til `app/`).
+- **Placering:** selvstændig PHP-app i en undermappe af aarhusswim-WordPress-sitet (`/aarhusswim/staevnestatistik/`), alene fordi det sparer et separat domæne og webhotel. Ingen link eller anden integration med WordPress; appen er uafhængig af sitet og kan flyttes. Ikke et WordPress-plugin. Lokalt via WAMP (junctions fra `C:\wamp64\www\aarhusswim\staevnestatistik` til `staevnestatistik/` og `C:\wamp64\www\aarhusswim\ss-shared` til `ss-shared/`, se `tools/dev-setup.ps1`).
 - **Database:** samme MySQL-database som WordPress (`aarhusswim`), egne tabeller med præfikset `ss_`. WordPress' tabeller røres ikke.
 - Typisk webhotel: PHP 8 + MySQL/MariaDB, ingen Node. → Statisk frontend (samme HTML/JS) + lille PHP-API (REST/JSON), ingen Composer.
 - Offline: Service worker + IndexedDB med kø af ændringer der synkroniseres når der er net (artifacts tillader ikke service workers, derfor først her).

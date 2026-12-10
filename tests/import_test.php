@@ -6,8 +6,8 @@ declare(strict_types=1);
  *   php tests/import_test.php
  */
 
-require_once dirname(__DIR__) . '/app/lib/http.php';
-require_once dirname(__DIR__) . '/app/lib/import.php';
+require_once dirname(__DIR__) . '/ss-shared/lib/http.php';
+require_once dirname(__DIR__) . '/ss-shared/lib/import.php';
 
 $pass = 0;
 $bad = 0;

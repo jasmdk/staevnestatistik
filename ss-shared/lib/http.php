@@ -36,18 +36,28 @@ function send_json(mixed $data, int $status = 200): never
     exit;
 }
 
-/** Indlæs config.php (cachet). */
+/**
+ * Indlæs ss-shared/config.php (cachet). Hvis SS_APP_DIR er defineret og appen har sin egen config.php,
+ * lægges den over den fælles (fx base_path eller cookie_path for den enkelte app).
+ */
 function cfg(): array
 {
     static $c = null;
     if ($c === null) {
         $f = dirname(__DIR__) . '/config.php';
         if (!is_file($f)) {
-            fail(500, 'server_error', 'config.php mangler. Kopiér config.sample.php til config.php og udfyld den.');
+            fail(500, 'server_error', 'ss-shared/config.php mangler. Kopiér ss-shared/config.sample.php til ss-shared/config.php og udfyld den.');
         }
         $c = require $f;
         if (!is_array($c)) {
             fail(500, 'server_error', 'config.php skal returnere et array.');
+        }
+        if (defined('SS_APP_DIR') && is_file(SS_APP_DIR . '/config.php')) {
+            $app = require SS_APP_DIR . '/config.php';
+            if (!is_array($app)) {
+                fail(500, 'server_error', 'Appens config.php skal returnere et array.');
+            }
+            $c = array_replace_recursive($c, $app);
         }
     }
     return $c;

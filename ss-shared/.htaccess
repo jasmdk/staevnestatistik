@@ -1,0 +1,25 @@
+# Stævnestatistik – fælles PHP-kode (ss-shared/). Beskyt interne mapper og filer
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(lib|sql|var)(/|$) - [F,L]
+  RewriteRule ^config(\.sample)?\.php$ - [F,L]
+</IfModule>
+
+# Samme cache-regel som appen: JS/CSS skal altid tjekkes mod serveren
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+<FilesMatch "^(config|config\.sample)\.php$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

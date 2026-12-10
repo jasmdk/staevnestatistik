@@ -1,146 +1,10 @@
-/* Stævnestatistik – appen (index.html): startliste-parser, lager og synkronisering, visninger og handlinger. Bruger window.SS fra shared.js */
+/* Stævnestatistik – appen (index.html): visninger og handlinger. Bruger window.SS (shared.js) og de delte moduler i ../ss-shared/js (SSUtil, SSStorage, SSParser, SSCore, SSSources) */
 (function () {
 'use strict';
 var SS = window.SS, esc = SS.esc, DQ_CODES = SS.DQ_CODES, DQ_BY_CODE = SS.DQ_BY_CODE, GROUPS = SS.GROUPS;
 
-/* ---- Swimify start-list text parser (ES2019, pure) ---- */
-function parseSwimifyText(text) {
-  var lines = String(text || '').replace(/\r/g, '').split('\n');
-  var res = { meetName: '', venue: '', poolLength: null, dateText: '', laneNumbers: [], events: [] };
-  var byNum = {};
-  var cur = null, curHeat = 1, inTable = false, maxLane = 0, seenEvent = false, allLanes = {};
-
-  function normGender(w) {
-    w = String(w || '').toLowerCase();
-    if (w === 'damer' || w === 'piger') return 'Damer';
-    if (w === 'herrer' || w === 'drenge') return 'Herrer';
-    return 'Mix';
-  }
-
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i].replace(/\s+/g, ' ').trim();
-    if (!line) continue;
-    if (/^=+\s*PAGE\s*=+$/i.test(line)) continue;
-
-    // ---- event / heat header ----
-    var hm = line.match(/^L[øo]b\s+(\d+)\s*[,.:]?\s*(.*)$/i);
-    if (hm) {
-      seenEvent = true;
-      var num = parseInt(hm[1], 10);
-      var rest = hm[2];
-      var dm = rest.match(/^(?:(\d+)\s*[xX]\s*)?(\d+)\s*m\s+(.+?)\s+(Damer|Herrer|Mixed|Mix|Drenge|Piger)\b\s*(.*)$/i);
-      var legs = 1, leg = 0, stroke = '', gender = 'Mix', tail = '';
-      if (dm) {
-        legs = dm[1] ? parseInt(dm[1], 10) : 1;
-        leg = parseInt(dm[2], 10);
-        stroke = dm[3].trim();
-        gender = normGender(dm[4]);
-        tail = dm[5] || '';
-      } else {
-        var dm2 = rest.match(/^(?:(\d+)\s*[xX]\s*)?(\d+)\s*m\s+(.+?)(?:\s+(?:Final|Heat|Afd)\b.*)?$/i);
-        if (!dm2) { cur = null; inTable = false; continue; }
-        legs = dm2[1] ? parseInt(dm2[1], 10) : 1;
-        leg = parseInt(dm2[2], 10);
-        stroke = dm2[3].trim();
-        tail = rest.slice(rest.indexOf(dm2[3]) + dm2[3].length);
-      }
-      var hh = tail.match(/(\d+)\s*\(\s*(\d+)\s*\)/);
-      var declared = 1;
-      curHeat = 1;
-      if (hh) { curHeat = parseInt(hh[1], 10); declared = parseInt(hh[2], 10); }
-      else {
-        var h1 = tail.match(/(?:Final|Heat|Afd\.?)\s+(\d+)/i);
-        if (h1) { curHeat = parseInt(h1[1], 10); declared = curHeat; }
-      }
-      var ev = byNum[num];
-      if (!ev) {
-        ev = { number: num, distance: leg * legs, legs: legs, stroke: stroke, gender: gender,
-               relay: legs > 1, heats: 1, entries: [], lanes: [] };
-        byNum[num] = ev;
-        res.events.push(ev);
-      }
-      ev.heats = Math.max(ev.heats, declared, curHeat);
-      cur = ev;
-      inTable = true;
-      continue;
-    }
-
-    // ---- header block before the first event ----
-    if (!seenEvent) {
-      var pm = line.match(/Placering\s*:\s*(.*)$/i);
-      if (pm) res.venue = pm[1].trim();
-      var dmm = line.match(/St[æa]vne\s*dato\s*:\s*(.*)$/i);
-      if (dmm) res.dateText = dmm[1].trim();
-      if (!res.poolLength) {
-        var pl = line.match(/(?:^|\s)(25|50)\s?m(?:\s|$)/i);
-        if (pl) res.poolLength = parseInt(pl[1], 10);
-      }
-      if (!res.meetName && !/^Startliste$/i.test(line) && !/Placering\s*:/i.test(line) &&
-          !/St[æa]vne\s*dato/i.test(line) && !/^Svømmeh/i.test(line)) {
-        res.meetName = line;
-      }
-      continue;
-    }
-
-    // ---- table header line ----
-    if (/^Bane\b.*\bNavn\b/i.test(line)) { inTable = !!cur; continue; }
-    if (/^Startliste$/i.test(line)) continue;
-
-    // ---- lane lines ----
-    var lm = line.match(/^(\d{1,2})(?:\s+(.*))?$/);
-    if (lm && inTable && cur) {
-      var lane = parseInt(lm[1], 10);
-      if (lane < 1 || lane > 16) continue;
-      if (lane > maxLane) maxLane = lane;
-      if (cur.lanes.indexOf(lane) === -1) cur.lanes.push(lane);   /* trykte baner, også tomme */
-      allLanes[lane] = 1;
-      var rem = (lm[2] || '').trim();
-      if (!rem) continue; // empty lane
-      var time = '';
-      var tm = rem.match(/(?:^|\s)(\d+:\d\d\.\d\d|\d{1,2}\.\d\d)$/);
-      if (tm) { time = tm[1]; rem = rem.slice(0, rem.length - tm[0].length).trim(); }
-      var em = rem.match(/^(.*?)\s+((?:19|20)\d\d)(?:\s+(.*))?$/);
-      if (em) {
-        cur.entries.push({ heat: curHeat, lane: lane, name: em[1].trim(), birthYear: parseInt(em[2], 10), club: (em[3] || '').trim(), entryTime: time });
-      } else if (rem) {
-        /* Uden årgang (typisk holdkap): navn og klub skilles bagefter ud fra klubber set andre steder i listen */
-        cur.entries.push({ heat: curHeat, lane: lane, name: rem, birthYear: null, club: '', entryTime: time, _raw: true });
-      }
-      continue;
-    }
-
-    // any other text line (e.g. "Medalje overrækkelse ...") ends the table; footers start with a digit and are ignored
-    if (/^[^\d]/.test(line)) inTable = false;
-  }
-
-  /* Starter uden årgang: find klubben som længste kendte klubnavn i slutningen af linjen */
-  var clubs = {};
-  res.events.forEach(function (e) { e.entries.forEach(function (x) { if (!x._raw && x.club) clubs[x.club] = 1; }); });
-  var clubList = Object.keys(clubs).sort(function (a, b) { return b.length - a.length; });
-  res.events.forEach(function (e) {
-    e.entries.forEach(function (x) {
-      if (!x._raw) return;
-      delete x._raw;
-      for (var c = 0; c < clubList.length; c++) {
-        var cl = clubList[c];
-        if (x.name.length > cl.length + 1 && x.name.slice(-cl.length - 1) === ' ' + cl) {
-          x.club = cl;
-          x.name = x.name.slice(0, -cl.length - 1).trim();
-          break;
-        }
-      }
-    });
-  });
-
-  res.events.sort(function (a, b) { return a.number - b.number; });
-  res.events.forEach(function (e) {
-    e.entries.sort(function (a, b) { return a.heat - b.heat || a.lane - b.lane; });
-  });
-  /* Kun de baner, startlisten faktisk viser (fx 2–7 når bane 1 ikke bruges) */
-  res.events.forEach(function (e) { e.lanes.sort(function (a, b) { return a - b; }); });
-  res.laneNumbers = Object.keys(allLanes).map(Number).sort(function (a, b) { return a - b; });
-  return res;
-}
+/* ---- Swimify start-list text parser: ss-shared/js/parser.js ---- */
+var parseSwimifyText = SSParser.parseSwimifyText;
 
 var TYPES = {
   DSQ: { label: 'DSQ', el: false },
@@ -158,14 +22,7 @@ var STROKE_GROUP = { 'Butterfly': 'Butterfly', 'Rygsvømning': 'Ryg', 'Brystsvø
 /* =====================================================================
    3. STATE / STORAGE (localStorage-cache pr. bruger)
    ===================================================================== */
-var API = 'api/';
-var LS = {
-  get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
-  set: function (k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
-  remove: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
-};
-var user = null;
-var S = { meets: {}, records: {}, queue: [] };
+var store = SSStorage.local();   /* localStorage-adapter: nøgler 'ss2.<bruger>.<navn>' */
 var ui = { screen: 'boot', tab: 'setup', meetId: null, sessionId: null, eventId: null, heat: 1, imp: null, nm: null, upd: null, sheet: null,
            confirmKey: null, statScope: 'all', expandEv: null, showRecon: false, bootError: '',
            login: { step: 'email', email: '', code: '', busy: false, error: '', devCode: '' },
@@ -175,103 +32,55 @@ var ui = { screen: 'boot', tab: 'setup', meetId: null, sessionId: null, eventId:
            shareConfirm: false, shareBusy: false, shareErr: '',
            admin: { users: null, loading: false, error: '', confirmId: null, confirmTo: false, busy: false } };
 
-function now() { return Date.now(); }
-function uid() { return 'x' + now().toString(36) + Math.random().toString(36).slice(2, 7); }
-function clone(o) { return JSON.parse(JSON.stringify(o)); }
+var U = window.SSUtil;
+var now = U.now, uid = U.uid, clone = U.clone, errMsg = U.errMsg, parseDt = U.parseDt, fmtDate = U.fmtDate, fmtDateTime = U.fmtDateTime, fmtRel = U.fmtRel, fmtRange = U.fmtRange, fmtIso = U.fmtIso;
 function $(s, r) { return (r || document).querySelector(s); }
-function K(n) { return 'ss2.' + (user ? user.id : '0') + '.' + n; }
 
-/* meets are stored locally with entries as compact arrays */
-function packMeet(m) {
-  var o = clone(Object.assign({}, m, { sessions: [] }));
-  o.sessions = (m.sessions || []).map(function (s) {
-    var so = Object.assign({}, s);
-    so.events = (s.events || []).map(function (e) {
-      var eo = Object.assign({}, e);
-      eo.entries = (e.entries || []).map(function (x) { return [x.heat, x.lane, x.name, x.birthYear, x.club, x.entryTime || '']; });
-      return eo;
-    });
-    return clone(so);
-  });
-  return o;
-}
-function unpackMeet(d) {
-  var m = clone(d);
-  (m.sessions || []).forEach(function (s) {
-    (s.events || []).forEach(function (e) {
-      e.entries = (e.entries || []).map(function (x) {
-        return Array.isArray(x) ? { heat: x[0], lane: x[1], name: x[2], birthYear: x[3], club: x[4], entryTime: x[5] || '' } : x;
-      });
-    });
-  });
-  if (!m.sessions) m.sessions = [];
-  return m;
-}
-function saveMeetsLocal() {
-  if (!user) return;
-  var o = {};
-  Object.keys(S.meets).forEach(function (id) { o[id] = packMeet(S.meets[id]); });
-  LS.set(K('meets'), JSON.stringify(o));
-}
-function saveRecsLocal(meetId) { if (user) LS.set(K('rec.' + meetId), JSON.stringify(S.records[meetId] || {})); }
-function saveQueueLocal() { if (user) LS.set(K('queue'), JSON.stringify(S.queue)); }
+/* Delt kerne (ss-shared/js/core.js): API-klient, login, lager pr. bruger og synkronisering. Al visning sker via hooks herfra. */
+var core = SSCore.create({
+  app: 'stats', storage: store, keyPrefix: 'ss2', apiBase: 'api/',
+  onStatus: function () { updateChip(); },
+  onToast: function (t) { showToast(t); },
+  onAuthLost: function () { onAuthLost(); },
+  onRemoteChange: function () { onRemoteChange(); },
+  onMeetLoaded: function (id) { if (ui.meetId === id) onRemoteChange(); },
+  onMeetsRefreshed: function (before) {
+    ensureSelection();
+    if (ui.sheet && !curMeet()) ui.sheet = null;
+    if (ui.meetId !== before) saveUi();
+    onRemoteChange();
+  },
+  onPulled: function () { ensureSelection(); renderAll(); },
+  onMeetDeleted: function () { ensureSelection(); saveUi(); renderAll(); showToast('Stævnet er slettet af en anden'); },
+  onConflict: function (key, e) { if (e.error === 'el_taken') { elRejected(key, e); return true; } return false; },
+  isReady: function () { return ui.screen === 'app'; },
+  activeMeetId: function () { return ui.meetId; }
+});
+var S = core.S, api = core.api, K = core.K;
+var saveMeetsLocal = core.saveMeetsLocal, saveRecsLocal = core.saveRecsLocal, enqueue = core.enqueue, touchMeet = core.touchMeet, saveRecord = core.saveRecord;
+var flush = core.flush, loadFull = core.loadFull, dropLocalMeet = core.dropLocalMeet, pollChanges = core.pollChanges, refreshMeets = core.refreshMeets, startSync = core.startSync;
+/* Kilde til stævneimport (svømmetider.dk) */
+var svm = SSSources.register(SSSources.svommetider(core));
+
 function saveUi() {
-  if (user) LS.set(K('ui'), JSON.stringify({ tab: ui.tab, meetId: ui.meetId, sessionId: ui.sessionId, statScope: ui.statScope }));
+  if (core.user) store.set(K('ui'), JSON.stringify({ tab: ui.tab, meetId: ui.meetId, sessionId: ui.sessionId, statScope: ui.statScope }));
 }
-function resetState() {
-  S = { meets: {}, records: {}, queue: [] };
-  lastSent = {}; seqs = {};
+function resetUi() {
   ui.meetId = null; ui.sessionId = null; ui.eventId = null; ui.imp = null; ui.sheet = null; ui.tab = 'setup'; ui.statScope = 'all';
   ui.delPanel = null; ui.rmAccess = null; ui.admin = { users: null, loading: false, error: '', confirmId: null, confirmTo: false, busy: false };
 }
+function resetState() { core.resetState(); resetUi(); }
 function loadAll() {
   resetState();
-  var raw = LS.get(K('meets'));
-  if (raw) {
-    try { var o = JSON.parse(raw); Object.keys(o).forEach(function (id) { S.meets[id] = unpackMeet(o[id]); }); } catch (e) { /* ignore */ }
-  }
-  Object.keys(S.meets).forEach(function (id) {
-    var r = LS.get(K('rec.' + id));
-    S.records[id] = {};
-    if (r) { try { S.records[id] = JSON.parse(r) || {}; } catch (e) { /* ignore */ } }
-  });
-  var q = LS.get(K('queue'));
-  if (q) { try { S.queue = JSON.parse(q) || []; } catch (e) { S.queue = []; } }
-  var u = LS.get(K('ui'));
+  core.loadStored();
+  var u = store.get(K('ui'));
   if (u) {
     try {
       var uo = JSON.parse(u);
       ui.tab = uo.tab || 'setup'; ui.meetId = uo.meetId || null; ui.sessionId = uo.sessionId || null; ui.statScope = uo.statScope || 'all';
     } catch (e) { /* ignore */ }
   }
-  if (ui.tab === 'admin' && !(user && user.isAdmin)) ui.tab = 'setup';
-}
-function clearUserStorage(uidv) {
-  var pre = 'ss2.' + uidv + '.', del = [];
-  try {
-    for (var i = 0; i < window.localStorage.length; i++) { var k = window.localStorage.key(i); if (k && k.indexOf(pre) === 0) del.push(k); }
-  } catch (e) { /* ignore */ }
-  del.forEach(function (k) { LS.remove(k); });
-}
-function enqueue(key) {
-  var i = S.queue.indexOf(key);
-  if (i > 0 || (i === 0 && !flushing)) { return; }
-  S.queue.push(key);
-  saveQueueLocal();
-  flush();
-  updateChip();
-}
-function touchMeet(m) {
-  m.updatedAt = now();
-  saveMeetsLocal();
-  enqueue('m:' + m.id);
-}
-function saveRecord(rec) {
-  rec.updatedAt = now();
-  if (!S.records[rec.meetId]) S.records[rec.meetId] = {};
-  S.records[rec.meetId][rec.id] = rec;
-  saveRecsLocal(rec.meetId);
-  enqueue('r:' + rec.meetId + ':' + rec.id);
+  if (ui.tab === 'admin' && !(core.user && core.user.isAdmin)) ui.tab = 'setup';
 }
 function liveMeets() {
   return Object.keys(S.meets).map(function (id) { return S.meets[id]; })
@@ -335,139 +144,26 @@ function laneRecs(ev, heat, lane) {
 }
 
 /* =====================================================================
-   4. API-KLIENT + SYNC (kø → PUT/DELETE, hentning af ændringer)
+   4. SYNC-HOOKS (selve API-klienten og køen ligger i ss-shared/js/core.js)
    ===================================================================== */
-var flushing = false, syncErr = false, authLost = false, netDown = false, retryTimer = null, pullRetry = null;
-var uploadGen = 0, seqs = {}, lastSent = {}, polling = false, refreshing = false;
-
-function withTimeout(p, ms) {
-  return new Promise(function (res, rej) {
-    var t = setTimeout(function () { rej({ code: 'unavailable', message: 'timeout' }); }, ms);
-    p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
-  });
-}
-function errMsg(e) {
-  if (!e) return 'Ukendt fejl';
-  if (e.net) return 'Ingen forbindelse til serveren. Prøv igen, når du har net.';
-  return e.message || 'Ukendt fejl';
-}
-async function api(method, path, body) {
-  var opt = { method: method, credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } };
-  if (method !== 'GET') {
-    opt.headers['X-SS'] = '1';
-    opt.headers['Content-Type'] = 'application/json';
-    if (body !== undefined) opt.body = JSON.stringify(body);
-  }
-  var res;
-  try { res = await withTimeout(fetch(API + path, opt), 20000); }
-  catch (e) { netDown = true; updateChip(); throw { net: true, message: 'Ingen forbindelse' }; }
-  netDown = false;
-  var data = null;
-  try { data = await res.json(); } catch (e) { data = null; }
-  if (res.ok) return data || {};
-  var err = { status: res.status, error: data && data.error, message: (data && data.message) || ('Fejl (' + res.status + ')'), data: data };
-  if (res.status === 401 && path !== 'me' && path.indexOf('auth/') !== 0) onAuthLost();
-  throw err;
-}
 function updateChip() {
   var c = $('#syncChip'); if (!c) return;
   var txt, cls = 'chip';
-  if (authLost) { txt = 'Log ind igen'; cls += ' warn'; }
-  else if (syncErr) { txt = 'Sync-fejl'; cls += ' warn'; }
-  else if (!navigator.onLine || netDown) { if (S.queue.length) { txt = 'Venter på net'; cls += ' warn'; } else txt = 'Offline'; }
-  else if (S.queue.length || flushing) { txt = 'Venter på net'; cls += ' warn'; }
+  if (core.F.authLost) { txt = 'Log ind igen'; cls += ' warn'; }
+  else if (core.F.syncErr) { txt = 'Sync-fejl'; cls += ' warn'; }
+  else if (!navigator.onLine || core.F.netDown) { if (S.queue.length) { txt = 'Venter på net'; cls += ' warn'; } else txt = 'Offline'; }
+  else if (S.queue.length || core.F.flushing) { txt = 'Venter på net'; cls += ' warn'; }
   else { txt = 'Synkroniseret'; cls += ' ok'; }
   c.textContent = txt; c.className = cls;
 }
+/* kaldes af kernen én gang, når serveren svarer 401 (kernen har sat core.F.authLost) */
 function onAuthLost() {
-  if (authLost) return;
-  authLost = true;
   ui.screen = 'login';
-  ui.login = { step: 'email', email: user ? user.email : '', code: '', busy: false, error: 'Du er logget ud. Log ind igen – dine ændringer er gemt på enheden og sendes bagefter.', devCode: '' };
+  ui.login = { step: 'email', email: core.user ? core.user.email : '', code: '', busy: false, error: 'Du er logget ud. Log ind igen – dine ændringer er gemt på enheden og sendes bagefter.', devCode: '' };
   ui.menu = false;
   renderAll();
 }
 
-/* ---- pakning af afsnit og metadata (API.md §3) ---- */
-function packSessionDoc(s) {
-  var clubs = [], ci = {};
-  var so = Object.assign({}, s);
-  so.events = (s.events || []).map(function (e) {
-    var eo = Object.assign({}, e);
-    eo.entries = (e.entries || []).map(function (x) {
-      var c = x.club || '';
-      if (!(c in ci)) { ci[c] = clubs.length; clubs.push(c); }
-      return [x.heat, x.lane, x.name, x.birthYear, ci[c], x.entryTime || ''];
-    });
-    return eo;
-  });
-  so.clubs = clubs;
-  delete so.updatedAt;
-  return clone(so);
-}
-function unpackSessionDoc(d) {
-  var s = clone(d), clubs = s.clubs || [];
-  delete s.clubs; delete s.updatedAt;
-  (s.events || []).forEach(function (e) {
-    e.entries = (e.entries || []).map(function (x) {
-      if (!Array.isArray(x)) return x;
-      return { heat: x[0], lane: x[1], name: x[2], birthYear: x[3], club: typeof x[4] === 'number' ? (clubs[x[4]] || '') : (x[4] || ''), entryTime: x[5] || '' };
-    });
-  });
-  if (!s.events) s.events = [];
-  return s;
-}
-function packMetaDoc(m) {
-  var o = Object.assign({}, m);
-  ['sessions', '_purge', 'access', 'publicToken', 'ownerId', 'ownerName', 'isOwner', 'archived', 'deleted'].forEach(function (k) { delete o[k]; });
-  o.v = 2;
-  o.sessionOrder = (m.sessions || []).map(function (s) { return s.id; });
-  return clone(o);
-}
-function recOf(x) { return x && x.data && typeof x.data === 'object' && !x.type ? x.data : x; }
-
-/* Skriver ét kø-element. Kaster ved fejl; kalderen afgør om det prøves igen. */
-async function flushKey(key) {
-  var p = key.split(':');
-  if (p[0] === 'r') {
-    var r = (S.records[p[1]] || {})[p[2]]; if (!r) return;
-    await api('PUT', 'meets/' + p[1] + '/records/' + p[2], { data: clone(r) });
-    return;
-  }
-  if (p[0] === 'x') {
-    try { await api('DELETE', 'meets/' + p[1]); }
-    catch (e) { if (!(e && e.status === 404)) throw e; }
-    return;
-  }
-  if (p[0] !== 'm') return;
-  var m = S.meets[p[1]]; if (!m) return;
-  var base = 'meets/' + m.id;
-  if (m._purge) {
-    var pu = m._purge;
-    for (var i = 0; i < (pu.sessions || []).length; i++) {
-      try { await api('DELETE', base + '/sessions/' + pu.sessions[i]); }
-      catch (e) { if (!(e && e.status === 404)) throw e; }
-      delete lastSent[m.id + '/' + pu.sessions[i]];
-    }
-    delete m._purge; saveMeetsLocal();
-  }
-  /* afsnit først, så en anden enhed aldrig ser metadata der peger på afsnit der ikke findes endnu */
-  for (var k = 0; k < m.sessions.length; k++) {
-    var s = m.sessions[k], doc = packSessionDoc(s), js = JSON.stringify(doc), lk = m.id + '/' + s.id;
-    if (lastSent[lk] === js) continue;
-    doc.updatedAt = now();
-    await api('PUT', base + '/sessions/' + s.id, { data: doc });
-    lastSent[lk] = js;
-  }
-  var res = await api('PUT', base, { meta: packMetaDoc(m) });
-  if (res.stale) staleMeets[m.id] = true;
-  var rm = res.meet;
-  if (!m.access) loadFull(m.id).then(function () { if (ui.meetId === m.id) onRemoteChange(); }, function () { /* ignorer */ });
-  if (rm && S.meets[m.id]) {
-    ['ownerId', 'ownerName', 'isOwner', 'archived'].forEach(function (f) { if (rm[f] !== undefined) S.meets[m.id][f] = rm[f]; });
-  }
-}
-var staleMeets = {};
 /* En anden enhed nåede at gemme en el-tidsregistrering på samme bane: fjern vores (den kom aldrig på serveren) og hent deres. */
 function elRejected(key, e) {
   var p = key.split(':'), recs = S.records[p[1]] || {}, r = recs[p[2]];
@@ -479,129 +175,7 @@ function elRejected(key, e) {
   }
   setTimeout(function () { pollChanges(); renderAll(); }, 0);
 }
-async function flush() {
-  if (!user || authLost || flushing) return;
-  flushing = true;
-  syncErr = false;
-  updateChip();
-  try {
-    while (S.queue.length) {
-      if (!navigator.onLine) break;
-      var key = S.queue[0];
-      try {
-        await flushKey(key);
-        uploadGen++;
-      } catch (e) {
-        if (e && e.status === 401) return;
-        if (e && (e.net || e.status >= 500 || e.status === 429)) { clearTimeout(retryTimer); retryTimer = setTimeout(flush, 15000); break; }
-        if (e && e.status === 409 && e.error === 'el_taken' && key.indexOf('r:') === 0) {
-          elRejected(key, e);
-        } else {
-          syncErr = true;
-          showToast('Sync-fejl: ' + errMsg(e));
-        }
-      }
-      var qi = S.queue.indexOf(key);
-      if (qi !== -1) S.queue.splice(qi, 1);
-      saveQueueLocal();
-    }
-  } finally {
-    flushing = false;
-    updateChip();
-  }
-  var stale = Object.keys(staleMeets);
-  if (stale.length) { staleMeets = {}; refreshMeets(true); }
-}
 
-function dropLocalMeetData(id) {
-  delete S.records[id];
-  LS.remove(K('rec.' + id));
-}
-function dropLocalMeet(id) {
-  delete S.meets[id];
-  dropLocalMeetData(id);
-  S.queue = S.queue.filter(function (k) { return k !== 'm:' + id && k !== 'x:' + id && k.indexOf('r:' + id + ':') !== 0; });
-  saveQueueLocal(); saveMeetsLocal();
-  Object.keys(lastSent).forEach(function (k) { if (k.indexOf(id + '/') === 0) delete lastSent[k]; });
-  delete seqs[id];
-}
-function mergeRecords(mid, arr, full, gen) {
-  var recs = S.records[mid] || (S.records[mid] = {}), changed = false, seen = {};
-  (arr || []).forEach(function (x) {
-    var r = recOf(x);
-    if (!r || !r.id) return;
-    seen[r.id] = true;
-    r.meetId = r.meetId || mid;
-    var loc = recs[r.id], key = 'r:' + mid + ':' + r.id;
-    if (!loc || (r.updatedAt || 0) > (loc.updatedAt || 0)) { recs[r.id] = r; changed = true; }
-    else if ((loc.updatedAt || 0) > (r.updatedAt || 0) && S.queue.indexOf(key) === -1) enqueue(key);
-  });
-  if (full && gen === uploadGen) {
-    /* En lokal registrering, der mangler hos serveren og ikke venter i køen, er slettet et andet sted:
-       fjern den lokalt i stedet for at sende den op igen. */
-    Object.keys(recs).forEach(function (rid) {
-      if (!seen[rid] && S.queue.indexOf('r:' + mid + ':' + rid) === -1) { delete recs[rid]; changed = true; }
-    });
-  }
-  if (changed) saveRecsLocal(mid);
-  return changed;
-}
-function applyFull(id, d, gen) {
-  var meta = d.meta || {}, loc = S.meets[id];
-  var rU = meta.updatedAt || 0, lU = loc ? (loc.updatedAt || 0) : -1;
-  var m = loc;
-  if (!loc || rU > lU) {
-    m = Object.assign({}, meta);
-    delete m.v; delete m.sessionOrder; delete m.deleted;
-    m.id = id;
-    m.sessions = (d.sessions || []).map(function (sd) {
-      var s = unpackSessionDoc(sd);
-      lastSent[id + '/' + s.id] = JSON.stringify(packSessionDoc(s));
-      return s;
-    });
-    S.meets[id] = m;
-  } else {
-    ['ownerId', 'ownerName', 'isOwner', 'archived'].forEach(function (f) { if (meta[f] !== undefined) loc[f] = meta[f]; });
-  }
-  m.access = d.access || [];
-  m.publicToken = d.publicToken || null;
-  if (!S.records[id]) S.records[id] = {};
-  mergeRecords(id, d.records, true, gen);
-  if (d.seq != null) seqs[id] = d.seq;
-  saveMeetsLocal();
-}
-async function loadFull(id) {
-  var gen = uploadGen;
-  var d = await api('GET', 'meets/' + id + '/full');
-  if (!d.meta) throw { message: 'Ugyldigt svar fra serveren' };
-  applyFull(id, d, gen);
-}
-async function pullMeets() {
-  var gen = uploadGen;
-  var r = await api('GET', 'meets');
-  var list = r.meets || [], changed = false, remote = {};
-  for (var i = 0; i < list.length; i++) {
-    var meta = list[i], id = meta.id;
-    if (!id) continue;
-    remote[id] = true;
-    if (S.queue.indexOf('x:' + id) !== -1) continue;
-    var loc = S.meets[id], rU = meta.updatedAt || 0, lU = loc ? (loc.updatedAt || 0) : -1;
-    if (!loc || rU > lU) {
-      try { await loadFull(id); changed = true; } catch (e) { if (e && e.status === 401) throw e; }
-    } else {
-      ['ownerId', 'ownerName', 'isOwner', 'archived'].forEach(function (f) { if (meta[f] !== undefined) loc[f] = meta[f]; });
-      if (loc.archived && loc.publicToken) loc.publicToken = null;
-      if (lU > rU && S.queue.indexOf('m:' + id) === -1) enqueue('m:' + id);
-    }
-  }
-  if (gen === uploadGen) {
-    Object.keys(S.meets).forEach(function (id) {
-      if (!remote[id] && S.queue.indexOf('m:' + id) === -1 && S.queue.indexOf('x:' + id) === -1) { dropLocalMeet(id); changed = true; }
-    });
-  }
-  if (changed) saveMeetsLocal();
-  return changed;
-}
 function onRemoteChange() {
   ensureSelection();
   renderHeader();
@@ -609,67 +183,14 @@ function onRemoteChange() {
   if (!(ae && v && v.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) renderView();
   if (ui.sheet && ui.sheet.kind === 'lane') renderSheet();
 }
-async function refreshMeets(force) {
-  if (!user || authLost || ui.screen !== 'app' || refreshing || !navigator.onLine || (document.hidden && !force)) return;
-  refreshing = true;
-  try {
-    var before = ui.meetId;
-    if (await pullMeets()) {
-      ensureSelection();
-      if (ui.sheet && !curMeet()) ui.sheet = null;
-      if (ui.meetId !== before) saveUi();
-      onRemoteChange();
-    }
-  } catch (e) { /* prøv igen ved næste interval */ }
-  refreshing = false;
-}
-/* Hent ændringer mens et stævne er åbent: hvert 10. sek. og når siden får fokus. */
-async function pollChanges() {
-  if (!user || authLost || ui.screen !== 'app' || !ui.meetId || !navigator.onLine || document.hidden || polling) return;
-  var id = ui.meetId;
-  if (!S.meets[id]) return;
-  polling = true;
-  try {
-    if (seqs[id] == null) { await loadFull(id); onRemoteChange(); }
-    else {
-      var r = await api('GET', 'meets/' + id + '/changes?since=' + encodeURIComponent(seqs[id]));
-      if (r.deleted) {
-        dropLocalMeet(id); ensureSelection(); saveUi(); renderAll();
-        showToast('Stævnet er slettet af en anden');
-        return;
-      }
-      var ch = mergeRecords(id, r.records, false);
-      if (r.seq != null) seqs[id] = Math.max(seqs[id], r.seq);
-      var loc = S.meets[id];
-      if (loc && (r.metaUpdatedAt || 0) > (loc.updatedAt || 0)) { await loadFull(id); ch = true; }
-      if (ch) onRemoteChange();
-    }
-  } catch (e) { /* ignorer – næste interval */ }
-  finally { polling = false; }
-}
-async function startSync() {
-  authLost = false;
-  updateChip();
-  await flush();
-  try { if (await pullMeets()) { ensureSelection(); renderAll(); } }
-  catch (e) { if (!(e && e.status === 401)) { clearTimeout(pullRetry); pullRetry = setTimeout(startSync, 20000); } }
-  pollChanges();
-}
-setInterval(function () { refreshMeets(); }, 60000);
-setInterval(pollChanges, 10000);
-document.addEventListener('visibilitychange', function () {
-  if (!document.hidden) { refreshMeets(); pollChanges(); flush(); }
-});
+
+core.installTimers();
 
 /* =====================================================================
    4b. LOGIN, PROFIL, LOG UD
    ===================================================================== */
 function setUser(u, offline) {
-  var same = user && user.id === u.id;
-  user = u;
-  if (!offline) LS.set('ss2.lastUser', JSON.stringify(u));
-  if (!same) loadAll();
-  authLost = false;
+  if (core.setUser(u, offline)) loadAll();
   ui.screen = u.needsProfile ? 'profile' : 'app';
   if (u.needsProfile) ui.profile = { name: u.name || '', club: u.club || '', busy: false, error: '', cancelable: false };
   if (ui.tab === 'admin' && !u.isAdmin) ui.tab = 'setup';
@@ -681,17 +202,14 @@ async function boot() {
   ui.screen = 'boot'; ui.bootError = '';
   renderAll();
   try {
-    var r = await api('GET', 'me');
-    if (!r.user) throw { message: 'Serveren svarede ikke som forventet.' };
-    setUser(r.user, false);
+    setUser(await core.me(), false);
   } catch (e) {
     if (e && e.status === 401) {
       ui.screen = 'login'; ui.login = { step: 'email', email: '', code: '', busy: false, error: '', devCode: '' };
       renderAll();
     } else if (e && e.net) {
-      var cached = null;
-      try { cached = JSON.parse(LS.get('ss2.lastUser') || 'null'); } catch (x) { cached = null; }
-      if (cached && cached.id) { setUser(cached, true); }
+      var cached = core.cachedUser();
+      if (cached) { setUser(cached, true); }
       else { ui.screen = 'boot'; ui.bootError = 'Ingen forbindelse til serveren. Du skal have net første gang, du logger ind.'; renderAll(); }
     } else { ui.screen = 'boot'; ui.bootError = errMsg(e); renderAll(); }
   }
@@ -699,7 +217,7 @@ async function boot() {
 async function loginRequest(email) {
   ui.login.busy = true; ui.login.error = ''; renderView();
   try {
-    var r = await api('POST', 'auth/request', { email: email });
+    var r = await core.loginRequest(email);
     ui.login.step = 'code'; ui.login.email = email; ui.login.code = ''; ui.login.devCode = r.devCode ? String(r.devCode) : '';
   } catch (e) { ui.login.error = errMsg(e); }
   ui.login.busy = false; renderView();
@@ -707,10 +225,9 @@ async function loginRequest(email) {
 async function loginVerify(code) {
   ui.login.busy = true; ui.login.error = ''; renderView();
   try {
-    var r = await api('POST', 'auth/verify', { email: ui.login.email, code: code });
-    if (!r.user) throw { message: 'Serveren svarede ikke som forventet.' };
+    var u = await core.loginVerify(ui.login.email, code);
     ui.login.busy = false;
-    setUser(r.user, false);
+    setUser(u, false);
     return;
   } catch (e) { ui.login.error = errMsg(e); }
   ui.login.busy = false; renderView();
@@ -720,9 +237,7 @@ async function saveProfile() {
   if (!name || !club) { p.error = 'Udfyld både navn og klub.'; renderView(); return; }
   p.busy = true; p.error = ''; renderView();
   try {
-    var r = await api('PUT', 'me', { name: name, club: club });
-    if (!r.user) throw { message: 'Serveren svarede ikke som forventet.' };
-    user = r.user; LS.set('ss2.lastUser', JSON.stringify(user));
+    await core.saveProfile(name, club);
     p.busy = false; ui.screen = 'app';
     renderAll();
     if (!ui.sync_started) { ui.sync_started = true; }
@@ -733,46 +248,16 @@ async function saveProfile() {
 }
 async function doLogout() {
   ui.logoutErr = '';
-  try { await api('POST', 'auth/logout', {}); }
+  try { await core.logout(); }
   catch (e) {
     if (!(e && e.status === 401)) { ui.logoutErr = e && e.net ? 'Du skal have net for at logge ud.' : errMsg(e); ui.logoutAsk = false; renderHeader(); return; }
   }
-  var old = user;
-  if (old && !S.queue.length) clearUserStorage(old.id);
-  LS.remove('ss2.lastUser');
-  user = null; resetState();
-  authLost = false; syncErr = false;
+  core.clearSession(); resetUi();
   ui.menu = false; ui.logoutAsk = false;
   ui.screen = 'login'; ui.login = { step: 'email', email: '', code: '', busy: false, error: '', devCode: '' };
   renderAll();
 }
 
-/* =====================================================================
-   5. PDF -> text
-   ===================================================================== */
-async function extractPdfText(buf) {
-  if (!window.pdfjsLib) throw new Error('pdf.js kunne ikke indlæses');
-  var pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-  var out = [];
-  for (var p = 1; p <= pdf.numPages; p++) {
-    var page = await pdf.getPage(p);
-    var tc = await page.getTextContent();
-    var items = tc.items.filter(function (i) { return i.str && i.str.trim(); })
-      .map(function (i) { return { s: i.str.trim(), x: i.transform[4], y: Math.round(i.transform[5]) }; });
-    items.sort(function (a, b) { return b.y - a.y || a.x - b.x; });
-    var lines = [];
-    items.forEach(function (it) {
-      var l = lines[lines.length - 1];
-      if (l && Math.abs(l.y - it.y) <= 2) l.items.push(it); else lines.push({ y: it.y, items: [it] });
-    });
-    lines.forEach(function (l) {
-      l.items.sort(function (a, b) { return a.x - b.x; });
-      out.push(l.items.map(function (i) { return i.s; }).join(' '));
-    });
-    out.push('=====PAGE=====');
-  }
-  return out.join('\n');
-}
 
 /* =====================================================================
    6. ACTIONS (data mutations)
@@ -799,18 +284,7 @@ function addSessionFromParsed(m, parsed, name, source) {
   return s;
 }
 /* ---------- Import fra svømmetider.dk (API.md "Import fra svømmetider.dk") ---------- */
-function isoParts(s) { return /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); }
-function fmtIso(s) {
-  var m = isoParts(s);
-  return m ? parseInt(m[3], 10) + '. ' + MON[parseInt(m[2], 10) - 1] + ' ' + m[1] : '';
-}
-function fmtRange(a, b) {
-  if (!a) return '';
-  var x = isoParts(a), y = isoParts(b);
-  if (!b || b === a || !y) return fmtIso(a);
-  if (x[1] === y[1] && x[2] === y[2]) return parseInt(x[3], 10) + '.–' + fmtIso(b);
-  return fmtIso(a) + ' – ' + fmtIso(b);
-}
+
 var WEEKDAY_RANK = { mandag: 0, tirsdag: 1, onsdag: 2, torsdag: 3, fredag: 4, 'lørdag': 5, 'søndag': 6 };
 /* Afsnittet hedder præcis som "Filnavn" på svømmetider.dk (f.name); sourceFile er filnavnet i URL'en */
 function fileKey(f) {
@@ -851,21 +325,9 @@ function refreshSt(st) { if ((ui.nm === st || ui.upd === st) && ui.screen === 'a
 function newSt(extra) { return Object.assign({ url: '', busy: false, stage: '', error: '', data: null, cands: [], checked: [], errs: [], progress: '', done: false, made: 0 }, extra || {}); }
 async function srcLookup(st, input) {
   st.busy = true; st.stage = 'lookup'; st.error = ''; st.data = null; refreshSt(st);
-  try { return await api('POST', 'import/svommetider', { url: input }); }
+  try { return await svm.lookup(input); }
   catch (e) { st.error = errMsg(e); return null; }
   finally { st.busy = false; st.stage = ''; }
-}
-async function fetchStartlistPdf(srcId, f) {
-  var seg = String(f.url || '').split('/').pop();
-  var res;
-  try { res = await withTimeout(fetch(API + 'import/svommetider/file?id=' + encodeURIComponent(srcId) + '&f=' + seg, { credentials: 'same-origin', cache: 'no-store' }), 60000); }
-  catch (e) { throw { net: true, message: 'Ingen forbindelse' }; }
-  if (!res.ok) {
-    var j = null; try { j = await res.json(); } catch (e) { j = null; }
-    if (res.status === 401) onAuthLost();
-    throw new Error((j && j.message) || ('Fejl (' + res.status + ')'));
-  }
-  return await res.arrayBuffer();
 }
 /* Henter hver valgt startliste (pdf.js + parseSwimifyText) som afsnit; fejl pr. fil afbryder ikke de andre */
 async function importStartlists(mid, files, st) {
@@ -875,8 +337,8 @@ async function importStartlists(mid, files, st) {
     if (!m || m.deleted) break;
     st.progress = 'Henter startliste ' + (i + 1) + ' af ' + files.length + ' (' + f.name + ') …'; refreshSt(st);
     try {
-      var buf = await fetchStartlistPdf(m.source.id, f);
-      var txt = await extractPdfText(buf), p = null;
+      var buf = await svm.fetchFile(m.source.id, f);
+      var txt = await svm.extractPdfText(buf), p = null;
       try { p = parseSwimifyText(txt); } catch (e) { p = null; }
       if (!p || !p.events.length) throw new Error('Fandt ingen løb i PDF\'en – filen er sprunget over.');
       m = S.meets[mid]; if (!m || m.deleted) break;
@@ -899,9 +361,9 @@ async function nmCreate() {
   var st = ui.nm; if (!st || !st.data || st.busy) return;
   var d = st.data, files = st.cands.filter(function (f, i) { return st.checked[i]; });
   var m = newMeetObj(d.meet.name);
-  m.ownerId = user.id; m.ownerName = user.name; m.isOwner = true; m.access = null; m.publicToken = null;
+  m.ownerId = core.user.id; m.ownerName = core.user.name; m.isOwner = true; m.access = null; m.publicToken = null;
   applySource(m, d, false);
-  S.meets[m.id] = m; S.records[m.id] = {}; seqs[m.id] = 0; touchMeet(m);
+  S.meets[m.id] = m; S.records[m.id] = {}; core.seqs[m.id] = 0; touchMeet(m);
   ui.meetId = m.id; ui.sessionId = null; ui.eventId = null; ui.imp = null; resetMeetUi(); saveUi();
   st.busy = true; st.stage = 'create'; st.error = ''; refreshSt(st);
   var n = files.length ? await importStartlists(m.id, files, st) : 0;
@@ -997,7 +459,7 @@ function renderHeader() {
   var m = app ? curMeet() : null;
   $('#brandMeet').textContent = app ? (m ? m.name : 'Intet stævne valgt') : '';
   var tabs = [['setup', 'Opsætning', 'tabSetup'], ['run', 'Afvikling', 'tabRun'], ['recon', 'Afstemning', 'tabRecon'], ['stats', 'Statistik', 'tabStats']];
-  if (user && user.isAdmin) tabs.push(['admin', 'Admin', 'tabAdmin']);
+  if (core.user && core.user.isAdmin) tabs.push(['admin', 'Admin', 'tabAdmin']);
   $('#tabs').innerHTML = tabs.map(function (t) {
     return '<button class="tab" id="' + t[2] + '" role="tab" data-act="tab" data-tab="' + t[0] + '" aria-selected="' + (ui.tab === t[0]) + '">' + t[1] + '</button>';
   }).join('');
@@ -1007,11 +469,12 @@ function renderHeader() {
 function renderAcct() {
   var b = $('#btnAcct'), mn = $('#acctMenu');
   if (!b || !mn) return;
-  var nm = user ? (user.name || user.email || '?') : '?';
+  var nm = core.user ? (core.user.name || core.user.email || '?') : '?';
   $('#acctInit').textContent = nm.trim().charAt(0).toUpperCase();
   b.setAttribute('aria-expanded', ui.menu ? 'true' : 'false');
   mn.hidden = !ui.menu;
-  if (!ui.menu || !user) { mn.innerHTML = ''; return; }
+  if (!ui.menu || !core.user) { mn.innerHTML = ''; return; }
+  var user = core.user;
   var h = '<div><b>' + esc(user.name || '(uden navn)') + '</b>' + (user.isAdmin ? ' <span class="pill acc">Administrator</span>' : '') +
     '<div class="small muted">' + esc(user.club || '') + '</div><div class="small muted ow">' + esc(user.email) + '</div></div>';
   if (ui.logoutAsk) {
@@ -1037,7 +500,7 @@ function renderView() {
   if (ui.tab === 'setup') h = viewSetup();
   else if (ui.tab === 'run') h = viewRun();
   else if (ui.tab === 'recon') h = viewRecon();
-  else if (ui.tab === 'admin' && user && user.isAdmin) h = viewAdmin();
+  else if (ui.tab === 'admin' && core.user && core.user.isAdmin) h = viewAdmin();
   else h = viewStats(width);
   v.innerHTML = h;
   if (ui.tab === 'run') {
@@ -1082,7 +545,7 @@ function viewLogin() {
 function viewProfile() {
   var p = ui.profile;
   return '<div class="card login"><h2>' + (p.cancelable ? 'Rediger profil' : 'Din profil') + '</h2>' +
-    '<p class="muted" style="margin-top:6px">' + (p.cancelable ? '' : 'Fortæl os, hvem du er, så andre kan se, hvem der har adgang til et stævne. ') + 'E-mail: ' + esc(user ? user.email : '') + '</p>' +
+    '<p class="muted" style="margin-top:6px">' + (p.cancelable ? '' : 'Fortæl os, hvem du er, så andre kan se, hvem der har adgang til et stævne. ') + 'E-mail: ' + esc(core.user ? core.user.email : '') + '</p>' +
     '<form data-form="profile" novalidate><div class="field"><label for="profName">Navn</label><input type="text" id="profName" data-input="profName" autocomplete="name" value="' + esc(p.name) + '"></div>' +
     '<div class="field"><label for="profClub">Svømmeklub</label><input type="text" id="profClub" data-input="profClub" autocomplete="organization" value="' + esc(p.club) + '"></div>' +
     (p.error ? '<div class="err">' + esc(p.error) + '</div>' : '') +
@@ -1090,32 +553,7 @@ function viewProfile() {
     (p.cancelable ? '<button class="btn ghost" id="btnProfCancel" type="button" data-act="profileCancel">Annuller</button>' : '') + '</div></form></div>';
 }
 
-/* ---------- datoer ---------- */
-var MON = ['jan.', 'feb.', 'mar.', 'apr.', 'maj', 'jun.', 'jul.', 'aug.', 'sep.', 'okt.', 'nov.', 'dec.'];
-function p2(n) { return (n < 10 ? '0' : '') + n; }
-function parseDt(s) {
-  if (s == null || s === '') return null;
-  if (typeof s === 'number') return new Date(s);
-  var t = String(s);
-  if (/^\d{4}-\d\d-\d\d \d/.test(t)) t = t.replace(' ', 'T');
-  var d = new Date(t);
-  return isNaN(d.getTime()) ? null : d;
-}
-function fmtDate(s) { var d = parseDt(s); return d ? d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear() : '–'; }
-function fmtDateTime(s) { var d = parseDt(s); return d ? fmtDate(s) + ' kl. ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) : '–'; }
-function fmtRel(s) {
-  var d = parseDt(s); if (!d) return 'Aldrig';
-  var diff = Date.now() - d.getTime(), n = new Date();
-  if (diff < 0) return fmtDate(s);
-  if (diff < 60000) return 'lige nu';
-  if (diff < 3600000) return Math.floor(diff / 60000) + ' min. siden';
-  var hm = p2(d.getHours()) + ':' + p2(d.getMinutes());
-  if (d.toDateString() === n.toDateString()) return 'i dag kl. ' + hm;
-  var y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'i går kl. ' + hm;
-  if (diff < 7 * 86400000) return Math.floor(diff / 86400000) + ' dage siden';
-  return fmtDate(s);
-}
+
 
 function needMeet(msg) {
   return '<div class="card empty"><p>' + esc(msg) + '</p><button class="btn primary" data-act="tab" data-tab="setup" id="btnToSetup">Gå til Opsætning</button></div>';
@@ -1402,14 +840,7 @@ async function setShare(mode) {
   ui.shareBusy = false; ui.shareConfirm = false; renderView();
 }
 function copyText(t) {
-  function fallback() {
-    var inp = $('#shareUrl'), ok = false;
-    if (inp) { inp.focus(); inp.select(); try { inp.setSelectionRange(0, 99999); } catch (e) { /* ignore */ } }
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-    showToast(ok ? 'Link kopieret' : 'Linket er markeret – kopiér det manuelt');
-  }
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { showToast('Link kopieret'); }, fallback);
-  else fallback();
+  SSUtil.copyText(t, { input: function () { return $('#shareUrl'); }, done: function (ok) { showToast(ok ? 'Link kopieret' : 'Linket er markeret – kopiér det manuelt'); } });
 }
 
 /* ---------- Admin ---------- */
@@ -1426,9 +857,9 @@ async function adminSet() {
   try {
     var r = await api('PUT', 'admin/users/' + encodeURIComponent(id), { isAdmin: !!a.confirmTo });
     a.users = r.users || a.users;
-    if (user && String(id) === String(user.id)) {
-      var me = (a.users || []).filter(function (u) { return String(u.id) === String(user.id); })[0];
-      if (me) { user.isAdmin = !!me.isAdmin; LS.set('ss2.lastUser', JSON.stringify(user)); if (!user.isAdmin) { ui.tab = 'setup'; saveUi(); } }
+    if (core.user && String(id) === String(core.user.id)) {
+      var me = (a.users || []).filter(function (u) { return String(u.id) === String(core.user.id); })[0];
+      if (me) { core.user.isAdmin = !!me.isAdmin; core.persistUser(); if (!core.user.isAdmin) { ui.tab = 'setup'; saveUi(); } }
     }
     showToast(a.confirmTo ? 'Administrator tilføjet' : 'Administrator fjernet');
   } catch (e) { a.error = e && e.error === 'last_admin' ? 'Der skal være mindst én administrator' : errMsg(e); }
@@ -1443,7 +874,7 @@ function viewAdmin() {
     if (a.confirmId != null) {
       var cu = a.users.filter(function (u) { return String(u.id) === String(a.confirmId); })[0];
       if (cu) h += '<div class="panel" id="adminConfirm"><p>' + (a.confirmTo ? 'Gøre <b>' : 'Fjerne administratorrollen fra <b>') + esc(cu.name || cu.email) + '</b>' + (a.confirmTo ? ' til administrator?' : '?') +
-        (!a.confirmTo && user && String(cu.id) === String(user.id) ? ' Du mister selv adgang til administrationen.' : '') + '</p>' +
+        (!a.confirmTo && core.user && String(cu.id) === String(core.user.id) ? ' Du mister selv adgang til administrationen.' : '') + '</p>' +
         '<div class="row"><button class="btn primary" id="btnAdminGo" data-act="adminGo"' + (a.busy ? ' disabled' : '') + '>Bekræft</button><button class="btn" id="btnAdminCancel" data-act="adminCancel">Annuller</button></div></div>';
     }
     /* Sortérbare kolonner: klik på overskriften; klik igen vender rækkefølgen */
@@ -1866,7 +1297,7 @@ function doAct(el) {
       if (ui.tab === 'admin') loadAdmin();
       return;
     case 'acctMenu': ui.menu = !ui.menu; ui.logoutAsk = false; ui.logoutErr = ''; renderAcct(); return;
-    case 'editProfile': ui.menu = false; ui.profile = { name: user.name || '', club: user.club || '', busy: false, error: '', cancelable: true }; ui.screen = 'profile'; break;
+    case 'editProfile': ui.menu = false; ui.profile = { name: core.user.name || '', club: core.user.club || '', busy: false, error: '', cancelable: true }; ui.screen = 'profile'; break;
     case 'profileCancel': ui.screen = 'app'; break;
     case 'logout': if (S.queue.length) { ui.logoutAsk = true; renderAcct(); } else doLogout(); return;
     case 'logoutGo': doLogout(); return;
@@ -1884,8 +1315,8 @@ function doAct(el) {
     case 'nmManual': {
       ui.nm = null;
       var nm = { id: uid(), name: 'Nyt stævne', venue: '', poolLength: 25, electronicTiming: false, laneNumbers: [], sessions: [], createdAt: now(), updatedAt: now(),
-                 ownerId: user.id, ownerName: user.name, isOwner: true, access: null, publicToken: null };
-      S.meets[nm.id] = nm; S.records[nm.id] = {}; seqs[nm.id] = 0; touchMeet(nm);
+                 ownerId: core.user.id, ownerName: core.user.name, isOwner: true, access: null, publicToken: null };
+      S.meets[nm.id] = nm; S.records[nm.id] = {}; core.seqs[nm.id] = 0; touchMeet(nm);
       ui.meetId = nm.id; ui.sessionId = null; ui.imp = null; resetMeetUi(); saveUi(); break;
     }
     case 'selMeet': openMeet(el.dataset.id); break;
@@ -2057,7 +1488,7 @@ document.addEventListener('change', function (e) {
     var fr = new FileReader();
     fr.onerror = function () { ui.imp.busy = false; ui.imp.error = 'Kunne ikke læse filen.'; renderView(); };
     fr.onload = function () {
-      extractPdfText(fr.result).then(function (txt) {
+      svm.extractPdfText(fr.result).then(function (txt) {
         ui.imp.text = txt; setParsed(txt, 'pdf');
         if (ui.imp.error) ui.imp.error += ' Du kan også prøve at indsætte teksten fra PDF\'en nedenfor.';
         renderView();

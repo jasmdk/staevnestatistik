@@ -1,13 +1,13 @@
 # Stævnestatistik – arkitektur og API-kontrakt
 
-Kontrakten mellem frontend (`app/index.html`, `app/stats.html`, `app/js/`, `app/css/`, `app/sw.js`) og backend (`app/api/`, `app/lib/`).
+Kontrakten mellem frontend (`staevnestatistik/index.html`, `staevnestatistik/stats.html`, `staevnestatistik/js/`, `staevnestatistik/css/`, `staevnestatistik/sw.js`) og backend (`staevnestatistik/api/`, `ss-shared/lib/` og `staevnestatistik/lib/`).
 Ændres kontrakten, opdateres denne fil først.
 
 ## 1. Mappestruktur og udrulning
 
 ```
 staevnestatistik/            git-repo (D:\projects\staevnestatistik)
-  app/                       ← det der udrulles; mappen serveres som /aarhusswim/staevnestatistik/
+  staevnestatistik/         ← appen; mappen serveres som /aarhusswim/staevnestatistik/
     index.html               appen: kun HTML-skelet (login, opsætning, afvikling, afstemning, statistik, admin)
     stats.html               offentlig statistikside: stats.html?t=<token>  (kun statistik, intet login)
     css/base.css             fælles stilark (farver, typografi, kort, knapper, tabeller, diagrammer)
@@ -19,30 +19,34 @@ staevnestatistik/            git-repo (D:\projects\staevnestatistik)
     og-image.png             1200×630 forhåndsvisningsbillede (genereres af tools/make_og_image.php)
     sw.js                    service worker (offline app-shell)
     manifest.webmanifest
-    .htaccess                beskytter lib/, sql/, var/, config.php; ingen directory listing
+    .htaccess                beskytter lib/ og var/; ingen directory listing
     api/index.php            eneste PHP-indgang: router for /api/...
     api/.htaccess            omskriver api/<sti> → api/index.php
-    lib/*.php                db, auth, mail, controllers (ikke direkte tilgængelige)
+    lib/stats.php, dqcodes.php, og.php   app-specifik kode (ikke direkte tilgængelige)
+  ss-shared/                 ← fælles PHP-kode; ligger som /aarhusswim/ss-shared/ ved siden af appen, låst af .htaccess
+    .htaccess                beskytter lib/, sql/, var/, config.php; ingen directory listing
+    lib/*.php                http, db, auth, mail, import, meets, admin (ikke direkte tilgængelige)
     sql/schema.sql           tabeller (CREATE TABLE IF NOT EXISTS, præfiks {p})
     config.sample.php        skabelon; kopieres til config.php (gitignored)
-    var/                     logfiler (gitignored, beskyttet)
-  docs/  prototype/  PLAN.md  README.md
+    config.php               hemmelig konfiguration (gitignored, beskyttet)
+    var/                     logfiler og cache (gitignored, beskyttet)
+  docs/  prototype/  tests/  tools/  PLAN.md  README.md
 ```
 
-Appen kan ligge i en vilkårlig mappe; `base_path` i `config.php` angiver URL-stien. Ligger mappen under et andet site (fx et WordPress-site), virker det, så længe sitets omskrivningsregler lader eksisterende mapper være (WordPress' standard-.htaccess gør).
+Appen kan ligge i en vilkårlig mappe; `base_path` i `ss-shared/config.php` angiver URL-stien til appen. En app-mappe kan have sin egen `config.php`, der overskriver værdier fra den fælles (fx `base_path`). `cookie_path` sættes til `/`, hvis flere apps skal dele login på samme domæne. Ligger mappen under et andet site (fx et WordPress-site), virker det, så længe sitets omskrivningsregler lader eksisterende mapper være (WordPress' standard-.htaccess gør).
 
-Webhotel: upload indholdet af `app/` til en mappe, opret `config.php`.
+Webhotel: upload indholdet af `staevnestatistik/` til en mappe og `ss-shared/` ved siden af, opret `ss-shared/config.php`.
 
 Krav: PHP ≥ 8.1, MySQL ≥ 5.7 / MariaDB ≥ 10.3, PDO MySQL, `mail()` eller SMTP. Ingen Composer, ingen build.
 
-## 2. config.php
+## 2. config.php (ss-shared/config.php)
 
 ```php
 <?php return [
   'db' => ['host' => 'localhost', 'port' => 3306, 'name' => 'aarhusswim', 'user' => 'root', 'pass' => '', 'prefix' => 'ss_'],
   'base_path' => '/aarhusswim/staevnestatistik',   // URL-sti til app-mappen, uden afsluttende /
   'mail' => [
-    'mode' => 'log',               // 'log' = skriv mails til var/mail.log og vis koden i API-svaret (KUN udvikling); 'mail' = PHP mail(); 'smtp' = indbygget SMTP-klient
+    'mode' => 'log',               // 'log' = skriv mails til ss-shared/var/mail.log og vis koden i API-svaret (KUN udvikling); 'mail' = PHP mail(); 'smtp' = indbygget SMTP-klient
     'from' => 'noreply@example.dk', 'from_name' => 'Stævnestatistik',
     'smtp' => ['host' => '', 'port' => 587, 'user' => '', 'pass' => '', 'secure' => 'tls'],
   ],
@@ -59,7 +63,7 @@ Data om afsnit og registreringer gemmes som JSON-dokumenter, præcis som i proto
 |---|---|
 | `ss_users` | `id` INT PK AI, `email` VARCHAR(190) UNIQUE (lowercase), `name` VARCHAR(120), `club` VARCHAR(120), `is_admin` TINYINT, `created_at` DATETIME, `last_login_at` DATETIME NULL, `last_seen_at` DATETIME NULL, `last_change_at` DATETIME NULL |
 
-Skemaændringer i en eksisterende database laves af `migrate_schema()` i `lib/db.php` (versionen står i `ss_settings.schema_version`); nye kolonner tilføjes også i `sql/schema.sql`.
+Skemaændringer i en eksisterende database laves af `migrate_schema()` i `ss-shared/lib/db.php` (versionen står i `ss_settings.schema_version`); nye kolonner tilføjes også i `ss-shared/sql/schema.sql`.
 | `ss_login_codes` | `id` PK AI, `email`, `code_hash` CHAR(64) (sha256 af kode + app-salt), `expires_at`, `used_at` NULL, `attempts` INT, `created_at`, `ip` VARCHAR(45) |
 | `ss_auth_sessions` | `id` CHAR(64) PK (sha256 af cookie-token), `user_id`, `created_at`, `expires_at`, `last_seen_at`, `user_agent` VARCHAR(255) |
 | `ss_meets` | `id` VARCHAR(32) PK (klient-genereret, `[a-z0-9]{6,32}`), `owner_id`, `meta` JSON/LONGTEXT (meet-objekt uden sessions, inkl. `sessionOrder`), `updated_at` BIGINT (ms, fra klient), `deleted_at` DATETIME NULL, `deleted_by` NULL, `public_token` CHAR(32) NULL UNIQUE, `archived_at` DATETIME NULL (skema v3), `created_at` DATETIME |
@@ -70,7 +74,7 @@ Skemaændringer i en eksisterende database laves af `migrate_schema()` i `lib/db
 
 `server_seq`: tæller fra tabellen `ss_seq` (én række, `UPDATE ss_seq SET v = LAST_INSERT_ID(v+1)`), så klienter kan hente "ændringer siden".
 
-Skemaet oprettes automatisk ved første API-kald, hvis `ss_users` ikke findes (`sql/schema.sql`, `{p}` erstattes med præfiks).
+Skemaet oprettes automatisk ved første API-kald, hvis `ss_users` ikke findes (`ss-shared/sql/schema.sql`, `{p}` erstattes med præfiks).
 
 ## 4. Godkendelse
 
@@ -121,7 +125,7 @@ Alle stier er relative til `<base_path>/api/`. `{mid}` = meet-id, `{sid}` = afsn
 | PUT | `meets/{mid}/archive` | `{archived: bool}` → `{meet, publicToken}`. Alle med adgang. Arkivering sætter `archived_at` og fjerner `public_token` (`ss_audit` 'archive'); ud af arkivet rydder `archived_at`, linket forbliver slået fra ('unarchive'). `meta.archived` i alle svar kommer fra kolonnen og kan ikke ændres via `PUT meets/{mid}`. `public/{token}` svarer 404 for arkiverede. |
 | GET | `public/{token}` | **Intet login.** → `{meet:{name, venue, poolLength, electronicTiming}, sessions:[{id, name, date, stats}], total: stats, generatedAt}`. `stats` er kun tal (se §7). Ingen navne, heats, baner, noter, holdsvømmernavne. Ukendt/slået fra → `404`. |
 
-**Link-forhåndsvisning (Open Graph).** `stats.html?t=<token>` omskrives af `app/.htaccess` (`RewriteRule ^stats\.html$ preview/index.php [QSA,L]`) til `app/preview/index.php`, som læser `stats.html` fra disken og indsætter `<title>`, `og:*`, `twitter:*` og `description` i `<head>`, så crawlere (iMessage, Messenger, Slack) uden JavaScript kan vise et kort. Opslaget deler `public_meet_data()` med `public/{token}`. Gyldigt token: titel `<stævnenavn> – statistik`, beskrivelse = sted · datoer · antal starter · DSQ · DNS (kun aggregerede tal, aldrig navne, klubber, heats eller baner). Ugyldigt/ukendt/slået fra/arkiveret token, intet token eller fejl i DB/config giver generiske tags. Billedet er `og-image.png` (1200×630, lavet med `tools/make_og_image.php`). Uden `mod_rewrite` serveres `stats.html` som før (uden forhåndsvisning, men fuldt funktionel). Formateringen ligger i `app/lib/og.php` (testes af `tests/og_test.php`).
+**Link-forhåndsvisning (Open Graph).** `stats.html?t=<token>` omskrives af `staevnestatistik/.htaccess` (`RewriteRule ^stats\.html$ preview/index.php [QSA,L]`) til `staevnestatistik/preview/index.php`, som læser `stats.html` fra disken og indsætter `<title>`, `og:*`, `twitter:*` og `description` i `<head>`, så crawlere (iMessage, Messenger, Slack) uden JavaScript kan vise et kort. Opslaget deler `public_meet_data()` med `public/{token}`. Gyldigt token: titel `<stævnenavn> – statistik`, beskrivelse = sted · datoer · antal starter · DSQ · DNS (kun aggregerede tal, aldrig navne, klubber, heats eller baner). Ugyldigt/ukendt/slået fra/arkiveret token, intet token eller fejl i DB/config giver generiske tags. Billedet er `og-image.png` (1200×630, lavet med `tools/make_og_image.php`). Uden `mod_rewrite` serveres `stats.html` som før (uden forhåndsvisning, men fuldt funktionel). Formateringen ligger i `staevnestatistik/lib/og.php` (testes af `tests/og_test.php`).
 
 ### Import fra svømmetider.dk (kræver login)
 Alle stævner oprettes på svømmetider.dk. Brugeren indsætter et link; kun stævne-id'et bruges (resten af URL'en er kosmetisk).
@@ -141,7 +145,7 @@ Accepterede former (både `svømmetider.dk` og punycode `xn--svmmetider-1cb.dk`,
 - **Gemmes ikke:** kontaktpersoner (navne, e-mails, telefonnumre) – kun arrangør, lokalarrangør og sted.
 - Meta-felter på stævnet (gemmes i `meta`): `source` (som ovenfor), `startDate`, `endDate`, `organizer`, `localOrganizer`, `venue` (tekst "navn, by" – bruges også af statistiksiderne), `venueInfo` (objektet `{name, address, postcode, city}`), `files` (listen ved import/seneste opdatering; `name` = "Filnavn" som vist på siden, det rigtige filnavn står i `url`).
 - Afsnit importeret fra en startliste får `name` = "Filnavn" fra siden (fx "StartlisteFredag") og `sourceFile` = filnavnet fra URL'en; "Hent nye startlister" matcher på `sourceFile`.
-- HTTPS-verifikation slås aldrig fra. Har PHP ingen CA-certifikater (typisk lokal WAMP), angives en CA-fil i `config.php` som `'cainfo' => '<sti>'`.
+- HTTPS-verifikation slås aldrig fra. Har PHP ingen CA-certifikater (typisk lokal WAMP), angives en CA-fil i `ss-shared/config.php` som `'cainfo' => '<sti>'`.
 
 ### Administration (kræver `is_admin`)
 | Metode | Sti | Body → Svar |
@@ -158,7 +162,7 @@ Accepterede former (både `svømmetider.dk` og punycode `xn--svmmetider-1cb.dk`,
   "byGroup": {"Bryst":  {"Damer":1,"Herrer":0,"Mix":0,"total":1}},
   "entInd": 120, "entRelay": 8, "dnsInd": 1, "dnsRelay": 0, "dsqInd": 3, "dsqRelay": 0 }
 ```
-Beregnes på serveren som prototypens `calcStats`: kun ikke-slettede records; køn fra løbets `gender` (afsnittets events); gruppe fra kodelisten (`lib/dqcodes.php`, samme 89 koder som prototypen; ukendt kode → "Uden kode").
+Beregnes på serveren som prototypens `calcStats`: kun ikke-slettede records; køn fra løbets `gender` (afsnittets events); gruppe fra kodelisten (`staevnestatistik/lib/dqcodes.php`, samme 89 koder som prototypen; ukendt kode → "Uden kode").
 `entInd`/`entRelay` er besatte baner pr. heat på startlisten (holdkap: ét pr. hold; holdkap = `relay` og `legs > 1`). Frontend viser starter = startliste − DNS, opdelt på individuelle og holdkap, samt DSQ i procent af starter.
 
 ## 8. Frontend-adfærd

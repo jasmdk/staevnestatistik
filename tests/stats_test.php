@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Enhedstest af calc_stats() uden database: php tests/stats_test.php */
 
-require __DIR__ . '/../app/lib/stats.php';
+require __DIR__ . '/../staevnestatistik/lib/stats.php';
 
 $fail = 0;
 function eq(string $name, mixed $got, mixed $want): void
@@ -89,7 +89,7 @@ eq('uden afsnitsdata: ingen starter', calc_stats($srecs, [])['entInd'], 0);
 $nr = calc_stats([['type' => 'UNDER01', 'sessionId' => 's1', 'eventId' => 'e1'], ['type' => 'UNDER01', 'sessionId' => 's1', 'eventId' => 'e1'], ['type' => 'NOBACKUP', 'sessionId' => 's1', 'eventId' => 'e1']], $g);
 eq('UNDER01 / NOBACKUP tælles', [$nr['UNDER01'], $nr['NOBACKUP']], [2, 1]);
 
-$codes = require __DIR__ . '/../app/lib/dqcodes.php';
+$codes = require __DIR__ . '/../staevnestatistik/lib/dqcodes.php';
 eq('dqcodes: 89 koder', count($codes), 89);
 eq('dqcodes: grupper kendte', array_diff(array_unique(array_values($codes)), ['Start', 'Fri', 'Ryg', 'Bryst', 'Butterfly', 'Medley', 'Svømning', 'Holdkap', 'Udstyr', 'Stævnereglement']), []);
 

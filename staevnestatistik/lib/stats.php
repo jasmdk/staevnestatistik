@@ -126,7 +126,7 @@ function event_genders(array $sessionDocs): array
  */
 function public_meet_data(string $token): ?array
 {
-    require_once __DIR__ . '/db.php';
+    require_once dirname(__DIR__, 2) . '/ss-shared/lib/db.php';
     if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
         return null;
     }

@@ -1,10 +1,10 @@
-/* Test af startliste-parseren i app/js/app.js:  node tests/parser_test.js
- * Parseren hentes ud af app.js som tekst (den ligger inde i appens lukkede scope). */
+/* Test af startliste-parseren i ss-shared/js/parser.js:  node tests/parser_test.js
+ * Filen er et almindeligt browser-script (window.SSParser); den køres her i en vm-kontekst med et falsk window. */
 'use strict';
-var fs = require('fs'), path = require('path');
-var src = fs.readFileSync(path.join(__dirname, '..', 'app', 'js', 'app.js'), 'utf8');
-var a = src.indexOf('function parseSwimifyText'), b = src.indexOf('\nvar TYPES');
-var parse = new Function(src.slice(a, b) + '\nreturn parseSwimifyText;')();
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var sandbox = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'ss-shared', 'js', 'parser.js'), 'utf8'), sandbox, { filename: 'parser.js' });
+var parse = sandbox.window.SSParser.parseSwimifyText;
 
 var fails = 0;
 function check(name, ok) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name); if (!ok) fails++; }

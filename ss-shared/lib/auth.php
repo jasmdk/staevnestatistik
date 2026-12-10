@@ -11,12 +11,22 @@ function code_hash(string $email, string $code): string
     return hash('sha256', install_secret() . '|' . $email . '|' . $code);
 }
 
+/** Cookie-sti: cookie_path fra config hvis sat (fx '/' til fælles login), ellers appens base_path (eller '/'). */
+function auth_cookie_path(): string
+{
+    $cp = cfg()['cookie_path'] ?? '';
+    if (is_string($cp) && $cp !== '') {
+        return $cp;
+    }
+    $bp = base_path();
+    return $bp === '' ? '/' : $bp;
+}
+
 function set_auth_cookie(string $value, int $expires): void
 {
-    $bp = base_path();
     setcookie(SS_COOKIE, $value, [
         'expires' => $expires,
-        'path' => $bp === '' ? '/' : $bp,
+        'path' => auth_cookie_path(),
         'secure' => is_https(),
         'httponly' => true,
         'samesite' => 'Lax',

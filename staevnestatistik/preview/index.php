@@ -10,15 +10,17 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ob_start();
 
-$app = dirname(__DIR__);
+define('SS_APP_DIR', dirname(__DIR__));
+$app = SS_APP_DIR;
 $lib = $app . '/lib/';
+$shared = dirname(__DIR__, 2) . '/ss-shared/lib/';
 require_once $lib . 'og.php';
 
 $token = (string)($_GET['t'] ?? '');
 $data = null;
 $base = null;
 try {
-    require_once $lib . 'http.php';
+    require_once $shared . 'http.php';
     require_once $lib . 'stats.php';
     $base = app_url();
     if (preg_match('/^[a-f0-9]{32}$/', $token)) {

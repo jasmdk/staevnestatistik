@@ -10,24 +10,32 @@ Registrering og statistik for officials ved svømmestævner: diskvalifikationer 
 
 PHP 8.1+ med PDO MySQL, MySQL 5.7+ eller MariaDB 10.3+, Apache med `mod_rewrite` og `.htaccess` (AllowOverride). Ingen Composer og ingen build.
 
+## Mappestruktur
+
+- `staevnestatistik/` – appen (det der udrulles som mappen `/aarhusswim/staevnestatistik/`).
+- `ss-shared/` – fælles PHP-kode (`lib/`, `sql/`), `config.php` og `var/`. Uploades som `/ss-shared/` ved siden af appen.
+
+Begge mapper skal ligge side om side under samme webrod, så appen kan finde `ss-shared/` via `../ss-shared/`.
+
 ## Lokal udvikling (WAMP)
 
 1. Start WAMP (Apache og MySQL).
-2. Gør `app/` tilgængelig under webroden, fx med en directory junction:
+2. Opret junctions under webroden (idempotent, ingen admin-rettigheder):
    ```powershell
-   cmd /c mklink /J C:\wamp64\www\staevnestatistik D:\projects\staevnestatistik\app
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev-setup.ps1
    ```
-3. Kopiér `app/config.sample.php` til `app/config.php` og udfyld databaseoplysningerne og `base_path` (URL-stien til mappen, fx `/staevnestatistik`). Tabellerne får præfikset `ss_`, så appen kan dele database med andre systemer. Sæt `mail.mode` til `log`: så vises login-koden på skærmen og skrives til `app/var/mail.log`.
-4. Åbn appen i browseren, fx http://localhost/staevnestatistik/. Tabellerne oprettes automatisk ved første kald. Den første, der logger ind, bliver administrator.
-5. Røgtest af API'et: `php tests/api_smoke.php http://localhost/staevnestatistik` (brug et separat tabelpræfiks, så testbrugeren ikke bliver den første administrator).
+   Scriptet laver `C:\wamp64\www\aarhusswim\staevnestatistik` og `C:\wamp64\www\aarhusswim\ss-shared` (og `staevneplan`, hvis mappen findes).
+3. Kopiér `ss-shared/config.sample.php` til `ss-shared/config.php` og udfyld databaseoplysningerne og `base_path` (URL-stien til appen, fx `/aarhusswim/staevnestatistik`). Tabellerne får præfikset `ss_`, så appen kan dele database med andre systemer. Sæt `mail.mode` til `log`: så vises login-koden på skærmen og skrives til `ss-shared/var/mail.log`.
+4. Åbn appen i browseren, fx http://localhost/aarhusswim/staevnestatistik/. Tabellerne oprettes automatisk ved første kald. Den første, der logger ind, bliver administrator.
+5. Røgtest af API'et: `php tests/api_smoke.php http://localhost/aarhusswim/staevnestatistik` (brug et separat tabelpræfiks, så testbrugeren ikke bliver den første administrator).
 6. Øvrige tests: `node tests/parser_test.js` (startliste-parseren), `php tests/stats_test.php`, `php tests/og_test.php` og `php tests/import_test.php`.
 
 ## Udrulning på webhotel
 
-1. Upload indholdet af `app/` til en mappe på webhotellet, fx `/staevnestatistik/` (undtagen `config.php` og `var/`).
+1. Upload indholdet af `staevnestatistik/` til en mappe på webhotellet, fx `/aarhusswim/staevnestatistik/`, og `ss-shared/` til en mappe ved siden af, fx `/aarhusswim/ss-shared/` (undtagen `config.php` og `var/`).
    Siderne henter stilark fra `css/` og JavaScript fra `js/`; begge mapper skal med.
    Mappen indeholder også `preview/index.php` og `og-image.png` (link-forhåndsvisning af den offentlige statistik; `og-image.png` genereres med `php tools/make_og_image.php`) samt PNG-ikonerne `apple-touch-icon.png`, `favicon-32.png`, `icon-192.png` og `icon-512.png` (genereres med `php tools/make_icons.php`). `mod_headers` er ikke påkrævet.
-2. Opret `config.php` på serveren med webhotellets databaseoplysninger, `base_path` = URL-stien til mappen, `mail.mode` = `mail` eller `smtp`, og `dev` = `false`.
+2. Opret `ss-shared/config.php` på serveren med webhotellets databaseoplysninger, `base_path` = URL-stien til mappen, `mail.mode` = `mail` eller `smtp`, og `dev` = `false`.
 3. Log ind som den første bruger (bliver administrator), eller kør røgtesten mod en separat testinstallation.
 
 Mail via SMTP kræver en postkasse på eget domæne, som også bruges som afsender (`from`). Eksempel for one.com: `host` = `send.one.com`, `port` = 587, `secure` = `tls`, `user` = postkassens fulde e-mailadresse.

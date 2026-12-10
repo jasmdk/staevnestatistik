@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Enhedstest af Open Graph-hjælpefunktioner uden DB/HTTP: php tests/og_test.php */
 
-require __DIR__ . '/../app/lib/og.php';
+require __DIR__ . '/../staevnestatistik/lib/og.php';
 
 $fail = 0;
 function eq(string $name, mixed $got, mixed $want): void

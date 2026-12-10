@@ -9,14 +9,16 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ob_start();
 
+define('SS_APP_DIR', dirname(__DIR__));
+$shared = dirname(__DIR__, 2) . '/ss-shared/lib/';
 $lib = dirname(__DIR__) . '/lib/';
-require_once $lib . 'http.php';
-require_once $lib . 'db.php';
-require_once $lib . 'auth.php';
-require_once $lib . 'meets.php';
-require_once $lib . 'admin.php';
+require_once $shared . 'http.php';
+require_once $shared . 'db.php';
+require_once $shared . 'auth.php';
+require_once $shared . 'meets.php';
+require_once $shared . 'admin.php';
 require_once $lib . 'stats.php';
-require_once $lib . 'import.php';
+require_once $shared . 'import.php';
 
 set_error_handler(function (int $no, string $str, string $file, int $line): bool {
     if (!(error_reporting() & $no)) {
