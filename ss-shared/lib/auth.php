@@ -41,6 +41,7 @@ function user_json(array $u): array
         'name' => $u['name'],
         'club' => $u['club'],
         'isAdmin' => (bool)$u['is_admin'],
+        'app_role' => $u['app_role'] ?? null,
         'needsProfile' => trim((string)$u['name']) === '' || trim((string)$u['club']) === '',
     ];
 }
@@ -195,5 +196,15 @@ function h_me_put(): never
         fail(400, 'bad_request', 'Navn og klub skal udfyldes.');
     }
     q('UPDATE {p}users SET name = ?, club = ? WHERE id = ?', [mb_substr($name, 0, 120), mb_substr($club, 0, 120), $u['id']]);
+    // Valgfri app-rolle (bruges af Stævneplan; Stævnestatistik sender den ikke). null/'' fjerner rollen.
+    if (property_exists($b, 'app_role')) {
+        $role = $b->app_role;
+        if ($role === null || $role === '') {
+            $role = null;
+        } elseif (!is_string($role) || !in_array($role, ['parent', 'coach'], true)) {
+            fail(400, 'bad_request', 'app_role skal være parent eller coach.');
+        }
+        q('UPDATE {p}users SET app_role = ? WHERE id = ?', [$role, $u['id']]);
+    }
     send_json(['user' => user_json(q_row('SELECT * FROM {p}users WHERE id = ?', [$u['id']]))]);
 }

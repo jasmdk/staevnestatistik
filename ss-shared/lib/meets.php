@@ -125,8 +125,10 @@ function h_meet_put(string $mid): never
     send_json($out);
 }
 
-/** GET meets/{mid}/full */
-function h_meet_full(string $mid): never
+/**
+ * GET meets/{mid}/full. $withRecords=false (Stævneplan) udelader registreringer (DSQ m.m.), seq og offentligt link.
+ */
+function h_meet_full(string $mid, bool $withRecords = true): never
 {
     $u = require_user();
     $m = meet_for($mid, $u);
@@ -152,12 +154,15 @@ function h_meet_full(string $mid): never
     }
     $records = [];
     $seq = 0;
-    foreach (q_all('SELECT data, server_seq FROM {p}records WHERE meet_id = ? ORDER BY server_seq', [$mid]) as $r) {
+    foreach ($withRecords ? q_all('SELECT data, server_seq FROM {p}records WHERE meet_id = ? ORDER BY server_seq', [$mid]) : [] as $r) {
         $d = json_decode((string)$r['data'], false);
         if (is_object($d)) {
             $records[] = $d;
         }
         $seq = max($seq, (int)$r['server_seq']);
+    }
+    if (!$withRecords) {
+        send_json(['meta' => $metaObj, 'sessions' => $sessions, 'access' => access_list($mid)]);
     }
     send_json([
         'meta' => $metaObj,
@@ -188,6 +193,7 @@ function h_meet_delete(string $mid): never
         $nr = (int)q_val('SELECT COUNT(*) FROM {p}records WHERE meet_id = ?', [$mid]);
         q('DELETE FROM {p}sessions WHERE meet_id = ?', [$mid]);
         q('DELETE FROM {p}records WHERE meet_id = ?', [$mid]);
+        q('DELETE FROM {p}user_docs WHERE meet_id = ?', [$mid]);
         q('DELETE FROM {p}meet_access WHERE meet_id = ?', [$mid]);
         q('UPDATE {p}meets SET deleted_at = ?, deleted_by = ?, meta = ?, public_token = NULL WHERE id = ?', [now_dt(), $u['id'], '{"deleted":true}', $mid]);
         audit((int)$u['id'], $mid, 'delete_meet', ss_json(['name' => $meta['name'] ?? '', 'sessions' => $ns, 'records' => $nr]));
@@ -290,8 +296,8 @@ function el_taken_by(string $mid, string $rid, object $d): ?string
     return null;
 }
 
-/** GET meets/{mid}/changes?since= */
-function h_changes(string $mid): never
+/** GET meets/{mid}/changes?since=. $withRecords=false (Stævneplan): ingen registreringer, kun metaUpdatedAt/deleted. */
+function h_changes(string $mid, bool $withRecords = true): never
 {
     $u = require_user();
     path_id($mid, 'stævne-id');
@@ -310,7 +316,7 @@ function h_changes(string $mid): never
     }
     $records = [];
     $seq = $since;
-    foreach (q_all('SELECT data, server_seq FROM {p}records WHERE meet_id = ? AND server_seq > ? ORDER BY server_seq LIMIT 5000', [$mid, $since]) as $r) {
+    foreach ($withRecords ? q_all('SELECT data, server_seq FROM {p}records WHERE meet_id = ? AND server_seq > ? ORDER BY server_seq LIMIT 5000', [$mid, $since]) : [] as $r) {
         $d = json_decode((string)$r['data'], false);
         if (is_object($d)) {
             $records[] = $d;

@@ -32,7 +32,8 @@ try {
     if ($method === 'HEAD') {
         $method = 'GET';
     }
-    $uriPath = rawurldecode((string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH));
+    // Ikke parse_url(): den giver false for stier som .../mine/zz:1 (tror ':1' er en port)
+    $uriPath = rawurldecode(explode('?', (string)($_SERVER['REQUEST_URI'] ?? '/'), 2)[0]);
     $prefix = base_path() . '/api/';
     if (str_starts_with($uriPath, $prefix)) {
         $path = substr($uriPath, strlen($prefix));

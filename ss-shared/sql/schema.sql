@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS `{p}users` (
   `name` VARCHAR(120) NOT NULL DEFAULT '',
   `club` VARCHAR(120) NOT NULL DEFAULT '',
   `is_admin` TINYINT(1) NOT NULL DEFAULT 0,
+  `app_role` VARCHAR(10) NULL,
   `created_at` DATETIME NOT NULL,
   `last_login_at` DATETIME NULL,
   `last_seen_at` DATETIME NULL,
@@ -82,6 +83,21 @@ CREATE TABLE IF NOT EXISTS `{p}records` (
   `server_seq` BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY (`meet_id`, `id`),
   KEY `ix_seq` (`meet_id`, `server_seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Stævneplan: brugerens egne dokumenter pr. stævne (favoritter, planer, indstillinger). data = {"fields":{navn:{v,t}}}.
+CREATE TABLE IF NOT EXISTS `{p}user_docs` (
+  `meet_id` VARCHAR(32) NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `id` VARCHAR(120) NOT NULL,
+  `kind` VARCHAR(10) NOT NULL,
+  `data` LONGTEXT NOT NULL,
+  `updated_at` BIGINT NOT NULL DEFAULT 0,
+  `server_seq` BIGINT NOT NULL DEFAULT 0,
+  `deleted` TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`meet_id`, `user_id`, `id`),
+  KEY `ix_seq` (`meet_id`, `user_id`, `server_seq`),
+  KEY `ix_kind` (`meet_id`, `kind`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `{p}audit` (

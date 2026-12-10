@@ -84,7 +84,7 @@ function ensure_schema(PDO $pdo): void
  * Opgraderinger af en eksisterende database. Hver migration kører én gang; versionen gemmes i settings.
  * Nye kolonner står også i sql/schema.sql (nye installationer), derfor tjekkes om kolonnen allerede findes.
  */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 function migrate_schema(PDO $pdo, string $p): void
 {
     $st = $pdo->prepare("SELECT v FROM `{$p}settings` WHERE k = 'schema_version'");
@@ -113,6 +113,25 @@ function migrate_schema(PDO $pdo, string $p): void
         if (!$hasCol('meets', 'archived_at')) {
             $pdo->exec("ALTER TABLE `{$p}meets` ADD COLUMN `archived_at` DATETIME NULL AFTER `public_token`");
         }
+    }
+    if ($v < 4) {
+        // v4: Stævneplan – brugerens app-rolle (parent/coach) og egne dokumenter pr. stævne
+        if (!$hasCol('users', 'app_role')) {
+            $pdo->exec("ALTER TABLE `{$p}users` ADD COLUMN `app_role` VARCHAR(10) NULL AFTER `is_admin`");
+        }
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `{$p}user_docs` (
+  `meet_id` VARCHAR(32) NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `id` VARCHAR(120) NOT NULL,
+  `kind` VARCHAR(10) NOT NULL,
+  `data` LONGTEXT NOT NULL,
+  `updated_at` BIGINT NOT NULL DEFAULT 0,
+  `server_seq` BIGINT NOT NULL DEFAULT 0,
+  `deleted` TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`meet_id`, `user_id`, `id`),
+  KEY `ix_seq` (`meet_id`, `user_id`, `server_seq`),
+  KEY `ix_kind` (`meet_id`, `kind`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
     $pdo->prepare("INSERT INTO `{$p}settings` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")
         ->execute([(string)SCHEMA_VERSION]);

@@ -6,7 +6,7 @@
 # Laver junctions i $WebRoot, der peger ind i repoet:
 #   staevnestatistik  ->  <repo>\staevnestatistik
 #   ss-shared         ->  <repo>\ss-shared
-#   staevneplan       ->  <StaevneplanPath>   (kun hvis mappen findes)
+#   staevneplan       ->  <repo>staevneplan  (kun hvis mappen findes; ellers angiv -StaevneplanPath)
 # Eksisterende junctions, der peger et andet sted hen, rettes. Rigtige mapper/filer roeres aldrig.
 
 param(
@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
 if ($StaevneplanPath -eq '') {
-    $StaevneplanPath = Join-Path (Split-Path -Parent $repo) 'staevneplan'
+    $StaevneplanPath = Join-Path $repo 'staevneplan'
 }
 
 function Get-NormPath([string]$p) {
