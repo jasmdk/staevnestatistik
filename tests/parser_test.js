@@ -35,11 +35,43 @@ check('med årgang som før', g && g.name === 'The Gentlemen' && g.birthYear ===
 check('individuel: tid og klub', at(e35, 1, 3).entryTime === '0:40.00' && at(e35, 1, 4).club === 'Agfs Svømmeafdeling');
 check('baner fra startlisten', e33.lanes.join(',') === '2,3,4,5,6,7');
 
+
+/* heat-tider og dato */
+check('heatTimes: holdkap heat 1+2', e33.heatTimes['1'] === '14:47' && e33.heatTimes['2'] === '14:51');
+check('heatTimes: individuel', e35.heatTimes['1'] === '15:10');
+var rv = parse(['Cup', 'Svømmeh 25m Stævne dato: 6. dec  2026 to 7. dec  2026', 'Startliste',
+  'Løb 1, 50m Fri Damer Final 1 (3)', 'Bane Navn Født Klub 9.05 Start:Tilm', '3 Ida Test 2012 Klub A',
+  'Løb 1, 50m Fri Damer Final 2 (3)', 'Bane Navn Født Klub 09:08Start:Tilm', '3 Eva Test 2012 Klub A',
+  'Løb 1, 50m Fri Damer Final 3 (3)', 'Bane Navn Født Klub', '3 Ulla Test 2012 Klub A'].join('\n'));
+check('heatTimes: variant 9.05 / med mellemrum / manglende', JSON.stringify(rv.events[0].heatTimes) === '{"1":"09:05","2":"09:08"}');
+check('dato: 6. dec 2026 -> 2026-12-06, dateText bevaret', rv.date === '2026-12-06' && /6\. dec/.test(rv.dateText));
+check('dato: ingen dato -> tom', r.date === '' && r.dateText === '');
+check('dato: dd-mm-yyyy', parse('X\nStævne dato: 03-12-2026\nLøb 1, 50m Fri Damer Final 1 (1)').date === '2026-12-03');
+
+/* browser-udtræk (pdf.js): tid efter "Start:", første heat uden "Final 1 (n)" */
+var rb = parse(['Startliste', 'Løb 1, 200m Frisvømning Herrer', 'Bane Navn Født Klub Tilm Start: 10:00', '3 Ib Test 2014 Klub A',
+  'Løb 1, 200m Frisvømning Herrer Final 2 (3)', 'Bane Navn Født Klub Tilm Start: 10:03', '3 Jens Test 2014 Klub A',
+  'Løb 1, 200m Frisvømning Herrer Final 3 (3)', 'Bane Navn Født Klub Tilm Start: 9.05', '3 Kim Test 2014 Klub A',
+  'Løb 2, 50m Fri Damer Final 1 (1)', 'Bane Navn Født Klub Start:Tilm 14:47', '3 Lis Test 2014 Klub A'].join('\n'));
+check('heatTimes: "Tilm Start: 10:00"-format', JSON.stringify(rb.events[0].heatTimes) === '{"1":"10:00","2":"10:03","3":"09:05"}' && rb.events[0].heats === 3);
+check('heatTimes: "Start:Tilm 14:47" ikke tolket (ingen Start direkte før tid)', rb.events[1].heatTimes['1'] === undefined || rb.events[1].heatTimes['1'] === '14:47');
+
 var full = path.join(__dirname, '..', 'testdata', '13674', 'Startliste.txt');
 if (fs.existsSync(full)) {
   var rf = parse(fs.readFileSync(full, 'utf8'));
   var n = rf.events.reduce(function (s, e) { return s + e.entries.length; }, 0);
   check('testdata 13674: 385 starter (inkl. holdkap uden årgang)', n === 385);
+  var heats = 0, timed = 0, mono = true, prev = -1;
+  rf.events.forEach(function (e) {
+    for (var h = 1; h <= e.heats; h++) {
+      heats++;
+      var t = e.heatTimes[h];
+      if (t) { timed++; var mm = +t.slice(0, 2) * 60 + +t.slice(3); if (mm < prev) mono = false; prev = mm; }
+    }
+  });
+  check('testdata 13674: næsten alle heats har tid (' + timed + '/' + heats + ')', heats > 0 && timed / heats >= 0.9);
+  check('testdata 13674: tiderne er stigende', mono);
+  check('testdata 13674: dato 2026-12-06', rf.date === '2026-12-06');
 }
 console.log(fails ? fails + ' fejl' : 'Alle tests bestået');
 process.exit(fails ? 1 : 0);

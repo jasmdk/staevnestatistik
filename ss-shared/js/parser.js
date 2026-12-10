@@ -2,9 +2,22 @@
 (function () {
 'use strict';
 
+var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, maj: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, nov: 11, dec: 12 };
+/* Første dato i fx "6. dec  2026 to 6. dec  2026" eller "06-12-2026" -> "2026-12-06" ('' hvis ikke aflæselig) */
+function isoFromText(t) {
+  t = String(t || '');
+  function iso(y, m, d) { return m >= 1 && m <= 12 && d >= 1 && d <= 31 ? y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d : ''; }
+  var a = t.match(/(\d{1,2})\.?\s+([a-zæøå]{3,})\.?,?\s+(\d{4})/i);
+  if (a && MONTHS[a[2].slice(0, 3).toLowerCase()]) return iso(a[3], MONTHS[a[2].slice(0, 3).toLowerCase()], +a[1]);
+  var b = t.match(/(\d{1,2})[-./](\d{1,2})[-./](\d{4})/);
+  if (b) return iso(b[3], +b[2], +b[1]);
+  var c = t.match(/(\d{4})-(\d\d)-(\d\d)/);
+  return c ? iso(c[1], +c[2], +c[3]) : '';
+}
+
 function parseSwimifyText(text) {
   var lines = String(text || '').replace(/\r/g, '').split('\n');
-  var res = { meetName: '', venue: '', poolLength: null, dateText: '', laneNumbers: [], events: [] };
+  var res = { meetName: '', venue: '', poolLength: null, dateText: '', date: '', laneNumbers: [], events: [] };
   var byNum = {};
   var cur = null, curHeat = 1, inTable = false, maxLane = 0, seenEvent = false, allLanes = {};
 
@@ -53,7 +66,7 @@ function parseSwimifyText(text) {
       var ev = byNum[num];
       if (!ev) {
         ev = { number: num, distance: leg * legs, legs: legs, stroke: stroke, gender: gender,
-               relay: legs > 1, heats: 1, entries: [], lanes: [] };
+               relay: legs > 1, heats: 1, entries: [], lanes: [], heatTimes: {} };
         byNum[num] = ev;
         res.events.push(ev);
       }
@@ -68,7 +81,7 @@ function parseSwimifyText(text) {
       var pm = line.match(/Placering\s*:\s*(.*)$/i);
       if (pm) res.venue = pm[1].trim();
       var dmm = line.match(/St[æa]vne\s*dato\s*:\s*(.*)$/i);
-      if (dmm) res.dateText = dmm[1].trim();
+      if (dmm) { res.dateText = dmm[1].trim(); res.date = isoFromText(res.dateText); }
       if (!res.poolLength) {
         var pl = line.match(/(?:^|\s)(25|50)\s?m(?:\s|$)/i);
         if (pl) res.poolLength = parseInt(pl[1], 10);
@@ -81,7 +94,14 @@ function parseSwimifyText(text) {
     }
 
     // ---- table header line ----
-    if (/^Bane\b.*\bNavn\b/i.test(line)) { inTable = !!cur; continue; }
+    if (/^Bane\b.*\bNavn\b/i.test(line)) {
+      inTable = !!cur;
+      /* planlagt starttid for heatet: "… Klub 14:47Start:Tilm" (også "14.47 Start", "9:05Start") */
+      /* begge rækkefølger: "14:47Start:Tilm" og "Tilm Start: 10:00" */
+      var tmh = line.match(/Start\s*:?\s*(\d{1,2})\s*[:.]\s*(\d\d)(?!\d)/i) || line.match(/(\d{1,2})\s*[:.]\s*(\d\d)\s*Start/i);
+      if (cur && tmh && +tmh[1] < 24 && +tmh[2] < 60) cur.heatTimes[curHeat] = (+tmh[1] < 10 ? '0' : '') + (+tmh[1]) + ':' + tmh[2];
+      continue;
+    }
     if (/^Startliste$/i.test(line)) continue;
 
     // ---- lane lines ----

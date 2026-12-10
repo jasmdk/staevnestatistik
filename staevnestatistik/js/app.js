@@ -5,6 +5,7 @@ var SS = window.SS, esc = SS.esc, DQ_CODES = SS.DQ_CODES, DQ_BY_CODE = SS.DQ_BY_
 
 /* ---- Swimify start-list text parser: ss-shared/js/parser.js ---- */
 var parseSwimifyText = SSParser.parseSwimifyText;
+var SL = SSStartlist;
 
 var TYPES = {
   DSQ: { label: 'DSQ', el: false },
@@ -271,8 +272,10 @@ function addSessionFromParsed(m, parsed, name, source) {
             importedFrom: source, laneNumbers: parsed.laneNumbers.slice(), events: [] };
   parsed.events.forEach(function (e) {
     s.events.push({ id: uid(), number: e.number, distance: e.distance, legs: e.legs, stroke: e.stroke, gender: e.gender,
-                    relay: e.relay, heats: e.heats, lanes: (e.lanes || []).slice(), entries: e.entries.map(function (x) { return Object.assign({}, x); }) });
+                    relay: e.relay, heats: e.heats, lanes: (e.lanes || []).slice(), heatTimes: Object.assign({}, e.heatTimes || {}),
+                    entries: e.entries.map(function (x) { return Object.assign({}, x); }) });
   });
+  if (parsed.date) s.dateIso = parsed.date;   /* s.date er den løse tekst fra startlisten; dateIso er ÅÅÅÅ-MM-DD */
   s.currentEventId = s.events.length ? s.events[0].id : null;
   m.sessions.push(s);
   if (!m.name || m.name === 'Nyt stævne') m.name = parsed.meetName || m.name;
@@ -306,10 +309,58 @@ function sortStartlists(a) {
   });
 }
 /* Startlister der ikke allerede er importeret som afsnit (sourceFile) */
-function startlistCands(d, m) {
+function startlistCands(d, m, withHave) {
   var have = {};
   if (m) m.sessions.forEach(function (s) { if (s.sourceFile) have[s.sourceFile] = 1; });
-  return sortStartlists((d.files || []).filter(function (f) { return f.type === 'Startliste' && !have[fileKey(f)]; }));
+  var all = sortStartlists((d.files || []).filter(function (f) { return f.type === 'Startliste'; }));
+  var fresh = all.filter(function (f) { return !have[fileKey(f)]; });
+  if (!withHave) return fresh;
+  /* allerede hentede kan hentes igen (fx hvis arrangøren har rettet listen): de foreslås som opdatering af afsnittet */
+  return fresh.concat(all.filter(function (f) { return have[fileKey(f)]; }).map(function (f) { return Object.assign({}, f, { _have: true }); }));
+}
+function changeLines(ch) {
+  var l = [];
+  if (ch.moved.length) l.push(ch.moved.length + ' start' + (ch.moved.length === 1 ? ' flyttet' : 'er flyttet') + ' (heat/bane)');
+  if (ch.addedStarts.length) l.push(ch.addedStarts.length + ' start' + (ch.addedStarts.length === 1 ? ' tilføjet' : 'er tilføjet'));
+  if (ch.removedStarts.length) l.push(ch.removedStarts.length + ' start' + (ch.removedStarts.length === 1 ? ' fjernet' : 'er fjernet'));
+  if (ch.addedEvents.length) l.push(ch.addedEvents.length + ' nye løb: ' + ch.addedEvents.map(function (e) { return e.number; }).join(', '));
+  if (ch.removedEvents.length) l.push(ch.removedEvents.length + ' løb fjernet: ' + ch.removedEvents.map(function (e) { return e.number; }).join(', '));
+  if (ch.timeChanges) l.push('starttider opdateret for ' + ch.timeChanges + ' løb');
+  return l.length ? l : ['Ingen ændringer'];
+}
+function conflictLines(cf) {
+  return cf.map(function (c) {
+    var what = c.reason === 'eventRemoved' ? 'løbet er fjernet fra listen' : c.reason === 'removed' ? 'banen er nu tom' : 'nu: ' + c.newName;
+    return 'Løb ' + c.ev + ', heat ' + c.heat + ', bane ' + c.lane + ': ' + ((TYPES[c.rec.type] && TYPES[c.rec.type].label) || c.rec.type) +
+      ' registreret på ' + c.oldName + ' (' + what + ')';
+  });
+}
+/* Spørger (inline i panelet) om en indlæst liste skal opdatere det lignende afsnit eller blive et nyt. Svar: afsnit eller null */
+function askUpdate(st, mid, p, f) {
+  var m = S.meets[mid], best = m && SL.bestMatch(p, m);
+  if (!best || st !== ui.upd) return Promise.resolve(null);
+  var ch = SL.diffSession(best.session, p);
+  return new Promise(function (resolve) {
+    st.ask = { sid: best.session.id, name: best.session.name, file: f.name || fileKey(f), lines: changeLines(ch), resolve: resolve };
+    refreshSt(st);
+  });
+}
+function answerAsk(upd) {
+  var st = ui.upd, a = st && st.ask; if (!a) return;
+  st.ask = null; a.resolve(upd ? a.sid : null);
+}
+function updateSessionFromParsed(mid, sid, p) {
+  var m = S.meets[mid], idx = -1;
+  m.sessions.forEach(function (x, i) { if (x.id === sid) idx = i; });
+  if (idx < 0) return null;
+  var old = m.sessions[idx], res = SL.applyUpdate(old, p);
+  var recs = liveRecs(mid).filter(function (r) { return r.sessionId === sid || !r.sessionId; });
+  var cf = SL.recordConflicts(old, res.session, recs);
+  m.sessions[idx] = res.session;
+  var lanes = {}; (m.laneNumbers || []).concat(p.laneNumbers).forEach(function (n) { lanes[n] = 1; });
+  m.laneNumbers = Object.keys(lanes).map(Number).sort(function (a, b) { return a - b; });
+  touchMeet(m);
+  return { name: old.name, lines: changeLines(res.changes), warn: conflictLines(cf) };
 }
 function applySource(m, d, keepName) {
   var x = d.meet || {}, v = x.venue || {};
@@ -342,6 +393,12 @@ async function importStartlists(mid, files, st) {
       try { p = parseSwimifyText(txt); } catch (e) { p = null; }
       if (!p || !p.events.length) throw new Error('Fandt ingen løb i PDF\'en – filen er sprunget over.');
       m = S.meets[mid]; if (!m || m.deleted) break;
+      var sid = await askUpdate(st, mid, p, f);
+      m = S.meets[mid]; if (!m || m.deleted) break;
+      if (sid) {
+        var rep = updateSessionFromParsed(mid, sid, p);
+        if (rep) { (st.reports = st.reports || []).push(rep); made++; continue; }
+      }
       var s = addSessionFromParsed(m, p, f.name || fileKey(f), 'pdf');
       s.sourceFile = fileKey(f); touchMeet(m); made++;
     } catch (e) { st.errs.push(f.name + ': ' + errMsg(e)); }
@@ -380,7 +437,7 @@ async function updOpen() {
     var sig = sourceSig(mm);
     applySource(mm, d, true);
     if (sourceSig(mm) !== sig) touchMeet(mm);
-    st.data = d; st.cands = startlistCands(d, mm); st.checked = st.cands.map(function () { return true; });
+    st.data = d; st.cands = startlistCands(d, mm, true); st.checked = st.cands.map(function (f) { return !f._have; });
   }
   refreshSt(st);
 }
@@ -391,7 +448,7 @@ async function updRun() {
   st.busy = true; st.stage = 'create'; refreshSt(st);
   var n = await importStartlists(st.mid, files, st);
   st.busy = false; st.stage = ''; st.done = true;
-  if (!st.errs.length) { if (ui.upd === st) ui.upd = null; showToast(n + ' afsnit tilføjet'); }
+  if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; showToast(n + ' afsnit tilføjet'); }
   renderAll();
 }
 function addRecord(ev, heat, lane, type, extra) {
@@ -695,7 +752,7 @@ function srcFilesHtml(st, mode) {
       st.cands.map(function (f, i) {
         var id = 'srcF-' + mode + '-' + i;
         return '<label class="switch" for="' + id + '"' + '><input type="checkbox" id="' + id + '" data-chg="srcFile" data-mode="' + mode + '" data-i="' + i + '"' + (st.checked[i] ? ' checked' : '') + (st.busy ? ' disabled' : '') + '>' +
-          '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + '</span></label>';
+          '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· allerede hentet (opdatér)</span>' : '') + '</span></label>';
       }).join('') + '</div>';
   } else {
     h += '<p class="small muted" style="margin-top:12px">' + (mode === 'nm'
@@ -737,11 +794,21 @@ function viewSrcPanel(st, mode) {
   var h = '<div class="panel" id="updPanel" style="margin-top:10px"><h3>Hent nye startlister</h3>';
   if (st.stage === 'lookup') h += '<p class="muted">Henter stævne…</p>';
   h += srcStatusHtml(st);
-  if (st.data && !st.done) {
-    var n = srcCount(st);
+  if (st.ask) {
+    h += '<div class="panel" id="updAsk" style="margin-top:8px"><p><b>Ligner afsnittet «' + esc(st.ask.name) + '».</b> Opdatér afsnittet eller tilføj som nyt afsnit?</p>' +
+      '<p class="small muted">Startliste: ' + esc(st.ask.file) + '</p><ul class="small">' + st.ask.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+      '<p class="small muted">Opdatering beholder dine registreringer; heats, baner og starttider erstattes.</p>' +
+      '<div class="row"><button class="btn primary" id="btnAskUpd" data-act="updAskUpdate">Opdatér afsnittet</button><button class="btn" id="btnAskNew" data-act="updAskNew">Tilføj som nyt afsnit</button></div></div>';
+  } else if (st.data && !st.done) {
+    var n = srcCount(st), hv = st.cands.some(function (f, i) { return f._have && st.checked[i]; });
     h += srcFilesHtml(st, mode);
-    if (st.cands.length) h += '<div class="row" style="margin-top:12px"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>Hent ' + n + ' som afsnit</button></div>';
+    if (st.cands.length) h += '<div class="row" style="margin-top:12px"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>Hent ' + n + (hv ? ' startliste' + (n === 1 ? '' : 'r') : ' som afsnit') + '</button></div>';
   }
+  (st.reports || []).forEach(function (r) {
+    h += '<div class="panel" style="margin-top:8px"><p><b>Afsnittet «' + esc(r.name) + '» er opdateret</b></p><ul class="small">' + r.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+    if (r.warn.length) h += '<div class="err"><b>Tjek registreringer (' + r.warn.length + '):</b> svømmeren på disse baner er ændret eller væk.<ul class="small">' + r.warn.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></div>';
+    h += '</div>';
+  });
   if (st.done && !st.errs.length) h += '<p class="small muted">Færdig.</p>';
   h += '<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="btnUpdClose" data-act="updClose"' + (st.busy ? ' disabled' : '') + '>Luk</button></div></div>';
   return h;
@@ -1311,6 +1378,8 @@ function doAct(el) {
     case 'nmCreate': nmCreate(); return;
     case 'updOpen': updOpen(); return;
     case 'updRun': updRun(); return;
+    case 'updAskUpdate': answerAsk(true); return;
+    case 'updAskNew': answerAsk(false); return;
     case 'updClose': if (ui.upd && !ui.upd.busy) ui.upd = null; break;
     case 'nmManual': {
       ui.nm = null;
