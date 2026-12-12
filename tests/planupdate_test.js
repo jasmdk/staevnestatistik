@@ -24,10 +24,22 @@ var m2 = { sessions: [{ sourceFile: 'Lordag.pdf' }, { sourceFile: 'Sondag.pdf' }
 U.applySource(m2, d, true);
 check('hasNews: intet nyt når alt er hentet og signatur ens', U.hasNews(m2, d) === false);
 var d2 = JSON.parse(JSON.stringify(d)); d2.files[0].url = 'x/Lordag2.pdf';
-check('hasNews: ændret filliste ændrer signaturen', U.hasNews(m2, d2) === true);
-var d3 = JSON.parse(JSON.stringify(d)); d3.meet.organizer = 'Ny arrangør';
-check('hasNews: ændret arrangør ændrer signaturen', U.hasNews(m2, d3) === true);
-check('hasNews rører ikke stævnet', U.sourceSig(m2) === U.sourceSig(m2) && m2.organizer === '');
+check('hasNews: ny fil (nyt navn) er en ny startliste', U.hasNews(m2, d2) === true && U.newsOf(m2, d2).added[0] === 'Lørdag');
+var d3 = JSON.parse(JSON.stringify(d)); d3.meet.organizer = 'Ny arrangør'; d3.meet.venue = { name: 'Andet sted' };
+check('hasNews: ændret arrangør/sted giver ingen besked', U.hasNews(m2, d3) === false);
+var d4 = JSON.parse(JSON.stringify(d)); d4.files.reverse();
+check('hasNews: anden rækkefølge giver ingen besked', U.hasNews(m2, d4) === false);
+var d5 = JSON.parse(JSON.stringify(d)); d5.files[1].date = '2026-12-08';
+var n5 = U.newsOf(m2, d5);
+check('newsOf: ny dato på hentet startliste = ændret', n5 && n5.changed.length === 1 && n5.changed[0] === 'Søndag' && !n5.added.length);
+check('newsText: ændret', U.newsText(n5) === 'Startlisten «Søndag» er ændret (svømmetider.dk)');
+check('changedKeys finder den ændrede fil', JSON.stringify(U.changedKeys(m2.files, d5)) === '{"Sondag.pdf":1}');
+var m3 = { sessions: [{ sourceFile: 'Lordag.pdf' }] }; U.applySource(m3, d, true);
+check('hasNews: kendt, ikke-hentet startliste giver ingen besked', U.hasNews(m3, d) === false);
+var d6 = JSON.parse(JSON.stringify(d)); d6.files.push({ type: 'Startliste', name: 'Mandag', url: 'x/Man.pdf', date: '2026-12-08' });
+check('hasNews: ny startliste efter den kendte liste', U.newsOf(m3, d6).added.join() === 'Mandag');
+check('newsOf giver samme sig for samme kilde', U.newsOf(m3, d6).sig === U.newsOf(m3, JSON.parse(JSON.stringify(d6))).sig);
+check('hasNews rører ikke stævnet', m2.organizer === '');
 
 /* ---- 30-minutters begrænsning ---- */
 var T = 1000000000000;

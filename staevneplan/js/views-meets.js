@@ -133,10 +133,13 @@ async function updOpen() {
   var d = await srcLookup(st, String(m.source.id));
   var mm = S.meets[st.mid];
   if (d && mm) {
-    var sig = SPUpdate.sourceSig(mm);
+    var sig = SPUpdate.sourceSig(mm), chg = SPUpdate.changedKeys(mm.files, d);
     applySource(mm, d, true);
     if (SPUpdate.sourceSig(mm) !== sig) core.touchMeet(mm);
-    st.data = d; st.cands = startlistCands(d, mm, true); st.checked = st.cands.map(function (f) { return !f._have; });
+    st.data = d; st.cands = startlistCands(d, mm, true).map(function (f) { return chg[fileKey(f)] ? Object.assign({}, f, { _changed: true }) : f; });
+    st.checked = st.cands.map(function (f) { return !f._have || !!f._changed; });
+    /* Listen er set: beskeden forsvinder, og den samme kilde giver ikke ny besked */
+    ui.news[mm.id] = null;
   }
   refreshSt(st);
 }
@@ -147,7 +150,7 @@ async function updRun() {
   st.busy = true; st.stage = 'create'; refreshSt(st);
   var n = await importStartlists(st.mid, files, st);
   st.busy = false; st.stage = ''; st.done = true;
-  ui.news[st.mid] = false;
+  ui.news[st.mid] = null;
   if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; SP.toast(n + ' afsnit tilføjet'); }
   SP.renderAll();
 }
@@ -201,7 +204,7 @@ function srcFilesHtml(st, mode) {
     st.cands.map(function (f, i) {
       var id = 'srcF-' + mode + '-' + i;
       return '<label class="switch" for="' + id + '"><input type="checkbox" id="' + id + '" data-chg="srcFile" data-mode="' + mode + '" data-i="' + i + '"' + (st.checked[i] ? ' checked' : '') + (st.busy ? ' disabled' : '') + '>' +
-        '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· allerede hentet (opdatér)</span>' : '') + '</span></label>';
+        '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· ' + (f._changed ? '<b>ændret siden sidst</b> – opdatér' : 'allerede hentet (opdatér)') + '</span>' : '') + '</span></label>';
     }).join('') + '</div>';
 }
 function viewNewMeet() {
@@ -236,14 +239,17 @@ function reportHtml(r) {
 }
 function newsBanner() {
   var m = SP.curMeet();
-  if (!m || !ui.news[m.id] || dismissed[m.id]) return '';
-  return '<div class="note" id="newsBanner"><span>Der er nye eller ændrede startlister på svømmetider.dk.</span> ' +
+  var n = m && ui.news[m.id];
+  if (!n || SP.store.get(hideKey(m.id)) === n.sig) return '';
+  return '<div class="note" id="newsBanner"><span>' + esc(SPUpdate.newsText(n)) + '</span> ' +
     '<span class="row" style="display:inline-flex;margin:4px 0 0"><button class="btn sm primary" id="btnNewsGet" data-act="newsGet">Hent</button><button class="btn sm ghost" id="btnNewsHide" data-act="newsHide">Skjul</button></span></div>';
 }
 SP.newsBanner = newsBanner;
 
 /* ---------- automatisk kontrol: banner, aldrig automatisk opdatering ---------- */
-var dismissed = {}, checking = {};
+var checking = {};
+/* "Skjul" huskes for præcis denne udgave af kildens startlister */
+function hideKey(mid) { return core.K('newshide:' + mid); }
 function chkKey(mid) { return core.K('updchk:' + mid); }
 async function checkNews() {
   var m = SP.curMeet();
@@ -256,7 +262,9 @@ async function checkNews() {
   checking[m.id] = true;
   try {
     var d = await svm.lookup(String(m.source.id)), mm = S.meets[m.id];
-    if (d && mm && SPUpdate.hasNews(mm, d)) { ui.news[m.id] = true; dismissed[m.id] = false; if (ui.meetId === m.id && (ui.tab === 'meets' || ui.tab === 'next')) SP.renderView(); }
+    var n = d && mm ? SPUpdate.newsOf(mm, d) : null;
+    ui.news[m.id] = n;
+    if (ui.meetId === m.id && (ui.tab === 'meets' || ui.tab === 'next')) SP.renderView();
   } catch (e) { /* offline eller fejl: ingen besked */ }
   checking[m.id] = false;
 }
@@ -371,7 +379,7 @@ SP.act.rmAccGo = removeAccess;
 SP.act.updOpen = updOpen;
 SP.act.updAskUpdate = function () { answerAsk(true); };
 SP.act.updAskNew = function () { answerAsk(false); };
-SP.act.newsHide = function () { var m = SP.curMeet(); if (m) dismissed[m.id] = true; SP.renderView(); };
+SP.act.newsHide = function () { var m = SP.curMeet(), n = m && ui.news[m.id]; if (n) SP.store.set(hideKey(m.id), n.sig); SP.renderView(); };
 SP.act.newsGet = function () { SP.gotoTab('meets'); updOpen(); };
 SP.act.updRun = updRun;
 SP.act.updClose = function () { if (ui.upd && ui.upd.busy) return; ui.upd = null; SP.renderView(); };

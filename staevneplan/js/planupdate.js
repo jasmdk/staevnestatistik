@@ -42,14 +42,41 @@ function applySource(m, d, keepName) {
   m.files = d.files || [];
 }
 function sourceSig(m) { return JSON.stringify([m.source, m.startDate, m.endDate, m.organizer, m.localOrganizer, m.venueInfo, m.venue, m.files]); }
-/* Er der nye startlister, eller er kildens signatur ændret i forhold til stævnet? (ændrer ikke stævnet) */
-function hasNews(meet, d) {
-  if (!meet || !d) return false;
-  if (startlistCands(d, meet, false).length) return true;
-  var probe = { source: meet.source, startDate: meet.startDate, endDate: meet.endDate, organizer: meet.organizer, localOrganizer: meet.localOrganizer,
-                venueInfo: meet.venueInfo, venue: meet.venue, files: meet.files };
-  applySource(probe, d, true);
-  return sourceSig(probe) !== sourceSig(meet);
+/* Startlister på en filliste som { filnøgle: {name, date} } */
+function startlistMap(files) {
+  var o = {};
+  (files || []).forEach(function (f) { if (f && f.type === 'Startliste') o[fileKey(f)] = { name: f.name, date: f.date || null }; });
+  return o;
+}
+/* Hvad er nyt på kilden i forhold til det, stævnet kender (meet.files og hentede afsnit)?
+   Kun startlister tæller: nye filer, der hverken var på listen før eller er hentet, og kendte filer med ny dato.
+   Ændringer i arrangør, sted o.l. giver ingen besked. Returnerer null eller { added:[navne], changed:[navne], sig }. (ændrer ikke stævnet) */
+function newsOf(meet, d) {
+  if (!meet || !d) return null;
+  var cur = startlistMap(d.files), old = startlistMap(meet.files), have = {}, added = [], changed = [];
+  (meet.sessions || []).forEach(function (s) { if (s.sourceFile) have[s.sourceFile] = 1; });
+  Object.keys(cur).sort().forEach(function (k) {
+    var c = cur[k], o = old[k];
+    if (!o && !have[k]) added.push(c.name);
+    else if (o && c.date && o.date && c.date !== o.date) changed.push(c.name);
+  });
+  if (!added.length && !changed.length) return null;
+  var sig = JSON.stringify(Object.keys(cur).sort().map(function (k) { return [k, cur[k].date]; }));
+  return { added: added, changed: changed, sig: sig };
+}
+function hasNews(meet, d) { return !!newsOf(meet, d); }
+/* Filnøgler for startlister, der har fået ny dato på kilden i forhold til oldFiles */
+function changedKeys(oldFiles, d) {
+  var cur = startlistMap(d && d.files), old = startlistMap(oldFiles), out = {};
+  Object.keys(cur).forEach(function (k) { if (old[k] && cur[k].date && old[k].date && cur[k].date !== old[k].date) out[k] = 1; });
+  return out;
+}
+function newsText(n) {
+  if (!n) return '';
+  var parts = [];
+  if (n.added.length) parts.push((n.added.length === 1 ? 'Ny startliste' : n.added.length + ' nye startlister') + ': ' + n.added.join(', '));
+  if (n.changed.length) parts.push(n.changed.length === 1 ? 'Startlisten «' + n.changed[0] + '» er ændret' : n.changed.length + ' startlister er ændret: ' + n.changed.join(', '));
+  return parts.join('. ') + ' (svømmetider.dk)';
 }
 /* Højst én kontrol pr. stævne pr. 30 min. */
 function shouldCheck(lastTs, nowTs, everyMs) {
@@ -116,7 +143,7 @@ function buildReport(changes, opts) {
 }
 
 var api = { CHECK_EVERY_MS: CHECK_EVERY_MS, fileKey: fileKey, sortStartlists: sortStartlists, startlistCands: startlistCands, applySource: applySource,
-            sourceSig: sourceSig, hasNews: hasNews, shouldCheck: shouldCheck, orphanIds: orphanIds, newOrphans: newOrphans, buildReport: buildReport };
+            sourceSig: sourceSig, hasNews: hasNews, newsOf: newsOf, newsText: newsText, changedKeys: changedKeys, startlistMap: startlistMap, shouldCheck: shouldCheck, orphanIds: orphanIds, newOrphans: newOrphans, buildReport: buildReport };
 root.SPUpdate = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
