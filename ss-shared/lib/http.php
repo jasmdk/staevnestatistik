@@ -86,6 +86,12 @@ function is_https(): bool
 }
 
 /** Absolut URL til app-mappen (med afsluttende /), bygget af request-host + base_path. */
+/** Appens navn i mails (sættes med SS_APP_NAME i appens api/index.php). */
+function app_name(): string
+{
+    return defined("SS_APP_NAME") ? (string)SS_APP_NAME : "Stævnestatistik";
+}
+
 function app_url(): string
 {
     $host = (string)($_SERVER['HTTP_HOST'] ?? '');

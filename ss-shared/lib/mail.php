@@ -19,7 +19,9 @@ function send_mail(string $to, string $subject, string $body): bool
     $m = cfg()['mail'] ?? [];
     $mode = (string)($m['mode'] ?? 'log');
     $from = mail_clean((string)($m['from'] ?? 'noreply@example.dk'));
-    $fromName = mail_clean((string)($m['from_name'] ?? 'Stævnestatistik'));
+    // Afsendernavn: appens navn, medmindre config sætter et andet end standardnavnet.
+    $fromName = (string)($m['from_name'] ?? '');
+    $fromName = mail_clean($fromName === '' || $fromName === 'Stævnestatistik' ? app_name() : $fromName);
     $to = mail_clean($to);
     $subject = mail_clean($subject);
 
@@ -53,7 +55,7 @@ function send_mail(string $to, string $subject, string $body): bool
                 ['To: ' . $to, 'Subject: ' . mail_encode_header($subject)]
             ), $encBody);
         } catch (RuntimeException $e) {
-            error_log('Stævnestatistik SMTP: ' . $e->getMessage());
+            error_log(app_name() . ' SMTP: ' . $e->getMessage());
             fail(500, 'server_error', 'Mailen kunne ikke sendes.' . (cfg_dev() ? ' (' . $e->getMessage() . ')' : ''));
         }
         return true;
@@ -135,8 +137,9 @@ function smtp_send(array $s, string $from, string $to, array $headers, string $e
 
 function mail_login_code(string $email, string $code): void
 {
-    send_mail($email, 'Din login-kode til Stævnestatistik',
-        "Hej\n\nDin login-kode til Stævnestatistik er:\n\n    $code\n\nKoden udløber om 15 minutter.\n\n"
+    $app = app_name();
+    send_mail($email, "Din login-kode til $app",
+        "Hej\n\nDin login-kode til $app er:\n\n    $code\n\nKoden udløber om 15 minutter.\n\n"
         . "Har du ikke bedt om en kode, kan du bare se bort fra denne mail.\n\n" . app_url() . "\n");
 }
 
@@ -145,12 +148,13 @@ function mail_invitation(string $email, string $inviterName, string $meetName, b
     $who = $inviterName !== '' ? $inviterName : 'En bruger';
     $meet = $meetName !== '' ? $meetName : 'et stævne';
     $url = app_url();
+    $app = app_name();
     if ($existingUser) {
-        $txt = "Hej\n\n$who har givet dig adgang til stævnet \"$meet\" i Stævnestatistik.\n\nLog ind her for at åbne det:\n$url\n";
+        $txt = "Hej\n\n$who har givet dig adgang til stævnet \"$meet\" i $app.\n\nLog ind her for at åbne det:\n$url\n";
     } else {
-        $txt = "Hej\n\n$who har inviteret dig til stævnet \"$meet\" i Stævnestatistik.\n\n"
+        $txt = "Hej\n\n$who har inviteret dig til stævnet \"$meet\" i $app.\n\n"
             . "Åbn appen og log ind med denne e-mailadresse ($email) – så får du automatisk adgang til stævnet:\n$url\n\n"
             . "Du får tilsendt en engangskode på mail, når du logger ind.\n";
     }
-    send_mail($email, "$who har givet dig adgang til \"$meet\" i Stævnestatistik", $txt);
+    send_mail($email, "$who har givet dig adgang til \"$meet\" i $app", $txt);
 }

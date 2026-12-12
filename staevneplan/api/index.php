@@ -10,6 +10,7 @@ ini_set('display_errors', '0');
 ob_start();
 
 define('SS_APP_DIR', dirname(__DIR__));
+define('SS_APP_NAME', 'Stævneplan');
 $shared = dirname(__DIR__, 2) . '/ss-shared/lib/';
 $lib = dirname(__DIR__) . '/lib/';
 require_once $shared . 'http.php';
