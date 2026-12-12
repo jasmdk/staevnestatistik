@@ -7,7 +7,7 @@ var errMsg = U.errMsg, fmtRange = U.fmtRange, fmtIso = U.fmtIso;
 var svm = SSSources.register(SSSources.svommetider(core));
 var parseSwimifyText = SSParser.parseSwimifyText;
 
-ui.nm = null; ui.upd = null; ui.delPanel = null; ui.rmAccess = null; ui.news = {}; ui.inviteEmail = ''; ui.accErr = ''; ui.accBusy = false;
+ui.arcOpen = false; ui.nm = null; ui.upd = null; ui.delPanel = null; ui.rmAccess = null; ui.news = {}; ui.inviteEmail = ''; ui.accErr = ''; ui.accBusy = false;
 
 function newSt(extra) { return Object.assign({ url: '', busy: false, stage: '', error: '', data: null, cands: [], checked: [], errs: [], progress: '', done: false, made: 0 }, extra || {}); }
 function refreshSt(st) { if ((ui.nm === st || ui.upd === st) && ui.screen === 'app' && ui.tab === 'meets') SP.renderView(); }
@@ -253,7 +253,7 @@ function hideKey(mid) { return core.K('newshide:' + mid); }
 function chkKey(mid) { return core.K('updchk:' + mid); }
 async function checkNews() {
   var m = SP.curMeet();
-  if (!m || m.archived || !m.source || !m.source.id || checking[m.id] || ui.screen !== 'app') return;
+  if (!m || SP.isArchived(m) || !m.source || !m.source.id || checking[m.id] || ui.screen !== 'app') return;
   if (!navigator.onLine) return;
   if (S.queue.indexOf('m:' + m.id) !== -1) return;
   var now = Date.now();
@@ -292,18 +292,55 @@ function sessionStats(s) {
   s.events.forEach(function (e) { hs += e.heats; e.entries.forEach(function (x) { sw[SSStartlist.swimmerKey(x)] = 1; }); });
   return { events: s.events.length, heats: hs, swimmers: Object.keys(sw).length };
 }
+/* ---------- arkiv (pr. bruger, se archive.js) ---------- */
+var AT = SPArchive.T;
+function archiveBtn(x, cls) {
+  var mine = SP.userArchived(x) === true, server = SPArchive.serverArchived(x);
+  if (server && !mine) return '';
+  return '<button class="btn sm ghost' + (cls ? ' ' + cls : '') + '" data-act="arcToggle" data-id="' + esc(x.id) + '" data-to="' + (mine ? '0' : '1') + '" aria-label="' + esc((mine ? AT.unarchiveBtn : AT.archiveBtn) + ': ' + x.name) + '">' + (mine ? AT.unarchiveBtn : AT.archiveBtn) + '</button>';
+}
+function meetItemHtml(x) {
+  var ev = 0; x.sessions.forEach(function (s) { ev += s.events.length; });
+  var sel = x.id === ui.meetId, arch = SP.isArchived(x);
+  return '<div class="item mt-item' + (sel ? ' sel' : '') + '"><button class="mt-sel" data-act="selMeet" data-id="' + esc(x.id) + '">' +
+    '<span class="grow"><span class="t" style="display:block">' + esc(x.name) + '</span><span class="small muted">' + x.sessions.length + ' afsnit · ' + ev + ' løb' +
+    (x.isOwner === false && x.ownerName ? ' · delt af ' + esc(x.ownerName) : '') + '</span>' +
+    (x.startDate || x.venue ? '<span class="small muted" style="display:block">' + esc([fmtRange(x.startDate, x.endDate), x.venue].filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
+    (sel ? '<span class="pill done">Valgt</span>' : (arch ? '<span class="pill">' + AT.archivedPill + '</span>' : '')) + '</button>' + archiveBtn(x) + '</div>';
+}
 function meetListHtml() {
-  var all = SP.liveMeets();
-  if (!all.length) return '<div class="empty">Ingen stævner endnu. Opret et nyt stævne ud fra et link til stævnet på svømmetider.dk.</div>';
-  return '<div class="list" style="margin-top:10px">' + all.map(function (x) {
-    var ev = 0; x.sessions.forEach(function (s) { ev += s.events.length; });
-    var sel = x.id === ui.meetId;
-    return '<button class="item' + (sel ? ' sel' : '') + '" data-act="selMeet" data-id="' + esc(x.id) + '" style="text-align:left;cursor:pointer;width:100%">' +
-      '<span class="grow"><span class="t" style="display:block">' + esc(x.name) + '</span><span class="small muted">' + x.sessions.length + ' afsnit · ' + ev + ' løb' +
-      (x.isOwner === false && x.ownerName ? ' · delt af ' + esc(x.ownerName) : '') + '</span>' +
-      (x.startDate || x.venue ? '<span class="small muted" style="display:block">' + esc([fmtRange(x.startDate, x.endDate), x.venue].filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
-      (sel ? '<span class="pill done">Valgt</span>' : (x.archived ? '<span class="pill">Arkiveret</span>' : '')) + '</button>';
-  }).join('') + '</div>';
+  if (!SP.liveMeets().length) return '<div class="empty">Ingen stævner endnu. Opret et nyt stævne ud fra et link til stævnet på svømmetider.dk.</div>';
+  var g = SP.groupMeets(), h = '';
+  function sec(title, list, id) { return list.length ? '<h3 class="mt-h" id="' + id + '">' + title + ' (' + list.length + ')</h3><div class="list">' + list.map(meetItemHtml).join('') + '</div>' : ''; }
+  h += g.current.length ? sec(AT.current, g.current, 'mtCur') : '<p class="small muted" id="mtNoCur">Ingen aktuelle eller kommende stævner.</p>';
+  h += sec(AT.past, g.past, 'mtPast');
+  if (g.archive.length) {
+    var open = ui.arcOpen || g.archive.some(function (x) { return x.id === ui.meetId; });
+    h += '<button class="btn ghost mt-arc" id="mtArc" data-act="arcOpen" aria-expanded="' + open + '"><span>' + AT.archive + ' (' + g.archive.length + ')</span><span aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>' +
+      (open ? '<div class="list" id="mtArcList">' + g.archive.map(meetItemHtml).join('') + '</div>' : '');
+  }
+  return '<div class="mt-lists">' + h + '</div>';
+}
+SP.act.arcOpen = function () { ui.arcOpen = !ui.arcOpen; SP.renderView(); };
+SP.act.arcToggle = function (el) {
+  var id = el.dataset.id, m = S.meets[id]; if (!m) return;
+  var to = el.dataset.to === '1';
+  SP.docs.set(id, 'prefs', 'archived', to);
+  if (to) {
+    if (ui.pinMeet === id) ui.pinMeet = null;
+    var before = ui.meetId;
+    SP.ensureSelection();
+    if (ui.meetId !== before) { SP.saveUi(); if (ui.meetId) SP.openMeet(ui.meetId); }
+  }
+  SP.toast(to ? 'Stævnet er arkiveret – kun for dig' : 'Stævnet er taget ud af arkivet');
+  SP.renderAll();
+};
+/* andre enheder kan have arkiveret stævner: hent prefs (og de øvrige egne dokumenter) for stævner, der ikke er hentet endnu, og kun højst hvert minut */
+var lastPrefsPull = 0;
+function pullOthers() {
+  if (!navigator.onLine || Date.now() - lastPrefsPull < 60000) return;
+  lastPrefsPull = Date.now();
+  SP.liveMeets().forEach(function (m) { if (m.id !== ui.meetId) SP.docs.pull(m.id); });
 }
 function meetDetailHtml(m) {
   var h = '<section class="card"><h2>' + esc(m.name) + '</h2>';
@@ -319,6 +356,7 @@ function meetDetailHtml(m) {
       '<button class="btn sm" id="btnUpdOpen" data-act="updOpen"' + (ui.upd && ui.upd.busy ? ' disabled' : '') + '>Hent flere startlister</button></div>';
     if (ui.upd && ui.upd.mid === m.id) h += viewUpd(ui.upd);
   }
+  h += '<div class="row" style="margin-top:8px">' + archiveBtn(m) + (SPArchive.serverArchived(m) && SP.userArchived(m) !== true ? '<span class="small muted" id="arcServerNote">' + AT.serverNote + '</span>' : '') + (SP.isArchived(m) ? '<span class="pill">' + AT.archivedPill + '</span>' : '') + '</div>';
   h += '<h3 style="margin-top:14px">Afsnit</h3>';
   if (!m.sessions.length) h += '<p class="muted">Ingen afsnit endnu.</p>';
   else h += '<div class="list" style="margin-top:6px">' + m.sessions.map(function (s) {
@@ -358,7 +396,7 @@ function viewMeets() {
   return h + (m ? meetDetailHtml(m) : '');
 }
 
-SP.registerTab({ id: 'meets', label: 'Stævner', order: 90, needsMeet: false, render: viewMeets });
+SP.registerTab({ id: 'meets', label: 'Stævner', order: 90, needsMeet: false, render: viewMeets, after: pullOthers });
 
 SP.act.newMeet = function () { ui.nm = newSt(); SP.renderView(); var f = SP.$('#nmUrl'); if (f) f.focus(); };
 SP.act.nmCancel = function () { if (ui.nm && ui.nm.busy) return; ui.nm = null; SP.renderView(); };
@@ -370,7 +408,7 @@ SP.act.delMeetGo = function () {
   var dm = S.meets[ui.delPanel];
   if (dm && dm.isOwner !== false) { var did = dm.id; core.dropLocalMeet(did); SP.docs.drop(did); core.enqueue('x:' + did); }
   ui.delPanel = null; ui.meetId = null; SP.saveUi();
-  var ms = SP.liveMeets().filter(function (x) { return !x.archived; }); ui.meetId = ms.length ? ms[0].id : null; SP.saveUi();
+  var pk = SP.pickMeet(); ui.meetId = pk ? pk.id : null; SP.saveUi();
   SP.toast('Stævnet er slettet'); SP.renderAll();
 };
 SP.act.rmAccAsk = function (el) { ui.rmAccess = el.dataset.email; SP.renderView(); };

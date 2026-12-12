@@ -207,3 +207,68 @@ input.rp-time{max-width:220px}
 .rp-ro{margin-bottom:10px}
 .rp-ro p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 @media (min-width:560px){.rp-spg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* ---- standard-fokuspunkter (raceplan) ---- */
+.fp{margin:6px 0 12px}
+.fp-cat{margin:10px 0 4px;font:700 15px/1.2 "Barlow Condensed",sans-serif;letter-spacing:.3px;text-transform:uppercase;color:var(--muted)}
+.fp-chips{display:flex;flex-wrap:wrap;gap:8px}
+.fp-chip{position:relative;display:inline-flex;max-width:100%;cursor:pointer}
+.fp-chip input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.fp-chip span{display:flex;align-items:center;min-height:48px;padding:6px 14px;border:2px solid var(--line);border-radius:24px;background:var(--surface);color:var(--text);font-size:15px;line-height:1.2}
+.fp-chip input:checked+span{border-color:var(--accent);background:var(--accent-soft);color:var(--text);font-weight:600}
+.fp-chip input:checked+span::before{content:"✓";margin-right:6px;color:var(--accent);font-weight:700}
+.fp-chip input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+.fp-row{margin:10px 0 14px}
+.fp-q{font-weight:600;margin-bottom:6px;overflow-wrap:anywhere}
+.fp-rate{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.fp-r{min-height:48px;padding:4px 6px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:600 14px/1.15 Inter,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px;text-align:center}
+.fp-r.fp-good[aria-pressed="true"]{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.fp-r.fp-ok[aria-pressed="true"]{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.fp-r.fp-bad[aria-pressed="true"]{background:var(--dsq-soft);border-color:var(--dsq);color:var(--dsq)}
+.fp-r[aria-pressed="true"]{box-shadow:inset 0 0 0 1px currentColor}
+.fp-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.5;background:var(--surface2);color:var(--muted);white-space:nowrap}
+.fp-pill.fp-good{background:var(--ok-soft);color:var(--ok)}
+.fp-pill.fp-ok{background:var(--warn-soft);color:var(--warn)}
+.fp-pill.fp-bad{background:var(--dsq-soft);color:var(--dsq)}
+.fp-ro{margin:2px 0 0;padding-left:18px}
+.rp-hrow{margin:0 0 10px}
+.rp-hb{flex:none}
+.rp-gh .rp-hist{align-self:flex-start;margin-top:6px}
+
+/* ---- historik ---- */
+.hi-ov{z-index:41}
+.hi-stats{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:12px 14px;margin-bottom:14px}
+.hi-stats h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:0 0 8px}
+.hi-h3{margin:14px 0 6px;font:700 17px/1.1 "Barlow Condensed",sans-serif}
+.hi-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hi-sum>div{background:var(--surface2);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:2px}
+.hi-sum b{font:700 24px/1.1 "Barlow Condensed",sans-serif}
+.hi-sum small{font-size:11px;color:var(--muted);line-height:1.2}
+.hi-rep{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.hi-rep li{border-left:4px solid var(--dsq);background:var(--dsq-soft);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column}
+.hi-rep small{color:var(--muted)}
+.hi-ptl{display:flex;flex-direction:column}
+.hi-pr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.hi-pr:last-child{border-bottom:0}
+.hi-pn{flex:1 1 100%;font-weight:600}
+.hi-pr small{color:var(--muted);flex:1 1 auto}
+.hi-cnt{display:flex;gap:4px;flex-wrap:wrap}
+.hi-meet{margin-bottom:16px}
+.hi-mh{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-bottom:6px}
+.hi-mh h3{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:0;overflow-wrap:anywhere}
+.hi-race{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px 12px;margin-bottom:8px}
+.hi-rh{display:flex;flex-direction:column;gap:0}
+.hi-rh small{color:var(--muted)}
+.hi-t{margin:4px 0;font-variant-numeric:tabular-nums}
+.hi-pts{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.hi-ev p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.hi-more{margin-top:2px}
+@media (max-width:380px){.hi-sum{grid-template-columns:1fr 1fr}}
+
+/* ---- stævneliste med arkiv ---- */
+.mt-lists{margin-top:10px}
+.mt-h{margin:14px 0 6px;font:700 18px/1.1 "Barlow Condensed",sans-serif}
+.mt-item{flex-wrap:wrap}
+.mt-sel{flex:1 1 200px;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;min-height:44px}
+.mt-item>.btn{flex:none}
+.mt-arc{width:100%;justify-content:space-between;margin:14px 0 8px}

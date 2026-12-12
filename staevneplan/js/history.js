@@ -1,0 +1,148 @@
+/* Stævneplan – svømmerhistorik på tværs af stævner (ren logik uden DOM + indlæser; testes i tests/history_test.js).
+
+   Identitet på tværs af stævner (sameSwimmer):
+     1. Samme svømmernøgle: SSStartlist.swimmerKey = små bogstaver, mellemrum sammenlagt, "navn|klub" -> samme svømmer.
+     2. Ellers: samme normaliserede navn (små bogstaver, mellemrum sammenlagt, punktum/komma fjernet) OG samme fødselsår, når begge
+        sider kender fødselsåret (klubskifte). Mangler fødselsåret på en af siderne, regnes de IKKE for samme (undgår at blande navnebrødre).
+     Hold/stafetter har intet fødselsår og matcher derfor kun på reglen om nøglen.
+   Fødselsåret står i raceplanens kontekst ('birthYear'); for ældre planer kan kalderen oplyse det via opts.birthYearOf(v).
+
+   Optegnelser (records): [{ meetId, meet: { id, name, startDate, endDate, createdAt, archived }, id: docId, v: raceplan-værdier }].
+   Resultat af build(): grupper pr. stævne (nyeste stævne først; løb i løbsrækkefølge) + statistik.
+   Indlæser (createLoader): henter kun brugerens dokumenter for de stævner, der ikke allerede ligger i den lokale lagring (docs.pull),
+   og kun når historikken åbnes; resultatet huskes resten af sessionen. Offline arbejdes der videre med de data, der er lokalt. */
+(function (root) {
+'use strict';
+
+var T = {
+  title: 'Historik for ', loading: function (n) { return 'henter ' + n + (n === 1 ? ' stævne' : ' stævner') + '…'; },
+  missing: function (n) { return n + (n === 1 ? ' stævne' : ' stævner') + ' er ikke hentet (kræver net) – viser de data, der findes på enheden.'; },
+  empty: 'Ingen raceplaner for svømmeren endnu.', repeated: 'Gentagne problemer', repeatedNone: 'Ingen gentagne problemer endnu.',
+  races: 'Løb med plan', evaluated: 'Evaluerede løb', avgDiff: 'Gns. afvigelse (opnået − mål)', points: 'Fokuspunkter',
+  chosen: 'valgt', good: 'Godt', ok: 'OK', bad: 'Skal trænes', more: 'Vis mere', less: 'Vis mindre'
+};
+
+function normName(n) { return String(n == null ? '' : n).toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function keyOf(name, club) { return normName(name) + '|' + String(club == null ? '' : club).toLowerCase().replace(/\s+/g, ' ').trim(); }
+function year(y) { var n = Number(y); return isFinite(n) && n > 0 ? Math.round(n) : null; }
+
+/* a, b: { name, club, birthYear } */
+function sameSwimmer(a, b) {
+  if (!a || !b) return false;
+  if (keyOf(a.name, a.club) === keyOf(b.name, b.club)) return true;
+  var ya = year(a.birthYear), yb = year(b.birthYear);
+  return !!ya && ya === yb && normName(a.name) !== '' && normName(a.name) === normName(b.name);
+}
+function recSwimmer(r, birthYearOf) {
+  var v = r.v || {};
+  return { name: v.swimmerName || '', club: v.club || '', birthYear: year(v.birthYear) || (birthYearOf ? year(birthYearOf(v, r)) : null) };
+}
+/* de optegnelser der hører til svømmeren; target: { name, club, birthYear? } */
+function collect(target, records, birthYearOf) {
+  var t = { name: target.name, club: target.club, birthYear: year(target.birthYear) };
+  var rs = (records || []).map(function (r) { return { r: r, s: recSwimmer(r, birthYearOf) }; });
+  if (!t.birthYear) {   /* fødselsår fra en post, der matcher på navn+klub */
+    rs.forEach(function (x) { if (!t.birthYear && x.s.birthYear && keyOf(x.s.name, x.s.club) === keyOf(t.name, t.club)) t.birthYear = x.s.birthYear; });
+  }
+  return rs.filter(function (x) { return sameSwimmer(t, x.s); }).map(function (x) { return x.r; });
+}
+
+function RP() { return root.SPRaceplan; }
+function FP() { return root.SPFocusPoints; }
+var PROSE = ['evalOverall', 'evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo'];
+function shorten(text, n) {
+  var s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim(); n = n || 140;
+  return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…';
+}
+/* ét løb ud fra en optegnelse */
+function raceOf(r) {
+  var v = r.v || {}, rp = RP(), fp = FP();
+  var th = rp.parseTime(v.targetTime), ah = rp.parseTime(v.actualTime);
+  var tHs = th.ok && !th.empty ? th.hs : null, aHs = ah.ok && !ah.empty ? ah.hs : null;
+  var rating = fp.evalMap(v.focusEval);
+  return {
+    meetId: r.meetId, docId: r.id, evNumber: Number(v.evNumber) || 0, evLabel: v.evLabel || '', club: v.club || '',
+    targetText: tHs != null ? th.text : '', actualText: aHs != null ? ah.text : '', targetHs: tHs, actualHs: aHs,
+    diffHs: tHs != null && aHs != null ? aHs - tHs : null,
+    points: fp.knownChosen(v.focusPoints).map(function (id) { var p = fp.byId(id); return { id: id, label: p.label, cat: p.cat, rating: rating[id] || null }; }),
+    evals: PROSE.filter(function (k) { return rp.isFilled(v[k]); }).map(function (k) { return { key: k, text: String(v[k]) }; }),
+    status: rp.status(v), evaluated: rp.evalCount(v) > 0
+  };
+}
+function statsOf(races) {
+  var fp = FP(), by = {}, sum = 0, nd = 0, ev = 0;
+  races.forEach(function (x) {
+    if (x.evaluated) ev++;
+    if (x.diffHs != null) { sum += x.diffHs; nd++; }
+    x.points.forEach(function (p) {
+      var s = by[p.id] || (by[p.id] = { id: p.id, label: p.label, cat: p.cat, chosen: 0, good: 0, ok: 0, bad: 0, unrated: 0 });
+      s.chosen++;
+      if (p.rating) s[p.rating]++; else s.unrated++;
+    });
+  });
+  var pts = Object.keys(by).map(function (k) { return by[k]; });
+  var order = {}; fp.CATALOGUE.forEach(function (p, i) { order[p.id] = i; });
+  pts.sort(function (a, b) { return b.chosen - a.chosen || order[a.id] - order[b.id]; });
+  var rep = pts.filter(function (p) { return p.bad >= 2; }).sort(function (a, b) { return b.bad - a.bad || b.chosen - a.chosen || order[a.id] - order[b.id]; });
+  return { races: races.length, evaluated: ev, diffCount: nd, avgDiffHs: nd ? Math.round(sum / nd) : null, points: pts, repeated: rep };
+}
+function meetKey(m) { return (m && (m.startDate || m.endDate)) || ''; }
+/* target: { name, club, birthYear? }; opts: { birthYearOf(v, record) } -> { target, groups:[{ meetId, meet, races }], races, stats } */
+function build(target, records, opts) {
+  opts = opts || {};
+  var rp = RP(), mine = collect(target, records, opts.birthYearOf).filter(function (r) { return rp.hasContent(r.v); });
+  var by = {}, order = [];
+  mine.forEach(function (r) {
+    var g = by[r.meetId];
+    if (!g) { g = by[r.meetId] = { meetId: r.meetId, meet: r.meet || { id: r.meetId, name: '' }, races: [] }; order.push(g); }
+    g.races.push(raceOf(r));
+  });
+  order.sort(function (a, b) {
+    var ka = meetKey(a.meet), kb = meetKey(b.meet);
+    if (ka !== kb) return ka < kb ? 1 : -1;
+    return ((b.meet && b.meet.createdAt) || 0) - ((a.meet && a.meet.createdAt) || 0);
+  });
+  var all = [];
+  order.forEach(function (g) { g.races.sort(function (a, b) { return a.evNumber - b.evNumber; }); all = all.concat(g.races); });
+  return { target: target, groups: order, races: all, stats: statsOf(all) };
+}
+
+/* ---- indlæser ----
+   opts: { docs: SPDocs-instans, meetIds(): [id], online(): bool }.  state: { pending, fetched, missing:[id], running, done } */
+function createLoader(opts) {
+  var docs = opts.docs, online = opts.online || function () { return true; };
+  var state = { pending: 0, fetched: 0, missing: [], running: false, done: false };
+  var run = null;
+  function cached(mid) { return docs.seq(mid) != null; }
+  function ids() { return opts.meetIds(); }
+  function refreshMissing() { state.missing = ids().filter(function (m) { return !cached(m); }); }
+  var l = { state: state };
+  /* henter de stævner, der ikke ligger lokalt (højst én gang pr. kald; gentagne kald deler samme løb) */
+  l.load = function (onUpdate) {
+    if (run) return run;
+    var notify = function () { if (onUpdate) { try { onUpdate(state); } catch (e) { /* ignore */ } } };
+    var need = ids().filter(function (m) { return !cached(m); });
+    state.done = false; state.fetched = 0;
+    if (!need.length || !online()) { state.pending = 0; refreshMissing(); state.done = true; notify(); return Promise.resolve(state); }
+    state.running = true; state.pending = need.length; notify();
+    var p = (async function () {
+      for (var i = 0; i < need.length; i++) {
+        if (!online()) break;
+        try { await docs.pull(need[i]); } catch (e) { /* ignore */ }
+        if (cached(need[i])) state.fetched++;
+        state.pending = need.length - i - 1; notify();
+      }
+      state.pending = 0; state.running = false; state.done = true; refreshMissing(); notify();
+      return state;
+    })();
+    run = p; p.then(function () { if (run === p) run = null; });
+    return p;
+  };
+  l.refreshMissing = refreshMissing;
+  return l;
+}
+
+var api = { T: T, normName: normName, sameSwimmer: sameSwimmer, collect: collect, build: build, raceOf: raceOf, statsOf: statsOf, shorten: shorten, createLoader: createLoader, PROSE: PROSE };
+root.SPHistory = api;
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);

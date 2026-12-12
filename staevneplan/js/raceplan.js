@@ -8,7 +8,8 @@
 var BEFORE = ['targetTime', 'splitsPlan', 'tempo', 'start', 'underwater', 'turns', 'finish', 'notes'];
 var AFTER = ['actualTime', 'actualSplits', 'evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'];
 var EVALS = ['evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'];
-var CONTEXT = ['evNumber', 'evLabel', 'swimmerName', 'club', 'sessionId', 'distance', 'legs'];
+var FOCUS = ['focusPoints', 'focusEval'];   /* standard-fokuspunkter: valgte id'er (før) og id -> 'good'|'ok'|'bad' (efter), se focuspoints.js */
+var CONTEXT = ['evNumber', 'evLabel', 'swimmerName', 'club', 'sessionId', 'distance', 'legs', 'birthYear', 'poolLength'];
 var MAX_HS = 3 * 3600 * 100;
 
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -82,19 +83,28 @@ function normSplits(arr, n) {
 function isFilled(v) {
   if (v == null) return false;
   if (Array.isArray(v)) return v.some(function (x) { return String(x == null ? '' : x).trim() !== ''; });
+  if (typeof v === 'object') return Object.keys(v).some(function (k) { return isFilled(v[k]); });
   return String(v).trim() !== '';
 }
 function hasContent(v) {
   v = v || {};
-  return BEFORE.concat(AFTER).some(function (k) { return isFilled(v[k]); });
+  return BEFORE.concat(AFTER, FOCUS).some(function (k) { return isFilled(v[k]); });
 }
-function evalCount(v) { v = v || {}; return EVALS.filter(function (k) { return isFilled(v[k]); }).length; }
+/* mindst ét fokuspunkt er vurderet efter løbet */
+function focusRated(v) {
+  var e = (v || {}).focusEval;
+  return !!e && typeof e === 'object' && Object.keys(e).some(function (k) { return e[k] === 'good' || e[k] === 'ok' || e[k] === 'bad'; });
+}
+/* fokuspunkterne tæller som ét ekstra evalueringspunkt, så snart der er valgt eller vurderet nogen */
+function hasFocusItem(v) { v = v || {}; return isFilled(v.focusPoints) || focusRated(v); }
+function evalTotal(v) { return EVALS.length + (hasFocusItem(v) ? 1 : 0); }
+function evalCount(v) { v = v || {}; return EVALS.filter(function (k) { return isFilled(v[k]); }).length + (focusRated(v) ? 1 : 0); }
 /* kort status til oversigten */
 function status(v) {
   v = v || {};
-  var n = evalCount(v), done = isFilled(v.actualTime) || isFilled(v.actualSplits);
-  if (n === EVALS.length) return 'Evalueret';
-  if (n > 0) return 'Evaluering ' + n + '/' + EVALS.length;
+  var n = evalCount(v), tot = evalTotal(v), done = isFilled(v.actualTime) || isFilled(v.actualSplits);
+  if (n === tot) return 'Evalueret';
+  if (n > 0) return 'Evaluering ' + n + '/' + tot;
   if (done) return 'Tid noteret';
   return 'Ikke evalueret';
 }
@@ -106,9 +116,9 @@ function evLabel(ev) {
   var d = ev.legs > 1 ? ev.legs + 'x' + Math.round(ev.distance / ev.legs) + 'm' : (ev.distance || 0) + 'm';
   return (d + ' ' + (ev.stroke || '') + ' ' + (ev.gender || '')).replace(/\s+/g, ' ').trim();
 }
-function buildContext(ev, entry, sessionId) {
+function buildContext(ev, entry, sessionId, poolLength) {
   return { evNumber: ev.number, evLabel: evLabel(ev), swimmerName: entry.name || '', club: entry.club || '', sessionId: sessionId || null,
-           distance: ev.distance || 0, legs: ev.legs > 1 ? ev.legs : 1 };
+           distance: ev.distance || 0, legs: ev.legs > 1 ? ev.legs : 1, birthYear: entry.birthYear || null, poolLength: poolLength || null };
 }
 /* alle starter i et stævne: doc-id -> { ev, entry, sessionId, heat } (den første start pr. løb+svømmer) */
 function startIndex(meet, swimmerKeyFn) {
@@ -145,7 +155,7 @@ function groupBySwimmer(plans, swimmerKeyFn) {
   return out;
 }
 
-var api = { BEFORE: BEFORE, AFTER: AFTER, EVALS: EVALS, CONTEXT: CONTEXT, parseTime: parseTime, fmtTime: fmtTime, fmtDiff: fmtDiff,
+var api = { BEFORE: BEFORE, AFTER: AFTER, EVALS: EVALS, FOCUS: FOCUS, CONTEXT: CONTEXT, focusRated: focusRated, evalTotal: evalTotal, parseTime: parseTime, fmtTime: fmtTime, fmtDiff: fmtDiff,
             splitCount: splitCount, legDistance: legDistance, splitValues: splitValues, cumulative: cumulative, sumSplits: sumSplits, normSplits: normSplits,
             isFilled: isFilled, hasContent: hasContent, evalCount: evalCount, status: status, docKey: docKey, docIdFor: docIdFor, evLabel: evLabel,
             buildContext: buildContext, startIndex: startIndex, isOrphan: isOrphan, splitOrphans: splitOrphans, groupBySwimmer: groupBySwimmer };

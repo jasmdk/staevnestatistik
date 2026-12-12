@@ -79,20 +79,37 @@ function loadAll() {
   core.resetState();
   core.loadStored();
   docs.load();
-  ui.meetId = null; ui.tab = 'swimmers';
+  ui.meetId = null; ui.pinMeet = null; ui.tab = 'swimmers';
   var u = store.get(core.K('ui'));
   if (u) { try { var o = JSON.parse(u); ui.tab = o.tab || 'swimmers'; ui.meetId = o.meetId || null; } catch (e) { /* ignore */ } }
 }
+/* arkiv: serverens flag eller brugerens eget flag i prefs-dokumentet (se archive.js) */
+SP.userArchived = function (m) { return docs.val(m.id, 'prefs', 'archived', undefined); };
+SP.isArchived = function (m) { return SPArchive.isArchived(m, SP.userArchived(m)); };
+function todayIso() {
+  var n = SP.now ? SP.now() : null;
+  if (n && n.dateIso) return n.dateIso;
+  var d = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+SP.todayIso = todayIso;
+/* det stævne der vælges automatisk: aldrig et arkiveret */
+SP.pickMeet = function () { return SPArchive.pick(SP.liveMeets(), todayIso(), SP.userArchived); };
+SP.groupMeets = function () { return SPArchive.groupMeets(SP.liveMeets(), todayIso(), SP.userArchived); };
+/* et arkiveret stævne som brugeren selv har åbnet (fra Arkiv) bliver valgt, til appen genindlæses */
+ui.pinMeet = null;
 function ensureSelection() {
-  if (!curMeet()) {
-    var ms = SP.liveMeets().filter(function (x) { return !x.archived; });
-    ui.meetId = ms.length ? ms[0].id : null;
+  var cm = curMeet();
+  if (!cm || (SP.isArchived(cm) && ui.pinMeet !== cm.id)) {
+    var pk = SP.pickMeet();
+    ui.meetId = pk ? pk.id : null;
   }
   var t = tabById(ui.tab);
   if (ui.tab !== 'settings' && (!t || (t.show && !t.show()))) ui.tab = 'swimmers';
 }
+SP.ensureSelection = ensureSelection;
 SP.openMeet = function (id) {
-  ui.meetId = id; saveUi();
+  ui.meetId = id; ui.pinMeet = id; saveUi();
   if (navigator.onLine && S.meets[id]) core.loadFull(id).then(function () { if (ui.meetId === id) onRemoteChange(); }, function () { /* ignorer */ });
   docs.pull(id);
 };
@@ -295,7 +312,7 @@ function renderView(keepScroll) {
 }
 SP.renderView = renderView;
 function ctxBar() {
-  var m = curMeet(), s = curSession(), ms = SP.liveMeets().filter(function (x) { return !x.archived || x.id === ui.meetId; });
+  var m = curMeet(), s = curSession(), ms = SP.liveMeets().filter(function (x) { return !SP.isArchived(x) || x.id === ui.meetId; });
   var h = '<div class="ctx">';
   if (ms.length > 1) {
     h += '<label class="sr-only" for="selMeet">Stævne</label><select id="selMeet" data-chg="meet" class="ctx-sel">' +
