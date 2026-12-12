@@ -58,13 +58,16 @@ function nextStarts(tl, isFocus, nowMin, offsetMin, today) {
   return rows;
 }
 
+/* tekster slås op i ordbogen (lang-views.js) ved brug */
+function t(key, vars) { var I = root.SSI18n; return I ? I.t(key, vars) : key; }
 /* "om 12 min" / "nu" / "for 4 min siden" ('' når der ikke kan sammenlignes) */
 function relText(diff) {
   if (diff == null) return '';
   var r = Math.round(diff);
-  if (r === 0) return 'nu';
-  var a = Math.abs(r), t = a >= 60 ? Math.floor(a / 60) + ' t' + (a % 60 ? ' ' + (a % 60) + ' min' : '') : a + ' min';
-  return r > 0 ? 'om ' + t : 'for ' + t + ' siden';
+  if (r === 0) return t('sp.live.rel.now');
+  var a = Math.abs(r), h = Math.floor(a / 60), m = a % 60;
+  var amt = a >= 60 ? (m ? t('sp.live.rel.hmin', { h: h, m: m }) : t('sp.live.rel.h', { h: h })) : t('sp.live.rel.min', { n: a });
+  return r > 0 ? t('sp.live.rel.in', { t: amt }) : t('sp.live.rel.ago', { t: amt });
 }
 
 /* Nuværende tid { min, dateIso } ud fra evt. ?now=HH:MM&date=YYYY-MM-DD. Uden date ignoreres datokontrol ved falsk tid.

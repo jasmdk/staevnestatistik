@@ -335,13 +335,13 @@ function h_access_add(string $mid): never
     $owner = q_row('SELECT email FROM {p}users WHERE id = ?', [$m['owner_id']]);
     $already = ($owner && $owner['email'] === $email) || q_row('SELECT 1 AS x FROM {p}meet_access WHERE meet_id = ? AND email = ?', [$mid, $email]);
     if (!$already) {
-        $target = q_row('SELECT id FROM {p}users WHERE email = ?', [$email]);
+        $target = q_row('SELECT id, lang FROM {p}users WHERE email = ?', [$email]);
         q('INSERT IGNORE INTO {p}meet_access (meet_id, email, user_id, invited_by, created_at) VALUES (?, ?, ?, ?, ?)',
             [$mid, $email, $target ? $target['id'] : null, $u['id'], now_dt()]);
         audit((int)$u['id'], $mid, 'invite', $email);
         $meta = json_decode((string)$m['meta'], true) ?: [];
         $who = trim((string)$u['name']) !== '' ? (string)$u['name'] : (string)$u['email'];
-        mail_invitation($email, $who, (string)($meta['name'] ?? ''), (bool)$target);
+        mail_invitation($email, $who, (string)($meta['name'] ?? ''), (bool)$target, $target && is_string($target['lang'] ?? null) ? $target['lang'] : null);
     }
     send_json(['access' => access_list($mid)]);
 }

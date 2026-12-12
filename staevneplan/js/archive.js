@@ -10,8 +10,18 @@
 (function (root) {
 'use strict';
 
-var T = { current: 'Aktuelle og kommende', past: 'Tidligere', archive: 'Arkiv', archiveBtn: 'Arkivér', unarchiveBtn: 'Tag ud af arkiv',
-          archivedPill: 'Arkiveret', serverNote: 'Arkiveret i Stævnestatistik – kan ikke tages ud af arkivet her.' };
+/* tekster slås op ved brug (sprogvalg kan skifte): ordbog i js/lang.js. Uden SSI18n (node-test) bruges dansk reserve. */
+var FB = { 'sp.archive.current': 'Aktuelle og kommende', 'sp.archive.past': 'Tidligere', 'sp.archive.archive': 'Arkiv', 'sp.archive.archiveBtn': 'Arkivér',
+  'sp.archive.unarchiveBtn': 'Tag ud af arkiv', 'sp.archive.archivedPill': 'Arkiveret', 'sp.archive.serverNote': 'Arkiveret i Stævnestatistik – kan ikke tages ud af arkivet her.' };
+function t(k) { var i = root.SSI18n; return i ? i.t(k) : (Object.prototype.hasOwnProperty.call(FB, k) ? FB[k] : k); }
+var T = {};
+Object.defineProperty(T, 'current', { enumerable: true, get: function () { return t('sp.archive.current'); } });
+Object.defineProperty(T, 'past', { enumerable: true, get: function () { return t('sp.archive.past'); } });
+Object.defineProperty(T, 'archive', { enumerable: true, get: function () { return t('sp.archive.archive'); } });
+Object.defineProperty(T, 'archiveBtn', { enumerable: true, get: function () { return t('sp.archive.archiveBtn'); } });
+Object.defineProperty(T, 'unarchiveBtn', { enumerable: true, get: function () { return t('sp.archive.unarchiveBtn'); } });
+Object.defineProperty(T, 'archivedPill', { enumerable: true, get: function () { return t('sp.archive.archivedPill'); } });
+Object.defineProperty(T, 'serverNote', { enumerable: true, get: function () { return t('sp.archive.serverNote'); } });
 
 function isoDay(s) { s = String(s == null ? '' : s); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ''; }
 function startOf(m) { return isoDay(m && m.startDate) || isoDay(m && m.endDate); }

@@ -14,12 +14,18 @@
 (function (root) {
 'use strict';
 
+/* tekster slås op i ordbogen (lang-views.js) ved brug */
+function t(key, vars) { var I = root.SSI18n; return I ? I.t(key, vars) : key; }
+function tn(key, n, vars) { var I = root.SSI18n; return I ? I.tn(key, n, vars) : key; }
 var T = {
-  title: 'Historik for ', loading: function (n) { return 'henter ' + n + (n === 1 ? ' stævne' : ' stævner') + '…'; },
-  missing: function (n) { return n + (n === 1 ? ' stævne' : ' stævner') + ' er ikke hentet (kræver net) – viser de data, der findes på enheden.'; },
-  empty: 'Ingen raceplaner for svømmeren endnu.', repeated: 'Gentagne problemer', repeatedNone: 'Ingen gentagne problemer endnu.',
-  races: 'Løb med plan', evaluated: 'Evaluerede løb', avgDiff: 'Gns. afvigelse (opnået − mål)', points: 'Fokuspunkter',
-  chosen: 'valgt', good: 'Godt', ok: 'OK', bad: 'Skal trænes', more: 'Vis mere', less: 'Vis mindre'
+  get title() { return t('sp.hist.title'); },
+  loading: function (n) { return tn('sp.hist.loading', n); },
+  missing: function (n) { return tn('sp.hist.missing', n); },
+  get empty() { return t('sp.hist.empty'); }, get repeated() { return t('sp.hist.repeated'); }, get repeatedNone() { return t('sp.hist.repeatedNone'); },
+  get races() { return t('sp.hist.races'); }, get evaluated() { return t('sp.hist.evaluated'); }, get avgDiff() { return t('sp.hist.avgDiff'); },
+  get points() { return t('sp.hist.points'); }, get chosen() { return t('sp.hist.chosen'); },
+  get good() { return t('sp.fp.rating.good'); }, get ok() { return t('sp.fp.rating.ok'); }, get bad() { return t('sp.fp.rating.bad'); },
+  get more() { return t('sp.hist.more'); }, get less() { return t('sp.hist.less'); }
 };
 
 function normName(n) { return String(n == null ? '' : n).toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim(); }

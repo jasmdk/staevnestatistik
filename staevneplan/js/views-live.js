@@ -3,7 +3,7 @@
    Dev-hjælp: ?now=HH:MM[&date=YYYY-MM-DD] giver falsk klokkeslæt (løber videre fra sideindlæsning). */
 (function () {
 'use strict';
-var SP = window.SP, esc = SP.esc, ui = SP.ui, SS = window.SSSchedule, L = window.SPLive;
+var SP = window.SP, esc = SP.esc, ui = SP.ui, SS = window.SSSchedule, L = window.SPLive, t = window.SSI18n.t;
 var loadMs = Date.now(), timer = null;
 
 /* aktuel tid (falsk når ?now= er sat) */
@@ -42,23 +42,23 @@ function expText(item, off) { return item.expected == null ? null : fmt(item.exp
 function statusLine(st) {
   var a = st.auto, first = st.tl[0];
   if (st.manual) return '';
-  if (a.mode === 'notToday') return '<div class="note" id="liveNote">Afsnittet er ikke i dag (' + esc(SP.curSession().dateIso) + '). Viser første heat – brug Næste heat for at bladre.</div>';
-  if (a.mode === 'before') return '<div class="live-st" id="liveStatus">Starter kl. ' + fmt(first.expected + st.off) + '</div>';
-  if (a.mode === 'after') return '<div class="live-st over" id="liveStatus">Afsnittet er slut</div>';
-  if (a.mode === 'notimes') return '<div class="note" id="liveNote">Der er ingen tider i dette afsnit endnu, så planen kan ikke følges automatisk.</div>';
-  return '<div class="live-st on" id="liveStatus">Følger planen</div>';
+  if (a.mode === 'notToday') return '<div class="note" id="liveNote">' + esc(t('sp.live.notToday', { date: SP.curSession().dateIso })) + '</div>';
+  if (a.mode === 'before') return '<div class="live-st" id="liveStatus">' + esc(t('sp.live.startsAt', { time: fmt(first.expected + st.off) })) + '</div>';
+  if (a.mode === 'after') return '<div class="live-st over" id="liveStatus">' + esc(t('sp.live.sessionOver')) + '</div>';
+  if (a.mode === 'notimes') return '<div class="note" id="liveNote">' + esc(t('sp.live.noTimes')) + '</div>';
+  return '<div class="live-st on" id="liveStatus">' + esc(t('sp.live.following')) + '</div>';
 }
 
 function laneRows(item, session, meet) {
   var ents = L.heatEntries(item), lanes = L.lanesFor(item, session, meet), relay = !!item.ev.relay;
-  if (!lanes.length && !ents.length) return '<p class="muted" style="padding:8px 0">Ingen deltagere i dette heat.</p>';
+  if (!lanes.length && !ents.length) return '<p class="muted" style="padding:8px 0">' + esc(t('sp.live.noEntrants')) + '</p>';
   return '<ol class="lanes" id="lanes">' + lanes.map(function (ln) {
     var es = ents.filter(function (e) { return e.lane === ln; });
-    if (!es.length) return '<li class="ln empty"><span class="ln-n">' + ln + '</span><span class="ln-b muted">tom bane</span></li>';
+    if (!es.length) return '<li class="ln empty"><span class="ln-n">' + ln + '</span><span class="ln-b muted">' + esc(t('sp.live.emptyLane')) + '</span></li>';
     return es.map(function (e) {
       var f = SP.focusOf(e).on, meta = [];
-      if (e.birthYear != null && !relay) meta.push('f. ' + esc(e.birthYear));
-      if (e.entryTime) meta.push('tilmeldt ' + esc(e.entryTime));
+      if (e.birthYear != null && !relay) meta.push(esc(t('sp.live.born', { year: e.birthYear })));
+      if (e.entryTime) meta.push(esc(t('sp.live.entered', { time: e.entryTime })));
       return '<li class="ln' + (f ? ' foc' : '') + '"><span class="ln-n">' + ln + '</span><span class="ln-b"><span class="ln-name' + (f ? ' ' + SP.hl(e) : '') + '">' + esc(e.name || '') + '</span>' +
         '<small>' + esc(e.club || '') + (meta.length ? ' · ' + meta.join(' · ') : '') + '</small></span>' + (SP.laneActions ? SP.laneActions(e, item.ev) : '') + '</li>';
     }).join('');
@@ -68,27 +68,27 @@ function laneRows(item, session, meet) {
 function previewCard(st) {
   var n = st.tl[st.idx + 1];
   if (!n) return '';
-  var t = expText(n, st.off), f = hasFocus(n);
-  return '<section class="card live-next" id="livePreview"><div class="small muted">Næste heat</div>' +
-    '<div class="ln-pv"><b>Løb ' + esc(n.ev.number) + ' · ' + esc(evLabel(n.ev)) + ' · heat ' + n.heat + '/' + nHeats(n.ev) + '</b>' +
-    (t ? '<span>kl. ' + t + '</span>' : '') + '</div>' +
-    (f ? '<div class="small"><span class="pill acc">Indeholder dine svømmere</span></div>' : '') + '</section>';
+  var tm = expText(n, st.off), f = hasFocus(n);
+  return '<section class="card live-next" id="livePreview"><div class="small muted">' + esc(t('sp.live.nextHeat')) + '</div>' +
+    '<div class="ln-pv"><b>' + esc(t('sp.live.raceHeat', { no: n.ev.number, label: evLabel(n.ev), heat: n.heat, heats: nHeats(n.ev) })) + '</b>' +
+    (tm ? '<span>' + esc(t('sp.live.atTime', { time: tm })) + '</span>' : '') + '</div>' +
+    (f ? '<div class="small"><span class="pill acc">' + esc(t('sp.live.hasYours')) + '</span></div>' : '') + '</section>';
 }
 
 function render() {
   var s = SP.curSession(), m = SP.curMeet();
-  if (!s) return '<section class="card empty"><p>Stævnet har ingen afsnit endnu.</p><button class="btn primary" data-act="tab" data-tab="meets">Gå til Stævner</button></section>';
+  if (!s) return '<section class="card empty"><p>' + esc(t('sp.live.noSession')) + '</p><button class="btn primary" data-act="tab" data-tab="meets">' + esc(t('sp.live.toMeets')) + '</button></section>';
   var st = state(s);
-  if (!st.tl.length) return '<section class="card empty"><p>Afsnittet har ingen løb endnu.</p></section>';
-  var it = st.tl[st.idx], t = expText(it, st.off), last = st.idx >= st.tl.length - 1, first = st.idx <= 0;
+  if (!st.tl.length) return '<section class="card empty"><p>' + esc(t('sp.live.noEvents')) + '</p></section>';
+  var it = st.tl[st.idx], tm = expText(it, st.off), last = st.idx >= st.tl.length - 1, first = st.idx <= 0;
   var h = statusLine(st);
-  h += '<section class="card live-cur" id="liveCur"><div class="live-h" id="liveHead">Løb ' + esc(it.ev.number) + ' · ' + esc(evLabel(it.ev)) + ' · heat ' + it.heat + '/' + nHeats(it.ev) +
-    (t ? ' · forventet kl. ' + t : '') + '</div>' + laneRows(it, s, m) + '</section>';
+  h += '<section class="card live-cur" id="liveCur"><div class="live-h" id="liveHead">' + esc(t('sp.live.raceHeat', { no: it.ev.number, label: evLabel(it.ev), heat: it.heat, heats: nHeats(it.ev) })) +
+    (tm ? esc(t('sp.live.expectedAt', { time: tm })) : '') + '</div>' + laneRows(it, s, m) + '</section>';
   h += previewCard(st);
   h += '<div class="live-spacer"></div><div class="live-bar" id="liveBar"><div class="live-bar-in">' +
-    '<button class="btn live-prev" id="livePrev" data-act="liveStep" data-d="-1"' + (first ? ' disabled' : '') + '>‹ Forrige</button>' +
-    (st.manual ? '<button class="btn live-now" id="liveNow" data-act="liveNow">Nu</button>' : '') +
-    '<button class="btn primary live-fwd" id="liveNext" data-act="liveStep" data-d="1"' + (last ? ' disabled' : '') + '>Næste heat ›</button></div></div>';
+    '<button class="btn live-prev" id="livePrev" data-act="liveStep" data-d="-1"' + (first ? ' disabled' : '') + '>' + esc(t('sp.live.prev')) + '</button>' +
+    (st.manual ? '<button class="btn live-now" id="liveNow" data-act="liveNow">' + esc(t('sp.live.now')) + '</button>' : '') +
+    '<button class="btn primary live-fwd" id="liveNext" data-act="liveStep" data-d="1"' + (last ? ' disabled' : '') + '>' + esc(t('sp.live.next')) + '</button></div></div>';
   return h;
 }
 
@@ -115,6 +115,6 @@ function tick() {
 function stop() { if (timer) { clearInterval(timer); timer = null; } }
 SP.liveStop = stop;
 
-SP.registerTab({ id: 'live', label: 'Live', order: 20, needsMeet: true, render: render,
+SP.registerTab({ id: 'live', get label() { return t('sp.live.tab'); }, order: 20, needsMeet: true, render: render,
   after: function () { lastSig = sig(); stop(); timer = setInterval(tick, 15000); } });
 })();

@@ -120,7 +120,7 @@ try {
     send_json(array_merge(['error' => $e->errorCode, 'message' => $e->getMessage()], $e->extra), $e->status);
 } catch (Throwable $e) {
     error_log('Stævnestatistik: ' . $e);
-    $out = ['error' => 'server_error', 'message' => 'Der opstod en serverfejl.'];
+    $out = ['error' => 'server_error', 'message' => tr('Der opstod en serverfejl.')];
     if (cfg_dev()) {
         $out['detail'] = $e->getMessage();
         $out['where'] = basename($e->getFile()) . ':' . $e->getLine();

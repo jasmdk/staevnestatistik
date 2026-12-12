@@ -6,7 +6,7 @@ function check(name, ok) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name); if (!
 var sb = { console: console };
 sb.window = sb;
 vm.createContext(sb);
-['ss-shared/js/util.js', 'ss-shared/js/startlist.js', 'staevneplan/js/docs.js', 'staevneplan/js/raceplan.js', 'staevneplan/js/focuspoints.js'].forEach(function (rel) {
+['ss-shared/js/i18n.js', 'ss-shared/js/lang-shared.js', 'staevneplan/js/lang-views.js', 'ss-shared/js/util.js', 'ss-shared/js/startlist.js', 'staevneplan/js/docs.js', 'staevneplan/js/raceplan.js', 'staevneplan/js/focuspoints.js'].forEach(function (rel) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'), sb, { filename: rel });
 });
 var FP = sb.SPFocusPoints, RP = sb.SPRaceplan;

@@ -84,7 +84,7 @@ function ensure_schema(PDO $pdo): void
  * Opgraderinger af en eksisterende database. Hver migration kører én gang; versionen gemmes i settings.
  * Nye kolonner står også i sql/schema.sql (nye installationer), derfor tjekkes om kolonnen allerede findes.
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 function migrate_schema(PDO $pdo, string $p): void
 {
     $st = $pdo->prepare("SELECT v FROM `{$p}settings` WHERE k = 'schema_version'");
@@ -132,6 +132,12 @@ function migrate_schema(PDO $pdo, string $p): void
   KEY `ix_seq` (`meet_id`, `user_id`, `server_seq`),
   KEY `ix_kind` (`meet_id`, `kind`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
+    if ($v < 5) {
+        // v5: brugerens sprog (da/en; NULL = følg browser/standard)
+        if (!$hasCol('users', 'lang')) {
+            $pdo->exec("ALTER TABLE `{$p}users` ADD COLUMN `lang` VARCHAR(5) NULL AFTER `app_role`");
+        }
     }
     $pdo->prepare("INSERT INTO `{$p}settings` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")
         ->execute([(string)SCHEMA_VERSION]);

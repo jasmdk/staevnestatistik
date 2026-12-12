@@ -7,7 +7,12 @@
 'use strict';
 
 var COLORS = ['yellow', 'pink', 'green', 'orange', 'blue', 'violet'];
-var COLOR_NAMES = { yellow: 'Gul', pink: 'Pink', green: 'Grøn', orange: 'Orange', blue: 'Blå', violet: 'Violet' };
+/* farvenavne slås op i ordbogen (lang-views.js) ved brug */
+function t(key) { var I = root.SSI18n; return I ? I.t(key) : key; }
+var COLOR_NAMES = {
+  get yellow() { return t('sp.focus.color.yellow'); }, get pink() { return t('sp.focus.color.pink'); }, get green() { return t('sp.focus.color.green'); },
+  get orange() { return t('sp.focus.color.orange'); }, get blue() { return t('sp.focus.color.blue'); }, get violet() { return t('sp.focus.color.violet'); }
+};
 var DEFAULT_COLOR = 'yellow';
 
 function norm(s) { return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim(); }

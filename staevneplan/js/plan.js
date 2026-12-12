@@ -4,34 +4,35 @@
 (function () {
 'use strict';
 var U = window.SSUtil, errMsg = U.errMsg;
+var t = window.SSI18n.t, tn = window.SSI18n.tn;   /* ordbog: js/lang.js (nøgler sp.shell./sp.login./sp.profile./sp.role./sp.settings./sp.acct.) */
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
 }
 function $(s, r) { return (r || document).querySelector(s); }
 
-var SP = window.SP = { tabs: [], act: {}, chg: {}, inp: {}, sub: {}, esc: esc, $: $ };
+var SP = window.SP = { tabs: [], act: {}, chg: {}, inp: {}, sub: {}, esc: esc, $: $, t: t, tn: tn };
 
 var store = SSStorage.idb('staevneplan');
 SP.store = store;
 var ui = SP.ui = {
   screen: 'boot', tab: 'swimmers', meetId: null, bootError: '', menu: false, logoutAsk: false, logoutErr: '',
-  login: { step: 'email', email: '', code: '', busy: false, error: '', devCode: '' },
-  profile: { name: '', club: '', busy: false, error: '' },
+  login: { step: 'email', email: '', code: '', busy: false, error: '', errKey: '', devCode: '' },
+  profile: { name: '', club: '', busy: false, error: '', errKey: '' },
   role: { busy: false, error: '' },
-  set: { name: '', club: '', role: '', busy: false, error: '', saved: false }
+  set: { name: '', club: '', role: '', busy: false, error: '', errKey: '', saved: false }
 };
 
 /* ---------- kerne og bruger-dokumenter ---------- */
 var core = SP.core = SSCore.create({
   app: 'plan', storage: store, keyPrefix: 'sp1', apiBase: 'api/',
   onStatus: function () { updateChip(); },
-  onToast: function (t) { showToast(t); },
+  onToast: function (msg) { showToast(msg); },
   onAuthLost: function () { onAuthLost(); },
   onRemoteChange: function () { onRemoteChange(); },
   onMeetLoaded: function (id) { if (ui.meetId === id) onRemoteChange(); },
   onMeetsRefreshed: function (before) { pruneDocs(); ensureSelection(); if (ui.meetId !== before) { saveUi(); pullDocs(); } onRemoteChange(); },
   onPulled: function () { pruneDocs(); ensureSelection(); renderAll(); pullDocs(); },
-  onMeetDeleted: function (id) { docs.drop(id); ensureSelection(); saveUi(); renderAll(); showToast('Stævnet er slettet af en anden'); },
+  onMeetDeleted: function (id) { docs.drop(id); ensureSelection(); saveUi(); renderAll(); showToast(t('sp.shell.meetDeletedByOther')); },
   isReady: function () { return ui.screen === 'app'; },
   activeMeetId: function () { return ui.meetId; }
 });
@@ -39,7 +40,7 @@ var S = SP.S = core.S;
 var docs = SP.docs = SPDocs.create({
   api: core.api, storage: store, key: core.K,
   online: function () { return navigator.onLine; },
-  onChange: function () { onDocsChange(); }, onStatus: function () { updateChip(); }, onError: function (t) { showToast(t); }
+  onChange: function () { onDocsChange(); }, onStatus: function () { updateChip(); }, onError: function (msg) { showToast(msg); }
 });
 var focus = SP.focus = SPFocus.create({ docs: docs, meetId: function () { return ui.meetId; } });
 SP.focusOf = focus.focusOf; SP.hl = focus.hl;
@@ -104,8 +105,8 @@ function ensureSelection() {
     var pk = SP.pickMeet();
     ui.meetId = pk ? pk.id : null;
   }
-  var t = tabById(ui.tab);
-  if (ui.tab !== 'settings' && (!t || (t.show && !t.show()))) ui.tab = 'swimmers';
+  var tb = tabById(ui.tab);
+  if (ui.tab !== 'settings' && (!tb || (tb.show && !tb.show()))) ui.tab = 'swimmers';
 }
 SP.ensureSelection = ensureSelection;
 SP.openMeet = function (id) {
@@ -125,7 +126,10 @@ SP.registerTab = function (t) {
   SP.tabs.sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
 };
 function tabById(id) { for (var i = 0; i < SP.tabs.length; i++) if (SP.tabs[i].id === id) return SP.tabs[i]; return null; }
-function visibleTabs() { return SP.tabs.filter(function (t) { return !t.show || t.show(); }); }
+function visibleTabs() { return SP.tabs.filter(function (tb) { return !tb.show || tb.show(); }); }
+/* fanens label må være en tekst eller en funktion (så den følger sproget) */
+function tabLabel(tb) { return typeof tb.label === 'function' ? tb.label() : tb.label; }
+SP.tabLabel = tabLabel;
 
 /* ---------- toast ---------- */
 var toastTimer = null;
@@ -142,18 +146,18 @@ SP.unsynced = function () { return S.queue.length + docs.pending(); };
 function updateChip() {
   var c = $('#syncChip'); if (!c) return;
   var n = SP.unsynced(), txt, cls = 'chip';
-  var un = n + (n === 1 ? ' usynkroniseret' : ' usynkroniserede');
-  if (core.F.authLost) { txt = 'Log ind igen'; cls += ' warn'; }
-  else if (core.F.syncErr || docs.F.err) { txt = 'Sync-fejl'; cls += ' warn'; }
-  else if (!navigator.onLine || core.F.netDown) { if (n) { txt = un; cls += ' warn'; } else txt = 'Offline'; }
+  var un = tn('sp.shell.chip.unsynced', n);
+  if (core.F.authLost) { txt = t('sp.shell.chip.relogin'); cls += ' warn'; }
+  else if (core.F.syncErr || docs.F.err) { txt = t('sp.shell.chip.syncErr'); cls += ' warn'; }
+  else if (!navigator.onLine || core.F.netDown) { if (n) { txt = un; cls += ' warn'; } else txt = t('sp.shell.chip.offline'); }
   else if (n) { txt = un; cls += ' warn'; }
-  else { txt = 'Online'; cls += ' ok'; }
+  else { txt = t('sp.shell.chip.online'); cls += ' ok'; }
   c.textContent = txt; c.className = cls;
 }
 SP.updateChip = updateChip;
 function onAuthLost() {
   ui.screen = 'login';
-  ui.login = { step: 'email', email: core.user ? core.user.email : '', code: '', busy: false, error: 'Du er logget ud. Log ind igen – dine valg er gemt på enheden og sendes bagefter.', devCode: '' };
+  ui.login = { step: 'email', email: core.user ? core.user.email : '', code: '', busy: false, error: t('sp.login.loggedOut'), errKey: 'sp.login.loggedOut', devCode: '' };
   ui.menu = false; renderAll();
 }
 function onRemoteChange() {
@@ -167,7 +171,7 @@ function syncDocs() { docs.flush().then(function () { pullDocs(); }); }
 /* ---------- login, profil, rolle ---------- */
 function setUser(u, offline) {
   if (core.setUser(u, offline)) loadAll();
-  if (u.needsProfile) { ui.screen = 'profile'; ui.profile = { name: u.name || '', club: u.club || '', busy: false, error: '' }; renderAll(); return; }
+  if (u.needsProfile) { ui.screen = 'profile'; ui.profile = { name: u.name || '', club: u.club || '', busy: false, error: '', errKey: '' }; renderAll(); return; }
   if (!u.app_role && !offline) { ui.screen = 'role'; ui.role = { busy: false, error: '' }; renderAll(); return; }
   enterApp();
 }
@@ -178,47 +182,47 @@ function enterApp() {
   core.startSync(); syncDocs();
 }
 async function boot() {
-  ui.screen = 'boot'; ui.bootError = ''; renderAll();
+  ui.screen = 'boot'; ui.bootError = ''; ui.bootErrKey = ''; renderAll();
   try { await store.ready(); }
-  catch (e) { ui.bootError = 'Kan ikke bruge lagring på enheden (privat tilstand?).'; renderAll(); return; }
+  catch (e) { ui.bootError = t('sp.boot.noStorage'); ui.bootErrKey = 'sp.boot.noStorage'; renderAll(); return; }
   try { setUser(await core.me(), false); }
   catch (e) {
-    if (e && e.status === 401) { ui.screen = 'login'; ui.login = { step: 'email', email: '', code: '', busy: false, error: '', devCode: '' }; renderAll(); }
+    if (e && e.status === 401) { ui.screen = 'login'; ui.login = { step: 'email', email: '', code: '', busy: false, error: '', errKey: '', devCode: '' }; renderAll(); }
     else if (e && e.net) {
       var cached = core.cachedUser();
       if (cached) setUser(cached, true);
-      else { ui.screen = 'boot'; ui.bootError = 'Ingen forbindelse til serveren. Du skal have net første gang, du logger ind.'; renderAll(); }
-    } else { ui.screen = 'boot'; ui.bootError = errMsg(e); renderAll(); }
+      else { ui.screen = 'boot'; ui.bootError = t('sp.boot.noNet'); ui.bootErrKey = 'sp.boot.noNet'; renderAll(); }
+    } else { ui.screen = 'boot'; ui.bootError = errMsg(e); ui.bootErrKey = ''; renderAll(); }
   }
 }
 async function loginRequest(email) {
-  ui.login.busy = true; ui.login.error = ''; renderView();
+  ui.login.busy = true; ui.login.error = ''; ui.login.errKey = ''; renderView();
   try { var r = await core.loginRequest(email); ui.login.step = 'code'; ui.login.email = email; ui.login.code = ''; ui.login.devCode = r.devCode ? String(r.devCode) : ''; }
-  catch (e) { ui.login.error = errMsg(e); }
+  catch (e) { ui.login.error = errMsg(e); ui.login.errKey = ''; }
   ui.login.busy = false; renderView();
 }
 async function loginVerify(code) {
-  ui.login.busy = true; ui.login.error = ''; renderView();
+  ui.login.busy = true; ui.login.error = ''; ui.login.errKey = ''; renderView();
   try { var u = await core.loginVerify(ui.login.email, code); ui.login.busy = false; setUser(u, false); return; }
-  catch (e) { ui.login.error = errMsg(e); }
+  catch (e) { ui.login.error = errMsg(e); ui.login.errKey = ''; }
   ui.login.busy = false; renderView();
 }
 async function saveProfile() {
   var p = ui.profile, name = (p.name || '').trim(), club = (p.club || '').trim();
-  if (!name || !club) { p.error = 'Udfyld både navn og klub.'; renderView(); return; }
-  p.busy = true; p.error = ''; renderView();
+  if (!name || !club) { p.error = t('sp.profile.needBoth'); p.errKey = 'sp.profile.needBoth'; renderView(); return; }
+  p.busy = true; p.error = ''; p.errKey = ''; renderView();
   try {
     var u = await core.saveProfile(name, club);
     p.busy = false;
     if (!u.app_role) { ui.screen = 'role'; ui.role = { busy: false, error: '' }; renderAll(); } else enterApp();
     return;
-  } catch (e) { p.error = errMsg(e); }
+  } catch (e) { p.error = errMsg(e); p.errKey = ''; }
   p.busy = false; renderView();
 }
 /* PUT /me kræver navn og klub; app_role sendes med */
 async function putMe(name, club, role) {
   var r = await core.api('PUT', 'me', { name: name, club: club, app_role: role });
-  if (!r.user) throw { message: 'Serveren svarede ikke som forventet.' };
+  if (!r.user) throw { message: t('ss.err.unexpected') };
   core.user = r.user; core.persistUser();
   return r.user;
 }
@@ -230,44 +234,52 @@ async function chooseRole(role) {
 }
 async function saveSettings() {
   var s = ui.set, name = (s.name || '').trim(), club = (s.club || '').trim();
-  if (!name || !club) { s.error = 'Udfyld både navn og klub.'; s.saved = false; renderView(); return; }
-  s.busy = true; s.error = ''; s.saved = false; renderView();
+  if (!name || !club) { s.error = t('sp.profile.needBoth'); s.errKey = 'sp.profile.needBoth'; s.saved = false; renderView(); return; }
+  s.busy = true; s.error = ''; s.errKey = ''; s.saved = false; renderView();
   try { await putMe(name, club, s.role || core.user.app_role); s.saved = true; ensureSelection(); renderHeader(); }
-  catch (e) { s.error = e && e.net ? 'Du skal have net for at gemme.' : errMsg(e); }
+  catch (e) { s.error = e && e.net ? t('sp.settings.needNetSave') : errMsg(e); s.errKey = e && e.net ? 'sp.settings.needNetSave' : ''; }
   s.busy = false; renderView();
 }
 async function doLogout() {
   ui.logoutErr = '';
   try { await core.logout(); }
-  catch (e) { if (!(e && e.status === 401)) { ui.logoutErr = e && e.net ? 'Du skal have net for at logge ud.' : errMsg(e); ui.logoutAsk = false; renderHeader(); return; } }
+  catch (e) { if (!(e && e.status === 401)) { ui.logoutErr = e && e.net ? t('sp.acct.needNetLogout') : errMsg(e); ui.logoutErrKey = e && e.net ? 'sp.acct.needNetLogout' : ''; ui.logoutAsk = false; renderHeader(); return; } }
   core.clearSession(docs.pending() > 0);
   docs.reset(); ui.meetId = null; ui.tab = 'swimmers'; ui.menu = false; ui.logoutAsk = false;
-  ui.screen = 'login'; ui.login = { step: 'email', email: '', code: '', busy: false, error: '', devCode: '' };
+  ui.screen = 'login'; ui.login = { step: 'email', email: '', code: '', busy: false, error: '', errKey: '', devCode: '' };
   renderAll();
 }
 
 /* ---------- visning: header ---------- */
-function renderAll() { renderHeader(); renderView(false); }
+/* statiske tekster i index.html: data-i18n (tekst), data-i18n-aria, data-i18n-title, data-i18n-content */
+function applyStatic() {
+  document.title = t('sp.shell.title');
+  [['data-i18n', null], ['data-i18n-aria', 'aria-label'], ['data-i18n-title', 'title'], ['data-i18n-content', 'content']].forEach(function (p) {
+    var els = document.querySelectorAll('[' + p[0] + ']');
+    for (var i = 0; i < els.length; i++) { var s = t(els[i].getAttribute(p[0])); if (p[1]) els[i].setAttribute(p[1], s); else els[i].textContent = s; }
+  });
+}
+function renderAll() { applyStatic(); renderHeader(); renderView(false); }
 SP.renderAll = renderAll;
-function fmtOff(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n) + ' min'; }
+function fmtOff(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n) + ' ' + t('sp.shell.min'); }
 SP.fmtOffset = fmtOff;
 function renderHeader() {
   var app = ui.screen === 'app';
   document.body.classList.toggle('noauth', !app);
   var m = app ? curMeet() : null;
-  $('#brandMeet').textContent = app ? (m ? m.name : 'Intet stævne valgt') : '';
-  $('#tabs').innerHTML = visibleTabs().map(function (t) {
-    return '<button class="tab" id="tab-' + t.id + '" role="tab" data-act="tab" data-tab="' + t.id + '" aria-selected="' + (ui.tab === t.id) + '">' + esc(t.label) + '</button>';
+  $('#brandMeet').textContent = app ? (m ? m.name : t('sp.shell.noMeet')) : '';
+  $('#tabs').innerHTML = visibleTabs().map(function (tb) {
+    return '<button class="tab" id="tab-' + tb.id + '" role="tab" data-act="tab" data-tab="' + tb.id + '" aria-selected="' + (ui.tab === tb.id) + '">' + esc(tabLabel(tb)) + '</button>';
   }).join('');
   var ob = $('#offsetBar');
   if (app && m) {
     var o = SP.offsetMin();
     ob.hidden = false;
-    ob.innerHTML = '<button class="btn sm off-b" data-act="offset" data-d="-5" aria-label="5 minutter tidligere">−5</button>' +
-      '<button class="btn sm off-b" data-act="offset" data-d="-1" aria-label="1 minut tidligere">−1</button>' +
-      '<button class="off-v' + (o ? ' nz' : '') + '" data-act="offset" data-d="0" aria-label="Tidsforskydning ' + fmtOff(o) + '. Tryk for at nulstille"><small>Forskydning</small><b id="offVal">' + fmtOff(o) + '</b></button>' +
-      '<button class="btn sm off-b" data-act="offset" data-d="1" aria-label="1 minut senere">+1</button>' +
-      '<button class="btn sm off-b" data-act="offset" data-d="5" aria-label="5 minutter senere">+5</button>';
+    ob.innerHTML = '<button class="btn sm off-b" data-act="offset" data-d="-5" aria-label="' + esc(t('sp.shell.off.m5')) + '">−5</button>' +
+      '<button class="btn sm off-b" data-act="offset" data-d="-1" aria-label="' + esc(t('sp.shell.off.m1')) + '">−1</button>' +
+      '<button class="off-v' + (o ? ' nz' : '') + '" data-act="offset" data-d="0" aria-label="' + esc(t('sp.shell.off.reset', { off: fmtOff(o) })) + '"><small>' + esc(t('sp.shell.off.label')) + '</small><b id="offVal">' + fmtOff(o) + '</b></button>' +
+      '<button class="btn sm off-b" data-act="offset" data-d="1" aria-label="' + esc(t('sp.shell.off.p1')) + '">+1</button>' +
+      '<button class="btn sm off-b" data-act="offset" data-d="5" aria-label="' + esc(t('sp.shell.off.p5')) + '">+5</button>';
   } else { ob.hidden = true; ob.innerHTML = ''; }
   renderAcct(); updateChip();
 }
@@ -278,13 +290,13 @@ function renderAcct() {
   b.setAttribute('aria-expanded', ui.menu ? 'true' : 'false');
   mn.hidden = !ui.menu;
   if (!ui.menu || !core.user) { mn.innerHTML = ''; return; }
-  var u = core.user, role = u.app_role === 'coach' ? 'Træner' : u.app_role === 'parent' ? 'Forælder / holdleder' : '';
-  var h = '<div><b>' + esc(u.name || '(uden navn)') + '</b><div class="small muted">' + esc(u.club || '') + (role ? ' · ' + role : '') + '</div><div class="small muted ow">' + esc(u.email) + '</div></div>';
+  var u = core.user, role = u.app_role === 'coach' ? t('sp.role.coach') : u.app_role === 'parent' ? t('sp.role.parent') : '';
+  var h = '<div><b>' + esc(u.name || t('sp.acct.noName')) + '</b><div class="small muted">' + esc(u.club || '') + (role ? ' · ' + role : '') + '</div><div class="small muted ow">' + esc(u.email) + '</div></div>';
   if (ui.logoutAsk) {
-    h += '<div class="panel danger"><p class="small">Der er ændringer, der ikke er sendt til serveren endnu. De gemmes på enheden og sendes, næste gang du logger ind.</p>' +
-      '<button class="btn danger" id="btnLogoutGo" data-act="logoutGo">Log ud alligevel</button><button class="btn" data-act="logoutCancel">Annuller</button></div>';
-  } else h += '<button class="btn" id="btnSettings" data-act="settings">Indstillinger</button><button class="btn" id="btnLogout" data-act="logout">Log ud</button>';
-  if (ui.logoutErr) h += '<div class="err">' + esc(ui.logoutErr) + '</div>';
+    h += '<div class="panel danger"><p class="small">' + esc(t('sp.acct.unsyncedAsk')) + '</p>' +
+      '<button class="btn danger" id="btnLogoutGo" data-act="logoutGo">' + esc(t('sp.acct.logoutAnyway')) + '</button><button class="btn" data-act="logoutCancel">' + esc(t('sp.acct.cancel')) + '</button></div>';
+  } else h += langSwitchHtml('acct') + '<button class="btn" id="btnSettings" data-act="settings">' + esc(t('sp.acct.settings')) + '</button><button class="btn" id="btnLogout" data-act="logout">' + esc(t('sp.acct.logout')) + '</button>';
+  if (ui.logoutErr) h += '<div class="err">' + esc(ui.logoutErrKey ? t(ui.logoutErrKey) : ui.logoutErr) + '</div>';
   mn.innerHTML = h;
 }
 
@@ -292,18 +304,21 @@ function renderAcct() {
 function renderView(keepScroll) {
   var v = $('#view'), y = window.pageYOffset, fid = document.activeElement && document.activeElement.id;
   if (ui.screen !== 'app') {
+    var hadFocus = !!(document.activeElement && v.contains(document.activeElement));
     v.innerHTML = ui.screen === 'login' ? viewLogin() : ui.screen === 'profile' ? viewProfile() : ui.screen === 'role' ? viewRole() : viewBoot();
+    var fe0 = fid && hadFocus ? document.getElementById(fid) : null;   /* fx sprogknappen beholder fokus ved gentegning */
+    if (fe0 && v.contains(fe0) && fe0.tagName === 'BUTTON') { try { fe0.focus({ preventScroll: true }); } catch (e) { /* ignore */ } return; }
     var f = v.querySelector('input:not([disabled])');
     if (f && !(document.activeElement && v.contains(document.activeElement))) { try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
     return;
   }
-  var t = tabById(ui.tab), h;
+  var tb = tabById(ui.tab), h;
   if (ui.tab === 'settings') h = viewSettings();
-  else if (!t) h = '';
-  else if (t.needsMeet && !curMeet()) h = '<div class="card empty"><p>Vælg eller opret et stævne for at komme i gang.</p><button class="btn primary" data-act="tab" data-tab="meets" id="btnToMeets">Gå til Stævner</button></div>';
-  else h = (t.needsMeet ? ctxBar() : '') + ((ui.tab === 'meets' || ui.tab === 'next') && SP.newsBanner ? SP.newsBanner() : '') + t.render();
+  else if (!tb) h = '';
+  else if (tb.needsMeet && !curMeet()) h = '<div class="card empty"><p>' + esc(t('sp.shell.pickMeet')) + '</p><button class="btn primary" data-act="tab" data-tab="meets" id="btnToMeets">' + esc(t('sp.shell.gotoMeets')) + '</button></div>';
+  else h = (tb.needsMeet ? ctxBar() : '') + ((ui.tab === 'meets' || ui.tab === 'next') && SP.newsBanner ? SP.newsBanner() : '') + tb.render();
   v.innerHTML = h;
-  if (t && ui.tab !== 'settings' && t.after) t.after(v);
+  if (tb && ui.tab !== 'settings' && tb.after) tb.after(v);
   if (SP.afterView) SP.afterView();
   if (keepScroll !== false) {
     window.scrollTo(0, y);
@@ -315,69 +330,83 @@ function ctxBar() {
   var m = curMeet(), s = curSession(), ms = SP.liveMeets().filter(function (x) { return !SP.isArchived(x) || x.id === ui.meetId; });
   var h = '<div class="ctx">';
   if (ms.length > 1) {
-    h += '<label class="sr-only" for="selMeet">Stævne</label><select id="selMeet" data-chg="meet" class="ctx-sel">' +
+    h += '<label class="sr-only" for="selMeet">' + esc(t('sp.shell.ctx.meet')) + '</label><select id="selMeet" data-chg="meet" class="ctx-sel">' +
       ms.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === ui.meetId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
-  } else h += '<span class="ctx-one" id="selMeet" title="Stævne">' + esc(m ? m.name : '') + '</span>';
+  } else h += '<span class="ctx-one" id="selMeet" title="' + esc(t('sp.shell.ctx.meet')) + '">' + esc(m ? m.name : '') + '</span>';
   if (m && m.sessions.length > 1) {
-    h += '<label class="sr-only" for="selSess">Afsnit</label><select id="selSess" data-chg="session" class="ctx-sel">' +
+    h += '<label class="sr-only" for="selSess">' + esc(t('sp.shell.ctx.session')) + '</label><select id="selSess" data-chg="session" class="ctx-sel">' +
       m.sessions.map(function (x) { return '<option value="' + esc(x.id) + '"' + (s && x.id === s.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
-  } else if (m && m.sessions.length) h += '<span class="ctx-one" id="selSess" title="Afsnit">' + esc(m.sessions[0].name) + '</span>';
-  return h + '</div>' + (m && !m.sessions.length ? '<div class="note">Stævnet har ingen afsnit endnu. Hent startlister under Stævner.</div>' : '');
+  } else if (m && m.sessions.length) h += '<span class="ctx-one" id="selSess" title="' + esc(t('sp.shell.ctx.session')) + '">' + esc(m.sessions[0].name) + '</span>';
+  return h + '</div>' + (m && !m.sessions.length ? '<div class="note">' + esc(t('sp.shell.noSessions')) + '</div>' : '');
+}
+
+function errOf(o) { return o.errKey ? t(o.errKey) : o.error; }
+/* DA | EN-knapper (login, profil, rolle og kontomenu). Knapperne har faste id'er pr. sted, så fokus bevares ved gentegning. */
+var LANG_KEYS = { da: 'ss.lang.da', en: 'ss.lang.en' };
+function langSwitchHtml(where) {
+  var cur = SSI18n.getLang();
+  return '<div class="lang-sw" role="group" aria-label="' + esc(t('ss.lang.switch')) + '">' + SSI18n.LANGS.map(function (l) {
+    return '<button type="button" class="btn sm" id="lang-' + where + '-' + l + '" data-act="setLang" data-l="' + l + '" lang="' + l + '" aria-pressed="' + (cur === l) + '">' + esc(t(LANG_KEYS[l])) + '</button>';
+  }).join('') + '</div>';
+}
+function chooseLang(l) {
+  if (core.user && ui.screen !== 'login' && ui.screen !== 'boot') core.saveLang(l); else SSI18n.setLang(l);
 }
 
 function viewBoot() {
-  if (ui.bootError) return '<div class="card login"><h2>Kunne ikke starte</h2><div class="err">' + esc(ui.bootError) + '</div><button class="btn primary" id="btnRetry" data-act="bootRetry">Prøv igen</button></div>';
-  return '<div class="card login"><p class="muted">Indlæser…</p></div>';
+  if (ui.bootError) return '<div class="card login">' + langSwitchHtml('boot') + '<h2>' + esc(t('sp.boot.failed')) + '</h2><div class="err">' + esc(ui.bootErrKey ? t(ui.bootErrKey) : ui.bootError) + '</div><button class="btn primary" id="btnRetry" data-act="bootRetry">' + esc(t('sp.boot.retry')) + '</button></div>';
+  return '<div class="card login"><p class="muted">' + esc(t('sp.boot.loading')) + '</p></div>';
 }
 function viewLogin() {
   var l = ui.login, h = '';
-  if (l.step === 'email') h += '<div class="card login teaser"><h2>Stævneplan</h2><p>Din plan for svømmestævnet: markér dine svømmere, følg med i hvornår de skal i vandet, og få styr på tiderne – også uden net i hallen.</p></div>';
-  h += '<div class="card login"><h2>Log ind</h2>';
+  if (l.step === 'email') h += '<div class="card login teaser">' + langSwitchHtml('login') + '<h2>' + esc(t('sp.shell.brand')) + '</h2><p>' + esc(t('sp.login.teaser')) + '</p></div>';
+  h += '<div class="card login">' + (l.step === 'email' ? '' : langSwitchHtml('login')) + '<h2>' + esc(t('sp.login.title')) + '</h2>';
   if (l.step === 'email') {
-    h += '<p class="muted" style="margin-top:6px">Skriv din e-mail, så sender vi en 6-cifret kode. Du behøver ingen adgangskode.</p>' +
-      '<form data-form="loginEmail" novalidate><div class="field"><label for="loginEmail">E-mail</label>' +
+    h += '<p class="muted" style="margin-top:6px">' + esc(t('sp.login.emailHelp')) + '</p>' +
+      '<form data-form="loginEmail" novalidate><div class="field"><label for="loginEmail">' + esc(t('sp.login.email')) + '</label>' +
       '<input type="email" id="loginEmail" data-input="loginEmail" autocomplete="email" inputmode="email" autocapitalize="off" value="' + esc(l.email) + '"' + (l.busy ? ' disabled' : '') + '></div>' +
-      (l.error ? '<div class="err">' + esc(l.error) + '</div>' : '') +
-      '<button class="btn primary wide" id="btnSendCode" type="submit"' + (l.busy ? ' disabled' : '') + '>' + (l.busy ? 'Sender…' : 'Send kode') + '</button></form>';
+      (l.error ? '<div class="err">' + esc(errOf(l)) + '</div>' : '') +
+      '<button class="btn primary wide" id="btnSendCode" type="submit"' + (l.busy ? ' disabled' : '') + '>' + esc(l.busy ? t('sp.login.sending') : t('sp.login.sendCode')) + '</button></form>';
   } else {
-    h += '<p class="muted" style="margin-top:6px">Vi har sendt en kode til <b class="ow">' + esc(l.email) + '</b>. Den gælder i 15 minutter.</p>';
-    if (l.devCode) h += '<div class="note" id="devNote"><b>Udviklingstilstand:</b> koden er <b>' + esc(l.devCode) + '</b></div>';
-    h += '<form data-form="loginCode" novalidate><div class="field"><label for="loginCode">Kode</label>' +
+    h += '<p class="muted" style="margin-top:6px">' + t('sp.login.codeSent', { email: '<b class="ow">' + esc(l.email) + '</b>' }) + '</p>';
+    if (l.devCode) h += '<div class="note" id="devNote">' + t('sp.login.devNote', { code: '<b>' + esc(l.devCode) + '</b>' }) + '</div>';
+    h += '<form data-form="loginCode" novalidate><div class="field"><label for="loginCode">' + esc(t('sp.login.code')) + '</label>' +
       '<input type="text" class="code-in" id="loginCode" data-input="loginCode" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6" value="' + esc(l.code) + '"' + (l.busy ? ' disabled' : '') + '></div>' +
-      (l.error ? '<div class="err">' + esc(l.error) + '</div>' : '') +
-      '<button class="btn primary wide" id="btnLogin" type="submit"' + (l.busy ? ' disabled' : '') + '>' + (l.busy ? 'Logger ind…' : 'Log ind') + '</button></form>' +
-      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="btnResend" data-act="loginResend"' + (l.busy ? ' disabled' : '') + '>Send ny kode</button>' +
-      '<button class="btn ghost" id="btnChangeEmail" data-act="loginBack"' + (l.busy ? ' disabled' : '') + '>Skift e-mail</button></div>';
+      (l.error ? '<div class="err">' + esc(errOf(l)) + '</div>' : '') +
+      '<button class="btn primary wide" id="btnLogin" type="submit"' + (l.busy ? ' disabled' : '') + '>' + esc(l.busy ? t('sp.login.loggingIn') : t('sp.login.title')) + '</button></form>' +
+      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="btnResend" data-act="loginResend"' + (l.busy ? ' disabled' : '') + '>' + esc(t('sp.login.resend')) + '</button>' +
+      '<button class="btn ghost" id="btnChangeEmail" data-act="loginBack"' + (l.busy ? ' disabled' : '') + '>' + esc(t('sp.login.changeEmail')) + '</button></div>';
   }
   return h + '</div>';
 }
 function viewProfile() {
   var p = ui.profile;
-  return '<div class="card login"><h2>Din profil</h2><p class="muted" style="margin-top:6px">Fortæl os, hvem du er. E-mail: ' + esc(core.user ? core.user.email : '') + '</p>' +
-    '<form data-form="profile" novalidate><div class="field"><label for="profName">Navn</label><input type="text" id="profName" data-input="profName" autocomplete="name" value="' + esc(p.name) + '"></div>' +
-    '<div class="field"><label for="profClub">Svømmeklub</label><input type="text" id="profClub" data-input="profClub" autocomplete="organization" value="' + esc(p.club) + '"></div>' +
-    (p.error ? '<div class="err">' + esc(p.error) + '</div>' : '') +
-    '<button class="btn primary wide" id="btnSaveProfile" type="submit"' + (p.busy ? ' disabled' : '') + '>' + (p.busy ? 'Gemmer…' : 'Gem') + '</button></form></div>';
+  return '<div class="card login">' + langSwitchHtml('profile') + '<h2>' + esc(t('sp.profile.title')) + '</h2><p class="muted" style="margin-top:6px">' + esc(t('sp.profile.intro', { email: core.user ? core.user.email : '' })) + '</p>' +
+    '<form data-form="profile" novalidate><div class="field"><label for="profName">' + esc(t('sp.profile.name')) + '</label><input type="text" id="profName" data-input="profName" autocomplete="name" value="' + esc(p.name) + '"></div>' +
+    '<div class="field"><label for="profClub">' + esc(t('sp.profile.club')) + '</label><input type="text" id="profClub" data-input="profClub" autocomplete="organization" value="' + esc(p.club) + '"></div>' +
+    (p.error ? '<div class="err">' + esc(errOf(p)) + '</div>' : '') +
+    '<button class="btn primary wide" id="btnSaveProfile" type="submit"' + (p.busy ? ' disabled' : '') + '>' + esc(p.busy ? t('sp.profile.saving') : t('sp.profile.save')) + '</button></form></div>';
 }
 function roleButtons(cur, act) {
-  return '<div class="roles"><button class="role-b" data-act="' + act + '" data-role="parent" aria-pressed="' + (cur === 'parent') + '"><b>Forælder / holdleder</b><span>Følg dine svømmere og hold, og se hvornår de skal i vandet.</span></button>' +
-    '<button class="role-b" data-act="' + act + '" data-role="coach" aria-pressed="' + (cur === 'coach') + '"><b>Træner</b><span>Som forælder, plus raceplaner for svømmerne.</span></button></div>';
+  return '<div class="roles"><button class="role-b" data-act="' + act + '" data-role="parent" aria-pressed="' + (cur === 'parent') + '"><b>' + esc(t('sp.role.parent')) + '</b><span>' + esc(t('sp.role.parentDesc')) + '</span></button>' +
+    '<button class="role-b" data-act="' + act + '" data-role="coach" aria-pressed="' + (cur === 'coach') + '"><b>' + esc(t('sp.role.coach')) + '</b><span>' + esc(t('sp.role.coachDesc')) + '</span></button></div>';
 }
 function viewRole() {
   var r = ui.role;
-  return '<div class="card login"><h2>Hvordan bruger du Stævneplan?</h2><p class="muted" style="margin-top:6px">Du kan altid skifte under Indstillinger.</p>' +
-    roleButtons(null, 'chooseRole') + (r.busy ? '<p class="muted">Gemmer…</p>' : '') + (r.error ? '<div class="err">' + esc(r.error) + '</div>' : '') + '</div>';
+  return '<div class="card login">' + langSwitchHtml('role') + '<h2>' + esc(t('sp.role.title')) + '</h2><p class="muted" style="margin-top:6px">' + esc(t('sp.role.change')) + '</p>' +
+    roleButtons(null, 'chooseRole') + (r.busy ? '<p class="muted">' + esc(t('sp.role.saving')) + '</p>' : '') + (r.error ? '<div class="err">' + esc(r.error) + '</div>' : '') + '</div>';
 }
 function viewSettings() {
-  var s = ui.set;
-  return '<section class="card" id="settingsCard"><h2>Indstillinger</h2><p class="small muted" style="margin-top:4px">E-mail: <span class="ow">' + esc(core.user.email) + '</span></p>' +
-    '<form data-form="settings" novalidate><div class="field" style="margin-top:10px"><label for="setName">Navn</label><input type="text" id="setName" data-input="setName" autocomplete="name" value="' + esc(s.name) + '"></div>' +
-    '<div class="field"><label for="setClub">Svømmeklub</label><input type="text" id="setClub" data-input="setClub" autocomplete="organization" value="' + esc(s.club) + '"></div>' +
-    '<div class="lbl" style="margin-bottom:4px">Rolle</div>' + roleButtons(s.role, 'setRole') +
-    (s.error ? '<div class="err">' + esc(s.error) + '</div>' : '') + (s.saved ? '<div class="note ok" id="setSaved">Gemt.</div>' : '') +
-    '<button class="btn primary" id="btnSaveSettings" type="submit"' + (s.busy ? ' disabled' : '') + '>' + (s.busy ? 'Gemmer…' : 'Gem') + '</button></form></section>' +
-    '<section class="card"><h2>Konto</h2><p class="small muted" style="margin:4px 0 8px">' + (SP.unsynced() ? SP.unsynced() + ' ændringer er endnu ikke sendt til serveren.' : 'Alt er synkroniseret.') + '</p>' +
-    '<button class="btn" id="btnLogout2" data-act="logout">Log ud</button></section>';
+  var s = ui.set, un = SP.unsynced();
+  return '<section class="card" id="settingsCard"><h2>' + esc(t('sp.settings.title')) + '</h2><p class="small muted" style="margin-top:4px">' + esc(t('sp.settings.emailLabel')) + ' <span class="ow">' + esc(core.user.email) + '</span></p>' +
+    '<form data-form="settings" novalidate><div class="field" style="margin-top:10px"><label for="setName">' + esc(t('sp.profile.name')) + '</label><input type="text" id="setName" data-input="setName" autocomplete="name" value="' + esc(s.name) + '"></div>' +
+    '<div class="field"><label for="setClub">' + esc(t('sp.profile.club')) + '</label><input type="text" id="setClub" data-input="setClub" autocomplete="organization" value="' + esc(s.club) + '"></div>' +
+    '<div class="lbl" style="margin-bottom:4px">' + esc(t('sp.settings.role')) + '</div>' + roleButtons(s.role, 'setRole') +
+    '<div class="lbl" style="margin-bottom:4px">' + esc(t('ss.lang.label')) + '</div>' + langSwitchHtml('set') +
+    (s.error ? '<div class="err">' + esc(errOf(s)) + '</div>' : '') + (s.saved ? '<div class="note ok" id="setSaved">' + esc(t('sp.settings.saved')) + '</div>' : '') +
+    '<button class="btn primary" id="btnSaveSettings" type="submit"' + (s.busy ? ' disabled' : '') + '>' + esc(s.busy ? t('sp.profile.saving') : t('sp.profile.save')) + '</button></form></section>' +
+    '<section class="card"><h2>' + esc(t('sp.settings.account')) + '</h2><p class="small muted" style="margin:4px 0 8px">' + esc(un ? tn('sp.settings.unsynced', un) : t('sp.settings.allSynced')) + '</p>' +
+    '<button class="btn" id="btnLogout2" data-act="logout">' + esc(t('sp.acct.logout')) + '</button></section>';
 }
 
 /* ---------- hændelser ---------- */
@@ -393,8 +422,9 @@ function doAct(el, ev) {
     case 'logoutGo': doLogout(); return;
     case 'logoutCancel': ui.logoutAsk = false; renderAcct(); return;
     case 'bootRetry': boot(); return;
+    case 'setLang': chooseLang(el.dataset.l); return;
     case 'loginResend': loginRequest(ui.login.email); return;
-    case 'loginBack': ui.login.step = 'email'; ui.login.error = ''; ui.login.devCode = ''; renderView(); return;
+    case 'loginBack': ui.login.step = 'email'; ui.login.error = ''; ui.login.errKey = ''; ui.login.devCode = ''; renderView(); return;
     case 'offset': {
       var d = parseInt(el.dataset.d, 10);
       SP.setOffset(d === 0 ? 0 : SP.offsetMin() + d);
@@ -415,11 +445,11 @@ document.addEventListener('submit', function (e) {
   e.preventDefault();
   if (k === 'loginEmail') {
     var em = (ui.login.email || '').trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(em)) { ui.login.error = 'Skriv en gyldig e-mail.'; renderView(); return; }
+    if (!/^\S+@\S+\.\S+$/.test(em)) { ui.login.error = t('sp.login.badEmail'); ui.login.errKey = 'sp.login.badEmail'; renderView(); return; }
     loginRequest(em);
   } else if (k === 'loginCode') {
     var c = (ui.login.code || '').replace(/\D/g, '');
-    if (c.length !== 6) { ui.login.error = 'Koden har 6 cifre.'; renderView(); return; }
+    if (c.length !== 6) { ui.login.error = t('sp.login.badCode'); ui.login.errKey = 'sp.login.badCode'; renderView(); return; }
     loginVerify(c);
   } else if (k === 'profile') saveProfile();
   else if (k === 'settings') saveSettings();
@@ -443,6 +473,7 @@ document.addEventListener('change', function (e) {
 });
 window.addEventListener('online', function () { updateChip(); core.flush(); core.refreshMeets(true); core.pollChanges(); syncDocs(); });
 window.addEventListener('offline', updateChip);
+SSI18n.onChange(function () { renderAll(); });   /* sprogskifte: gentegn uden genindlæsning (formularfelter ligger i ui-tilstanden) */
 document.addEventListener('visibilitychange', function () { if (!document.hidden) syncDocs(); });
 setInterval(function () { if (!document.hidden && ui.screen === 'app' && navigator.onLine) { docs.flush(); pullDocs(); } }, 10000);
 core.installTimers();

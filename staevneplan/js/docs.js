@@ -8,6 +8,13 @@
 (function (root) {
 'use strict';
 
+/* t(): ordbog i js/lang.js via SSI18n; uden SSI18n (node-test) dansk reserve */
+var FB = { 'sp.docs.badId': 'Ugyldigt dokument-id', 'sp.docs.saveFail': 'Kunne ikke gemme dine valg: {msg}', 'sp.docs.errFallback': 'fejl' };
+function t(k, v) {
+  var i = root.SSI18n;
+  if (i) return i.t(k, v);
+  return String(Object.prototype.hasOwnProperty.call(FB, k) ? FB[k] : k).replace(/\{(\w+)\}/g, function (m, x) { return v && v[x] != null ? String(v[x]) : m; });
+}
 var ID_RE = /^[A-Za-z0-9:_\-.]{1,120}$/;
 var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -157,14 +164,14 @@ function create(opts) {
     d.flush();
   }
   d.setMany = function (mid, id, vals) {
-    if (!validId(id)) throw new Error('Ugyldigt dokument-id');
-    var t = now(), f = {};
-    Object.keys(vals).forEach(function (k) { f[k] = { v: vals[k], t: t }; });
+    if (!validId(id)) throw new Error(t('sp.docs.badId'));
+    var ts = now(), f = {};
+    Object.keys(vals).forEach(function (k) { f[k] = { v: vals[k], t: ts }; });
     apply(mid, id, f);
   };
   d.set = function (mid, id, field, value) { var o = {}; o[field] = value; d.setMany(mid, id, o); };
   d.remove = function (mid, id) {
-    if (!validId(id)) throw new Error('Ugyldigt dokument-id');
+    if (!validId(id)) throw new Error(t('sp.docs.badId'));
     apply(mid, id, { _deleted: { v: true, t: now() } });
   };
 
@@ -191,7 +198,7 @@ function create(opts) {
               clearTimeout(retry); retry = setTimeout(d.flush, 15000); return;
             }
             /* 400/403/404/413: serveren afviser det for altid (fx stævnet er slettet) -> drop og meld */
-            F.err = true; onError('Kunne ikke gemme dine valg: ' + ((e && e.message) || 'fejl'));
+            F.err = true; onError(t('sp.docs.saveFail', { msg: (e && e.message) || t('sp.docs.errFallback') }));
             delete P[mid][id];
             if (!Object.keys(P[mid]).length) delete P[mid];
             saveQ();

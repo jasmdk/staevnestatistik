@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stævneplan</title>
-<meta name="description" content="Din plan for svømmestævnet: følg dine svømmere og se hvornår de skal i vandet">
+<title data-i18n="sp.shell.title">Stævneplan</title>
+<meta name="description" data-i18n-content="sp.shell.desc" content="Din plan for svømmestævnet: følg dine svømmere og se hvornår de skal i vandet">
 <meta name="theme-color" content="#0f766e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Stævneplan">
+<meta name="apple-mobile-web-app-title" data-i18n-content="sp.shell.title" content="Stævneplan">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
@@ -24,23 +24,27 @@
 <div class="wrap" id="app">
   <header class="top">
     <div class="top-row">
-      <div class="brand"><span class="brand-t">Stævneplan</span><span class="brand-m" id="brandMeet"></span></div>
+      <div class="brand"><span class="brand-t" data-i18n="sp.shell.brand">Stævneplan</span><span class="brand-m" id="brandMeet"></span></div>
       <div class="top-right">
         <span class="chip" id="syncChip" role="status">Offline</span>
         <div class="acct" id="acct">
-          <button class="btn acct-btn" id="btnAcct" data-act="acctMenu" aria-haspopup="true" aria-expanded="false" aria-label="Konto"><span id="acctInit">?</span></button>
+          <button class="btn acct-btn" id="btnAcct" data-act="acctMenu" aria-haspopup="true" aria-expanded="false" data-i18n-aria="sp.shell.account" aria-label="Konto"><span id="acctInit">?</span></button>
           <div class="menu" id="acctMenu" hidden></div>
         </div>
       </div>
     </div>
-    <div class="offset-bar" id="offsetBar" role="group" aria-label="Tidsforskydning" hidden></div>
-    <nav class="tabs" id="tabs" role="tablist" aria-label="Faner"></nav>
+    <div class="offset-bar" id="offsetBar" role="group" data-i18n-aria="sp.shell.offsetBar" aria-label="Tidsforskydning" hidden></div>
+    <nav class="tabs" id="tabs" role="tablist" data-i18n-aria="sp.shell.tabs" aria-label="Faner"></nav>
   </header>
   <div class="toast" id="toastRoot" aria-live="polite"></div>
   <main id="view"></main>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="../ss-shared/js/i18n.js"></script>
+<script src="../ss-shared/js/lang-shared.js"></script>
+<script src="js/lang.js"></script>
+<script src="js/lang-views.js"></script>
 <script src="../ss-shared/js/util.js"></script>
 <script src="../ss-shared/js/schedule.js"></script>
 <script src="../ss-shared/js/startlist.js"></script>

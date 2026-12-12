@@ -8,6 +8,9 @@ function esc(s) {
   });
 }
 
+var I18N = window.SSI18n || { getLang: function () { return 'da'; }, t: function (k) { return k; }, dict: null };
+function t(k, v) { return I18N.t(k, v); }
+
 var GROUPS = ["Start", "Fri", "Ryg", "Bryst", "Butterfly", "Medley", "Svømning", "Holdkap", "Udstyr", "Stævnereglement"];
 /* Kilde: 'DQ-koder WA svømmeregler.docx' (World Aquatics + DSU Supplerende Stævnereglement aug. 2026). area = 'Område' fra dokumentet. */
 var DQ_CODES = [
@@ -128,7 +131,7 @@ function barChart(W, cats, series, stacked, label) {
   var H = 240, ml = 30, mr = 8, mt = 16, mb = 34, pw = W - ml - mr, ph = H - mt - mb, n = cats.length;
   var maxV = 0;
   cats.forEach(function (_, i) {
-    if (stacked) { var t = 0; series.forEach(function (s) { t += s.vals[i]; }); maxV = Math.max(maxV, t); }
+    if (stacked) { var tot = 0; series.forEach(function (s) { tot += s.vals[i]; }); maxV = Math.max(maxV, tot); }
     else series.forEach(function (s) { maxV = Math.max(maxV, s.vals[i]); });
   });
   var sc = niceScale(maxV);
@@ -184,77 +187,109 @@ function normStat(s) {
   return o;
 }
 /* o = { st, per:[stat per afsnit], cats:[afsnitsnavne], el:bool, width:px, scopeLabel: afsnitsnavn når kun ét afsnit vises } */
-function pct(n, d) { return d > 0 ? (n / d * 100).toFixed(1).replace('.', ',') + ' %' : '–'; }
+function pct(n, d) { return d > 0 ? (n / d * 100).toFixed(1).replace('.', I18N.getLang() === 'en' ? '.' : ',') + ' %' : '–'; }
 function statsBody(o) {
   var st = normStat(o.st), el = !!o.el;
   var h = '<div class="tiles">' +
-    '<div class="tile" style="border-left-color:var(--accent)"><b>' + st.starts + '</b><span>Starter</span><small>Individuelle ' + st.startInd + ' · Holdkap ' + st.startRelay + '</small></div>' +
-    '<div class="tile" style="border-left-color:var(--dsq)"><b>' + st.DSQ + '</b><span>DSQ</span><small>' + pct(st.DSQ, st.starts) + ' af starter · D ' + st.gender.Damer + ' · H ' + st.gender.Herrer + ' · Mix ' + st.gender.Mix + '</small></div>' +
+    '<div class="tile" style="border-left-color:var(--accent)"><b>' + st.starts + '</b><span>' + esc(t('pub.st.starts')) + '</span><small>' + esc(t('pub.st.indiv_relay', { a: st.startInd, b: st.startRelay })) + '</small></div>' +
+    '<div class="tile" style="border-left-color:var(--dsq)"><b>' + st.DSQ + '</b><span>DSQ</span><small>' + esc(t('pub.st.dsq_share', { pct: pct(st.DSQ, st.starts), d: st.gender.Damer, h: st.gender.Herrer, m: st.gender.Mix })) + '</small></div>' +
     '<div class="tile" style="border-left-color:var(--dns)"><b>' + st.DNS + '</b><span>DNS</span></div>';
   if (el) {
     /* Spot-on, under 0,1 s og over 0,3 s vises også som andel af de målte afvigelser */
-    var meas = st.SPOTON + st.UNDER01 + st.OVER03, share = function (n) { return '<small>' + pct(n, meas) + ' af målte</small>'; };
-    h += '<div class="tile" style="border-left-color:var(--c-backup)"><b>' + st.BACKUP + '</b><span>Backuptid brugt</span><small>Pladetid ' + st.backupPlade + ' · Andet ' + st.backupAndet + '</small></div>' +
-      '<div class="tile" style="border-left-color:var(--c-nobackup)"><b>' + st.NOBACKUP + '</b><span>Manglende backuptid</span></div>' +
-      '<div class="tile" style="border-left-color:var(--c-spot)"><b>' + st.SPOTON + '</b><span>Spot-on</span>' + share(st.SPOTON) + '</div>' +
-      '<div class="tile" style="border-left-color:var(--c-under)"><b>' + st.UNDER01 + '</b><span>Under 0,1 s</span>' + share(st.UNDER01) + '</div>' +
-      '<div class="tile" style="border-left-color:var(--c-over)"><b>' + st.OVER03 + '</b><span>&gt;0,3 s afvigelse</span>' + share(st.OVER03) + '</div>';
+    var meas = st.SPOTON + st.UNDER01 + st.OVER03, share = function (n) { return '<small>' + esc(t('pub.st.of_measured', { pct: pct(n, meas) })) + '</small>'; };
+    h += '<div class="tile" style="border-left-color:var(--c-backup)"><b>' + st.BACKUP + '</b><span>' + esc(t('pub.st.backup_used')) + '</span><small>' + esc(t('pub.st.backup_detail', { a: st.backupPlade, b: st.backupAndet })) + '</small></div>' +
+      '<div class="tile" style="border-left-color:var(--c-nobackup)"><b>' + st.NOBACKUP + '</b><span>' + esc(t('pub.st.backup_missing')) + '</span></div>' +
+      '<div class="tile" style="border-left-color:var(--c-spot)"><b>' + st.SPOTON + '</b><span>' + esc(t('pub.st.spoton')) + '</span>' + share(st.SPOTON) + '</div>' +
+      '<div class="tile" style="border-left-color:var(--c-under)"><b>' + st.UNDER01 + '</b><span>' + esc(t('pub.st.under01')) + '</span>' + share(st.UNDER01) + '</div>' +
+      '<div class="tile" style="border-left-color:var(--c-over)"><b>' + st.OVER03 + '</b><span>' + esc(t('pub.st.over03')) + '</span>' + share(st.OVER03) + '</div>';
   }
   h += '</div>';
   var per = (o.per || []).map(normStat), cats = o.cats || [];
   /* Starter: tabel på bred skærm, kompakte kort pr. afsnit på mobil (CSS skifter) */
+  var totalLbl = t('pub.st.total');
   var rows = o.scopeLabel ? [{ label: o.scopeLabel, p: st, sum: true }] :
-    (cats.length > 1 ? per.map(function (p, i) { return { label: cats[i], p: p }; }) : []).concat([{ label: cats.length > 1 ? 'I alt' : (cats[0] || 'I alt'), p: st, sum: true }]);
+    (cats.length > 1 ? per.map(function (p, i) { return { label: cats[i], p: p }; }) : []).concat([{ label: cats.length > 1 ? totalLbl : (cats[0] || totalLbl), p: st, sum: true }]);
   var hasRelay = st.entRelay > 0;
   var B = function (v, on) { return on ? '<b>' + v + '</b>' : String(v); };
-  var tbl = '<div class="tw start-tbl"><table><thead><tr><th class="l" rowspan="2">Afsnit</th><th class="grp" colspan="3">Individuelle</th>' +
-    (hasRelay ? '<th class="grp" colspan="3">Holdkap</th>' : '') + '<th class="grp" colspan="2">I alt</th></tr><tr>' +
-    '<th>Starter</th><th>DSQ</th><th>DSQ %</th>' + (hasRelay ? '<th>Starter</th><th>DSQ</th><th>DSQ %</th>' : '') + '<th>Starter</th><th>DNS</th></tr></thead><tbody>' +
+  var startsH = esc(t('pub.st.starts')), dsqPctH = esc(t('pub.st.dsq_pct'));
+  var tbl = '<div class="tw start-tbl"><table><thead><tr><th class="l" rowspan="2">' + esc(t('pub.st.session')) + '</th><th class="grp" colspan="3">' + esc(t('pub.st.individual')) + '</th>' +
+    (hasRelay ? '<th class="grp" colspan="3">' + esc(t('pub.st.relay')) + '</th>' : '') + '<th class="grp" colspan="2">' + esc(totalLbl) + '</th></tr><tr>' +
+    '<th>' + startsH + '</th><th>DSQ</th><th>' + dsqPctH + '</th>' + (hasRelay ? '<th>' + startsH + '</th><th>DSQ</th><th>' + dsqPctH + '</th>' : '') + '<th>' + startsH + '</th><th>DNS</th></tr></thead><tbody>' +
     rows.map(function (r) {
       var p = r.p, td = function (v) { return '<td>' + B(v, r.sum) + '</td>'; };
       return '<tr' + (r.sum && rows.length > 1 ? ' class="sum"' : '') + '><td class="l">' + B(esc(r.label), r.sum) + '</td>' + td(p.startInd) + td(p.dsqInd) + td(pct(p.dsqInd, p.startInd)) +
         (hasRelay ? td(p.startRelay) + td(p.dsqRelay) + td(pct(p.dsqRelay, p.startRelay)) : '') + td(p.starts) + td(p.DNS) + '</tr>';
     }).join('') + '</tbody></table></div>';
-  var line = function (label, n, d) { return '<div class="sl-line"><span>' + label + '</span><span><b>' + n + '</b> starter</span><span>' + d + ' DSQ · ' + pct(d, n) + '</span></div>'; };
+  var startsLc = esc(t('pub.st.starts_lc'));
+  var line = function (label, n, d) { return '<div class="sl-line"><span>' + esc(label) + '</span><span><b>' + n + '</b> ' + startsLc + '</span><span>' + d + ' DSQ · ' + pct(d, n) + '</span></div>'; };
   var cardsHtml = '<div class="start-cards">' + rows.map(function (r) {
     var p = r.p;
-    return '<div class="sl-item' + (r.sum && rows.length > 1 ? ' sum' : '') + '"><div class="sl-head"><b>' + esc(r.label) + '</b><span><b>' + p.starts + '</b> starter' + (p.DNS ? ' · ' + p.DNS + ' DNS' : '') + '</span></div>' +
-      line('Individuelle', p.startInd, p.dsqInd) + (hasRelay ? line('Holdkap', p.startRelay, p.dsqRelay) : '') + '</div>';
+    return '<div class="sl-item' + (r.sum && rows.length > 1 ? ' sum' : '') + '"><div class="sl-head"><b>' + esc(r.label) + '</b><span><b>' + p.starts + '</b> ' + startsLc + (p.DNS ? ' · ' + p.DNS + ' DNS' : '') + '</span></div>' +
+      line(t('pub.st.individual'), p.startInd, p.dsqInd) + (hasRelay ? line(t('pub.st.relay'), p.startRelay, p.dsqRelay) : '') + '</div>';
   }).join('') + '</div>';
-  h += '<div class="card"><h3>Starter</h3><p class="small muted" style="margin:4px 0 8px">Besatte baner på startlisten minus DNS. Et holdkaphold tæller som én start.</p>' + tbl + cardsHtml + '</div>';
+  h += '<div class="card"><h3>' + esc(t('pub.st.starts')) + '</h3><p class="small muted" style="margin:4px 0 8px">' + esc(t('pub.st.starts_note')) + '</p>' + tbl + cardsHtml + '</div>';
   var codes = Object.keys(st.byCode).sort(function (a, b) { return st.byCode[b].total - st.byCode[a].total || codeCmp(a, b); });
-  h += '<div class="card"><h3>DSQ pr. kode</h3>' + (codes.length ? '<div class="tw"><table><thead><tr><th>Kode</th><th class="l">Tekst</th><th>Damer</th><th>Herrer</th><th>Mix</th><th>I alt</th></tr></thead><tbody>' +
+  var wH = esc(t('pub.st.women')), mH = esc(t('pub.st.men')), xH = esc(t('pub.st.mix')), totH = esc(totalLbl);
+  h += '<div class="card"><h3>' + esc(t('pub.st.dsq_per_code')) + '</h3>' + (codes.length ? '<div class="tw"><table><thead><tr><th>' + esc(t('pub.st.code')) + '</th><th class="l">' + esc(t('pub.st.text')) + '</th><th>' + wH + '</th><th>' + mH + '</th><th>' + xH + '</th><th>' + totH + '</th></tr></thead><tbody>' +
     codes.map(function (c) {
       var b = st.byCode[c], d = DQ_BY_CODE[c];
-      return '<tr><td><b>' + esc(c) + '</b></td><td class="l small">' + esc(d ? d.text : '–') + '</td><td>' + b.Damer + '</td><td>' + b.Herrer + '</td><td>' + b.Mix + '</td><td><b>' + b.total + '</b></td></tr>';
-    }).join('') + '</tbody></table></div>' : '<p class="muted">Ingen DSQ registreret endnu.</p>') + '</div>';
-  var grps = Object.keys(st.byGroup).sort(function (a, b) { return st.byGroup[b].total - st.byGroup[a].total || a.localeCompare(b); });
-  h += '<div class="card"><h3>DSQ pr. regelområde</h3>' + (grps.length ? '<div class="tw"><table><thead><tr><th>Område</th><th>Damer</th><th>Herrer</th><th>Mix</th><th>I alt</th></tr></thead><tbody>' +
+      return '<tr><td><b>' + esc(c) + '</b></td><td class="l small">' + esc(d ? dqText(c) : '–') + '</td><td>' + b.Damer + '</td><td>' + b.Herrer + '</td><td>' + b.Mix + '</td><td><b>' + b.total + '</b></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted">' + esc(t('pub.st.none_yet')) + '</p>') + '</div>';
+  var grps = Object.keys(st.byGroup).sort(function (a, b) { return st.byGroup[b].total - st.byGroup[a].total || dqGroup(a).localeCompare(dqGroup(b)); });
+  h += '<div class="card"><h3>' + esc(t('pub.st.dsq_per_area')) + '</h3>' + (grps.length ? '<div class="tw"><table><thead><tr><th>' + esc(t('pub.st.area')) + '</th><th>' + wH + '</th><th>' + mH + '</th><th>' + xH + '</th><th>' + totH + '</th></tr></thead><tbody>' +
     grps.map(function (g) {
       var b = st.byGroup[g];
-      return '<tr><td><b>' + esc(g) + '</b></td><td>' + b.Damer + '</td><td>' + b.Herrer + '</td><td>' + b.Mix + '</td><td><b>' + b.total + '</b></td></tr>';
-    }).join('') + '</tbody></table></div>' : '<p class="muted">Ingen DSQ registreret endnu.</p>') + '</div>';
+      return '<tr><td><b>' + esc(dqGroup(g)) + '</b></td><td>' + b.Damer + '</td><td>' + b.Herrer + '</td><td>' + b.Mix + '</td><td><b>' + b.total + '</b></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted">' + esc(t('pub.st.none_yet')) + '</p>') + '</div>';
 
   if (cats.length) {
     var w = Math.max(260, Math.floor((o.width || 360) - 30));
     var series = [{ label: 'DSQ', color: 'var(--dsq)', vals: per.map(function (p) { return p.DSQ; }) },
                   { label: 'DNS', color: 'var(--dns)', vals: per.map(function (p) { return p.DNS; }) }];
     if (el) {
-      series.push({ label: 'Backuptid', color: 'var(--c-backup)', vals: per.map(function (p) { return p.BACKUP; }) });
-      series.push({ label: 'Manglende backuptid', color: 'var(--c-nobackup)', vals: per.map(function (p) { return p.NOBACKUP; }) });
-      series.push({ label: 'Spot-on', color: 'var(--c-spot)', vals: per.map(function (p) { return p.SPOTON; }) });
-      series.push({ label: 'Under 0,1 s', color: 'var(--c-under)', vals: per.map(function (p) { return p.UNDER01; }) });
-      series.push({ label: '>0,3 s', color: 'var(--c-over)', vals: per.map(function (p) { return p.OVER03; }) });
+      series.push({ label: t('pub.st.backup'), color: 'var(--c-backup)', vals: per.map(function (p) { return p.BACKUP; }) });
+      series.push({ label: t('pub.st.backup_missing'), color: 'var(--c-nobackup)', vals: per.map(function (p) { return p.NOBACKUP; }) });
+      series.push({ label: t('pub.st.spoton'), color: 'var(--c-spot)', vals: per.map(function (p) { return p.SPOTON; }) });
+      series.push({ label: t('pub.st.under01'), color: 'var(--c-under)', vals: per.map(function (p) { return p.UNDER01; }) });
+      series.push({ label: t('pub.st.over03_short'), color: 'var(--c-over)', vals: per.map(function (p) { return p.OVER03; }) });
     }
-    h += '<div class="card"><h3>Hændelser pr. afsnit</h3>' + legend(series) + barChart(w, cats, series, false, 'Søjlediagram: hændelser pr. afsnit') + '</div>';
-    var gs = [{ label: 'Damer', color: 'var(--g-d)', vals: per.map(function (p) { return p.gender.Damer; }) },
-              { label: 'Herrer', color: 'var(--g-h)', vals: per.map(function (p) { return p.gender.Herrer; }) },
-              { label: 'Mix', color: 'var(--g-m)', vals: per.map(function (p) { return p.gender.Mix; }) }];
-    h += '<div class="card"><h3>DSQ fordelt på køn pr. afsnit</h3>' + legend(gs) + barChart(w, cats, gs, false, 'Søjlediagram: DSQ fordelt på køn pr. afsnit, kønnene side om side') + '</div>';
+    h += '<div class="card"><h3>' + esc(t('pub.st.events_per_session')) + '</h3>' + legend(series) + barChart(w, cats, series, false, t('pub.st.chart_events')) + '</div>';
+    var gs = [{ label: t('pub.st.women'), color: 'var(--g-d)', vals: per.map(function (p) { return p.gender.Damer; }) },
+              { label: t('pub.st.men'), color: 'var(--g-h)', vals: per.map(function (p) { return p.gender.Herrer; }) },
+              { label: t('pub.st.mix'), color: 'var(--g-m)', vals: per.map(function (p) { return p.gender.Mix; }) }];
+    h += '<div class="card"><h3>' + esc(t('pub.st.dsq_gender_per_session')) + '</h3>' + legend(gs) + barChart(w, cats, gs, false, t('pub.st.chart_gender')) + '</div>';
   }
   return h;
 }
 
+/* ---- DSQ-katalog lokalisering. DQ_CODES holder de officielle koder og danske kilde-tekster; engelsk ligger i lang-dq.js ---- */
+/* i18n-dyn: dq.t. dq.g. dq.a. dq.k. */
+function dqLookup(key, fb) {
+  var d = I18N.dict && I18N.dict[I18N.getLang()];
+  return d && Object.prototype.hasOwnProperty.call(d, key) ? d[key] : fb;
+}
+function dqText(code) { var c = DQ_BY_CODE[code]; return c ? dqLookup('dq.t.' + code, c.text) : ''; }
+function dqGroup(g) { return g ? dqLookup('dq.g.' + g, g) : ''; }
+function dqArea(a) { return a ? dqLookup('dq.a.' + a, a) : ''; }
+/* Søgetekst for en kode: dansk altid, plus engelsk (tekst, søgeord, gruppe, område) når sproget er engelsk */
+function dqSearchText(c) {
+  var s = c.code + ' ' + c.group + ' ' + (c.area || '') + ' ' + c.text + ' ' + (c.kw || '');
+  if (I18N.getLang() === 'en') s += ' ' + dqGroup(c.group) + ' ' + dqArea(c.area) + ' ' + dqText(c.code) + ' ' + dqLookup('dq.k.' + c.code, '');
+  return s;
+}
+function DQ_KEYS() {
+  var ks = [], seenG = {}, seenA = {};
+  DQ_CODES.forEach(function (c) {
+    ks.push('dq.t.' + c.code);
+    if (c.kw) ks.push('dq.k.' + c.code);
+    if (!seenG[c.group]) { seenG[c.group] = 1; ks.push('dq.g.' + c.group); }
+    if (c.area && !seenA[c.area]) { seenA[c.area] = 1; ks.push('dq.a.' + c.area); }
+  });
+  ks.push('dq.g.Uden kode');
+  return ks;
+}
+
 window.SS = { esc: esc, codeCmp: codeCmp, GROUPS: GROUPS, DQ_CODES: DQ_CODES, DQ_BY_CODE: DQ_BY_CODE, legend: legend, niceScale: niceScale,
-              barChart: barChart, normStat: normStat, statsBody: statsBody };
+              barChart: barChart, normStat: normStat, statsBody: statsBody, pct: pct,
+              dqText: dqText, dqGroup: dqGroup, dqArea: dqArea, dqSearchText: dqSearchText, DQ_KEYS: DQ_KEYS };
 })();

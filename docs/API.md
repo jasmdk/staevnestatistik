@@ -90,7 +90,7 @@ Skemaet oprettes automatisk ved første API-kald, hvis `ss_users` ikke findes (`
 - Login: `POST /api/auth/request {email}` → sender 6-cifret kode (gyldig 15 min). Max 5 koder pr. e-mail pr. time og 20 pr. IP pr. time → `429`.
 - `POST /api/auth/verify {email, code}` → ved korrekt kode: opret bruger hvis ny (første bruger nogensinde → `is_admin=1`, i en transaktion med `SELECT ... FOR UPDATE`/lås, så to samtidige ikke begge bliver admin), forbind ventende invitationer (`ss_meet_access.email` → `user_id`), sæt `last_login_at`, opret auth-session og cookie. Max 5 forkerte forsøg pr. kode.
 - Cookie: navn `ss_auth`, værdi = tilfældigt 32-byte token (hex), `HttpOnly`, `SameSite=Lax`, `Secure` hvis HTTPS, `Path=<base_path>`, udløb `session_days`. Gemmes kun som sha256 i `ss_auth_sessions`.
-- CSRF: alle ikke-GET kald skal have header `X-SS: 1` (ellers `403`). Kombineret med SameSite og JSON-body er det nok.
+$0
 - `401 {error:"login_required"}` når der mangler/er udløbet session.
 
 ## 5. Svarformat
@@ -109,8 +109,8 @@ Alle stier er relative til `<base_path>/api/`. `{mid}` = meet-id, `{sid}` = afsn
 | POST | `auth/request` | `{email}` → `{ok:true}` (+ `devCode` når mail.mode='log') |
 | POST | `auth/verify` | `{email, code}` → `{user}` |
 | POST | `auth/logout` | → `{ok:true}` (sletter sessionen) |
-| GET | `me` | → `{user}` hvor `user = {id, email, name, club, isAdmin, needsProfile}` (`needsProfile` = navn eller klub mangler) |
-| PUT | `me` | `{name, club}` → `{user}` |
+| GET | `me` | → `{user}` hvor `user = {id, email, name, club, isAdmin, needsProfile, lang}` (`needsProfile` = navn eller klub mangler; `lang` = `"da"`, `"en"` eller `null`) |
+| PUT | `me` | `{name, club, lang?}` → `{user}`. `lang` er `"da"`, `"en"` eller `null` (andet → `400 bad_request`). Et kald med kun `{lang}` (uden `name`/`club`) ændrer kun sproget og kræver, at profilen allerede er udfyldt. |
 
 ### Stævner (kræver login; adgang = ejer eller række i `ss_meet_access` med `user_id`)
 | Metode | Sti | Body → Svar |
@@ -197,7 +197,7 @@ Stævneplan får aldrig registreringer. Routerens `full`- og `changes`-kald kør
 |---|---|---|
 | POST | `auth/request`, `auth/verify`, `auth/logout` | Som §6. Dev-tilstand (`mail.mode='log'`) giver `devCode` i svaret på `auth/request`. |
 | GET | `me` | → `{user}` med `user.app_role`: `"parent"`, `"coach"` eller `null` (ikke valgt endnu) |
-| PUT | `me` | `{name, club, app_role?}` → `{user}`. `name` og `club` er påkrævet (`400` ved tom). `app_role` skal være `parent` eller `coach`; `null` eller `""` fjerner rollen; udelades feltet, bevares rollen. Andet → `400`. |
+| PUT | `me` | `{name, club, app_role?, lang?}` → `{user}`. `lang` som i §6 (også `{lang}` alene). `name` og `club` er påkrævet (`400` ved tom). `app_role` skal være `parent` eller `coach`; `null` eller `""` fjerner rollen; udelades feltet, bevares rollen. Andet → `400`. |
 
 **Stævner** (kræver login og adgang: ejer eller række i `ss_meet_access` med `user_id`)
 | Metode | Sti | Body → Svar |

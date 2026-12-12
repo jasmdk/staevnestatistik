@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS `{p}users` (
   `club` VARCHAR(120) NOT NULL DEFAULT '',
   `is_admin` TINYINT(1) NOT NULL DEFAULT 0,
   `app_role` VARCHAR(10) NULL,
+  `lang` VARCHAR(5) NULL,
   `created_at` DATETIME NOT NULL,
   `last_login_at` DATETIME NULL,
   `last_seen_at` DATETIME NULL,

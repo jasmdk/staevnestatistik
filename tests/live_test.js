@@ -1,9 +1,13 @@
 /* Test af staevneplan/js/live-logic.js:  node tests/live_test.js  (opdigtede data) */
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
-var sb = { window: {} };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'ss-shared', 'js', 'schedule.js'), 'utf8'), sb, { filename: 'schedule.js' });
-var SS = sb.window.SSSchedule, L = require('../staevneplan/js/live-logic.js');
+var sb = {};
+sb.window = sb;
+vm.createContext(sb);
+['ss-shared/js/i18n.js', 'ss-shared/js/lang-shared.js', 'staevneplan/js/lang-views.js', 'ss-shared/js/schedule.js', 'staevneplan/js/live-logic.js'].forEach(function (rel) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'), sb, { filename: rel });
+});
+var SS = sb.SSSchedule, L = sb.SPLive;
 var fails = 0;
 function check(name, ok) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name); if (!ok) fails++; }
 

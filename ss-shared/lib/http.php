@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/i18n.php';
+
 /** Fejl der oversættes til JSON-svar med statuskode. */
 final class ApiError extends Exception
 {
@@ -12,7 +14,7 @@ final class ApiError extends Exception
 
 function fail(int $status, string $code, string $message, array $extra = []): never
 {
-    throw new ApiError($status, $code, $message, $extra);
+    throw new ApiError($status, $code, tr($message), $extra);
 }
 
 const SS_JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE;

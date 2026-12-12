@@ -42,6 +42,7 @@ function user_json(array $u): array
         'club' => $u['club'],
         'isAdmin' => (bool)$u['is_admin'],
         'app_role' => $u['app_role'] ?? null,
+        'lang' => $u['lang'] ?? null,
         'needsProfile' => trim((string)$u['name']) === '' || trim((string)$u['club']) === '',
     ];
 }
@@ -64,7 +65,9 @@ function h_auth_request(): never
         q('DELETE FROM {p}login_codes WHERE created_at < ?', [gmdate('Y-m-d H:i:s', time() - 86400)]);
         q('DELETE FROM {p}auth_sessions WHERE expires_at < ?', [now_dt()]);
     }
-    mail_login_code($email, $code);
+    // Mailens sprog: brugerens gemte sprog, ellers forespørgslens (X-SS-Lang)
+    $lang = q_val('SELECT lang FROM {p}users WHERE email = ?', [$email]);
+    mail_login_code($email, $code, is_string($lang) && lang_valid($lang) ? $lang : req_lang());
     $out = ['ok' => true];
     if ((cfg()['mail']['mode'] ?? 'log') === 'log') {
         $out['devCode'] = $code;
@@ -190,12 +193,27 @@ function h_me_put(): never
 {
     $u = require_user();
     $b = read_body();
+    $hasLang = property_exists($b, 'lang');
+    $lang = $hasLang ? $b->lang : null;
+    if ($hasLang && !lang_valid($lang)) {
+        fail(400, 'bad_request', 'lang skal være da, en eller null.');
+    }
+    // Kun sprog (uden navn/klub): ændrer kun lang, kræver at profilen allerede er udfyldt
+    $langOnly = $hasLang && !property_exists($b, 'name') && !property_exists($b, 'club')
+        && trim((string)$u['name']) !== '' && trim((string)$u['club']) !== '';
+    if ($langOnly) {
+        q('UPDATE {p}users SET lang = ? WHERE id = ?', [$lang, $u['id']]);
+        send_json(['user' => user_json(q_row('SELECT * FROM {p}users WHERE id = ?', [$u['id']]))]);
+    }
     $name = trim((string)($b->name ?? ''));
     $club = trim((string)($b->club ?? ''));
     if ($name === '' || $club === '') {
         fail(400, 'bad_request', 'Navn og klub skal udfyldes.');
     }
     q('UPDATE {p}users SET name = ?, club = ? WHERE id = ?', [mb_substr($name, 0, 120), mb_substr($club, 0, 120), $u['id']]);
+    if ($hasLang) {
+        q('UPDATE {p}users SET lang = ? WHERE id = ?', [$lang, $u['id']]);
+    }
     // Valgfri app-rolle (bruges af Stævneplan; Stævnestatistik sender den ikke). null/'' fjerner rollen.
     if (property_exists($b, 'app_role')) {
         $role = $b->app_role;

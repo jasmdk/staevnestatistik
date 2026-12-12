@@ -17,6 +17,8 @@
 (function () {
 'use strict';
 var U = window.SSUtil;
+function t(k, v) { return U.t(k, v); }
+function curLang() { return U.lang(); }
 
 function create(opts) {
   opts = opts || {};
@@ -132,7 +134,7 @@ function create(opts) {
     H.onAuthLost();
   }
   async function api(method, path, body) {
-    var opt = { method: method, credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } };
+    var opt = { method: method, credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json', 'X-SS-Lang': curLang() } };
     if (method !== 'GET') {
       opt.headers['X-SS'] = '1';
       opt.headers['Content-Type'] = 'application/json';
@@ -140,24 +142,24 @@ function create(opts) {
     }
     var res;
     try { res = await withTimeout(fetch(BASE + path, opt), 20000); }
-    catch (e) { F.netDown = true; status(); throw { net: true, message: 'Ingen forbindelse' }; }
+    catch (e) { F.netDown = true; status(); throw { net: true, message: t('ss.err.noconn') }; }
     F.netDown = false;
     var data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     if (res.ok) return data || {};
-    var err = { status: res.status, error: data && data.error, message: (data && data.message) || ('Fejl (' + res.status + ')'), data: data };
+    var err = { status: res.status, error: data && data.error, message: (data && data.message) || t('ss.err.http', { status: res.status }), data: data };
     if (res.status === 401 && path !== 'me' && path.indexOf('auth/') !== 0) authLostNow();
     throw err;
   }
   /* binær hentning (PDF'er): samme base og samme 401-håndtering */
   async function fetchBinary(path, timeoutMs) {
     var res;
-    try { res = await withTimeout(fetch(BASE + path, { credentials: 'same-origin', cache: 'no-store' }), timeoutMs || 60000); }
-    catch (e) { throw { net: true, message: 'Ingen forbindelse' }; }
+    try { res = await withTimeout(fetch(BASE + path, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-SS-Lang': curLang() } }), timeoutMs || 60000); }
+    catch (e) { throw { net: true, message: t('ss.err.noconn') }; }
     if (!res.ok) {
       var j = null; try { j = await res.json(); } catch (e) { j = null; }
       if (res.status === 401) authLostNow();
-      throw new Error((j && j.message) || ('Fejl (' + res.status + ')'));
+      throw new Error((j && j.message) || t('ss.err.http', { status: res.status }));
     }
     return await res.arrayBuffer();
   }
@@ -260,7 +262,7 @@ function create(opts) {
             /* håndteret af appen (fx el-tid afvist) */
           } else {
             F.syncErr = true;
-            H.onToast('Sync-fejl: ' + errMsg(e));
+            H.onToast(t('ss.sync.error', { msg: errMsg(e) }));
           }
         }
         var qi = S.queue.indexOf(key);
@@ -335,7 +337,7 @@ function create(opts) {
   async function loadFull(id) {
     var gen = uploadGen;
     var d = await api('GET', 'meets/' + id + '/full');
-    if (!d.meta) throw { message: 'Ugyldigt svar fra serveren' };
+    if (!d.meta) throw { message: t('ss.err.badresponse') };
     applyFull(id, d, gen);
   }
   async function pullMeets() {
@@ -414,7 +416,12 @@ function create(opts) {
   }
 
   /* ---------- login / profil / log ud (kun serverkald og brugerlager; visning er appens) ---------- */
-  function needUser(r) { if (!r.user) throw { message: 'Serveren svarede ikke som forventet.' }; return r.user; }
+  /* brugerens gemte sprog (profilen) vinder; er det null/fraværende, beholdes det nuværende (gemt/registreret) sprog */
+function needUser(r) {
+    if (!r.user) throw { message: t('ss.err.unexpected') };
+    if (r.user.lang === 'da' || r.user.lang === 'en') { if (window.SSI18n) window.SSI18n.setLang(r.user.lang); }
+    return r.user;
+  }
   /* returnerer true hvis brugeren er en anden end før (så appen skal indlæse lageret) */
   function setUser(u, offline) {
     var same = core.user && core.user.id === u.id;
@@ -454,9 +461,19 @@ function create(opts) {
   core.loginRequest = function (email) { return api('POST', 'auth/request', { email: email }); };
   core.loginVerify = async function (email, code) { return needUser(await api('POST', 'auth/verify', { email: email, code: code })); };
   core.saveProfile = async function (name, club) {
-    var u = needUser(await api('PUT', 'me', { name: name, club: club }));
+    var u = needUser(await api('PUT', 'me', { name: name, club: club, lang: curLang() }));
     core.user = u; persistUser();
     return u;
+  };
+  /* Skifter sprog (gemmes lokalt via SSI18n) og, hvis logget ind, i profilen. Netværksfejl sluges: {saved:false}. */
+  core.saveLang = async function (lang) {
+    if (window.SSI18n) window.SSI18n.setLang(lang);
+    if (!core.user) return { saved: false };
+    try {
+      var r = await api('PUT', 'me', { lang: lang });
+      if (r && r.user) { core.user.lang = r.user.lang || lang; persistUser(); }
+      return { saved: true };
+    } catch (e) { return { saved: false }; }
   };
   core.logout = function () { return api('POST', 'auth/logout', {}); };
   return core;

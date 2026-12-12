@@ -12,6 +12,10 @@ var FOCUS = ['focusPoints', 'focusEval'];   /* standard-fokuspunkter: valgte id'
 var CONTEXT = ['evNumber', 'evLabel', 'swimmerName', 'club', 'sessionId', 'distance', 'legs', 'birthYear', 'poolLength'];
 var MAX_HS = 3 * 3600 * 100;
 
+/* tekster slås op i ordbogen (lang-views.js) ved brug */
+function t(key, vars) { var I = root.SSI18n; return I ? I.t(key, vars) : key; }
+function loc() { var I = root.SSI18n; return I ? I.locale() : 'da-DK'; }
+
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
 /* "1:05,32" | "1:05.32" | "65.32" | "32,10" | "32" -> { ok, empty, hs, text }.  Tomt er gyldigt (empty:true). */
@@ -19,19 +23,20 @@ function parseTime(input) {
   var s = String(input == null ? '' : input).replace(/\s+/g, '');
   if (!s) return { ok: true, empty: true, hs: null, text: '' };
   var m = /^(?:(\d{1,3}):)?(\d{1,4})(?:[.,](\d{1,2}))?$/.exec(s);
-  if (!m) return { ok: false, error: 'Skriv tiden som fx 1:05,32 eller 32,10.' };
+  if (!m) return { ok: false, error: t('sp.race.err.format') };
   var min = m[1] == null ? null : parseInt(m[1], 10), sec = parseInt(m[2], 10), frac = m[3] == null ? 0 : parseInt((m[3] + '0').slice(0, 2), 10);
-  if (min != null && (sec > 59 || m[2].length > 2)) return { ok: false, error: 'Sekunderne skal være under 60, når der er minutter (fx 1:05,32).' };
+  if (min != null && (sec > 59 || m[2].length > 2)) return { ok: false, error: t('sp.race.err.seconds') };
   var hs = ((min || 0) * 60 + sec) * 100 + frac;
-  if (hs <= 0) return { ok: false, error: 'Tiden skal være større end nul.' };
-  if (hs > MAX_HS) return { ok: false, error: 'Tiden er urealistisk lang.' };
+  if (hs <= 0) return { ok: false, error: t('sp.race.err.zero') };
+  if (hs > MAX_HS) return { ok: false, error: t('sp.race.err.long') };
   return { ok: true, empty: false, hs: hs, text: fmtTime(hs) };
 }
 function fmtTime(hs) {
   if (hs == null || !isFinite(hs)) return '';
   hs = Math.round(Math.abs(hs));
   var m = Math.floor(hs / 6000), s = Math.floor((hs % 6000) / 100), c = hs % 100;
-  return m ? m + ':' + pad2(s) + ',' + pad2(c) : s + ',' + pad2(c);
+  var dec = root.SSI18n ? t('sp.race.decimal') : ',';
+  return m ? m + ':' + pad2(s) + dec + pad2(c) : s + dec + pad2(c);
 }
 /* fortegnsbehæftet forskel: "+0,40" / "−1,05" / "±0,00" */
 function fmtDiff(hs) {
@@ -103,10 +108,10 @@ function evalCount(v) { v = v || {}; return EVALS.filter(function (k) { return i
 function status(v) {
   v = v || {};
   var n = evalCount(v), tot = evalTotal(v), done = isFilled(v.actualTime) || isFilled(v.actualSplits);
-  if (n === tot) return 'Evalueret';
-  if (n > 0) return 'Evaluering ' + n + '/' + tot;
-  if (done) return 'Tid noteret';
-  return 'Ikke evalueret';
+  if (n === tot) return t('sp.race.status.done');
+  if (n > 0) return t('sp.race.status.progress', { n: n, total: tot });
+  if (done) return t('sp.race.status.timeNoted');
+  return t('sp.race.status.none');
 }
 
 /* ---- id'er og start-indeks ---- */
@@ -146,11 +151,11 @@ function groupBySwimmer(plans, swimmerKeyFn) {
   var by = {};
   plans.forEach(function (p) {
     var v = p.v || {}, k = swimmerKeyFn({ name: v.swimmerName || '', club: v.club || '' });
-    var g = by[k] || (by[k] = { key: k, name: v.swimmerName || '(ukendt)', club: v.club || '', plans: [] });
+    var g = by[k] || (by[k] = { key: k, name: v.swimmerName || t('sp.race.unknownSwimmer'), club: v.club || '', plans: [] });
     g.plans.push(p);
   });
   var out = Object.keys(by).map(function (k) { return by[k]; });
-  out.sort(function (a, b) { return a.name.localeCompare(b.name, 'da') || a.club.localeCompare(b.club, 'da'); });
+  out.sort(function (a, b) { return a.name.localeCompare(b.name, loc()) || a.club.localeCompare(b.club, loc()); });
   out.forEach(function (g) { g.plans.sort(function (a, b) { return (Number(a.v.evNumber) || 0) - (Number(b.v.evNumber) || 0); }); });
   return out;
 }

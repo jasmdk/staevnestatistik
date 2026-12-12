@@ -2,6 +2,27 @@
    ændringsrapport (fokus-svømmere først), raceplaner uden start og tids-begrænsning af den automatiske kontrol. Testes i tests/planupdate_test.js. */
 (function (root) {
 'use strict';
+/* t()/tn(): ordbog i js/lang.js via SSI18n. Uden SSI18n (node-test uden i18n.js) bruges den lille danske reserve herunder. */
+var FB = {
+  'sp.update.pos': 'heat {heat}, bane {lane}',
+  'sp.update.f.moved': 'Ny bane/heat: løb {ev}, fra {from} til {to}', 'sp.update.f.added': 'Ny start: løb {ev}, {pos}', 'sp.update.f.removed': 'Start fjernet: løb {ev}, var {pos}',
+  'sp.update.f.evAdded': 'Nyt løb {number} ({label}) med dine svømmere', 'sp.update.f.evRemoved': 'Løb {number} ({label}) er fjernet – dine svømmere er ikke længere med',
+  'sp.update.l.moved.one': '{n} start flyttet (heat/bane)', 'sp.update.l.moved.other': '{n} starter flyttet (heat/bane)',
+  'sp.update.l.added.one': '{n} start tilføjet', 'sp.update.l.added.other': '{n} starter tilføjet',
+  'sp.update.l.removed.one': '{n} start fjernet', 'sp.update.l.removed.other': '{n} starter fjernet',
+  'sp.update.l.evAdded.one': '{n} nyt løb: {list}', 'sp.update.l.evAdded.other': '{n} nye løb: {list}',
+  'sp.update.l.evRemoved.one': '{n} løb fjernet: {list}', 'sp.update.l.evRemoved.other': '{n} løb fjernet: {list}',
+  'sp.update.l.times.one': 'Starttider opdateret for {n} løb', 'sp.update.l.times.other': 'Starttider opdateret for {n} løb',
+  'sp.update.orphans.one': '{n} raceplan er nu uden start (de er gemt og slettes ikke)', 'sp.update.orphans.other': '{n} raceplaner er nu uden start (de er gemt og slettes ikke)',
+  'sp.update.news.added.one': 'Ny startliste: {names}', 'sp.update.news.added.other': '{n} nye startlister: {names}',
+  'sp.update.news.changed.one': 'Startlisten «{names}» er ændret', 'sp.update.news.changed.other': '{n} startlister er ændret: {names}'
+};
+function t(k, v) {
+  var i = root.SSI18n;
+  if (i) return i.t(k, v);
+  return String(Object.prototype.hasOwnProperty.call(FB, k) ? FB[k] : k).replace(/\{(\w+)\}/g, function (m, x) { return v && v[x] != null ? String(v[x]) : m; });
+}
+function tn(k, n, v) { var i = root.SSI18n; return i ? i.tn(k, n, v) : t(k + (n === 1 ? '.one' : '.other'), Object.assign({ n: n }, v || {})); }
 var WEEKDAY_RANK = { mandag: 0, tirsdag: 1, onsdag: 2, torsdag: 3, fredag: 4, 'lørdag': 5, 'søndag': 6 };
 var CHECK_EVERY_MS = 30 * 60 * 1000;
 
@@ -74,8 +95,8 @@ function changedKeys(oldFiles, d) {
 function newsText(n) {
   if (!n) return '';
   var parts = [];
-  if (n.added.length) parts.push((n.added.length === 1 ? 'Ny startliste' : n.added.length + ' nye startlister') + ': ' + n.added.join(', '));
-  if (n.changed.length) parts.push(n.changed.length === 1 ? 'Startlisten «' + n.changed[0] + '» er ændret' : n.changed.length + ' startlister er ændret: ' + n.changed.join(', '));
+  if (n.added.length) parts.push(tn('sp.update.news.added', n.added.length, { names: n.added.join(', ') }));
+  if (n.changed.length) parts.push(tn('sp.update.news.changed', n.changed.length, { names: n.changed.join(', ') }));
   return parts.join('. ') + ' (svømmetider.dk)';
 }
 /* Højst én kontrol pr. stævne pr. 30 min. */
@@ -106,8 +127,7 @@ function entryByKey(sessions, key) {
   });
   return hit;
 }
-function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
-function pos(t) { return 'heat ' + t.heat + ', bane ' + t.lane; }
+function pos(p) { return t('sp.update.pos', { heat: p.heat, lane: p.lane }); }
 /* changes = diffSession(gammelt, parsed, focusKeys). Returnerer { focus:[{kind,key,name,club,text}], lines:[…], orphans:n, empty:bool } */
 function buildReport(changes, opts) {
   opts = opts || {};
@@ -117,28 +137,28 @@ function buildReport(changes, opts) {
   function who(x) { var e = entryByKey(sess, x.key) || { name: x.name, club: x.club || '' }; return { name: e.name || x.name, club: e.club || '', entry: e }; }
   f.moved.forEach(function (x) {
     var w = who(x); focus.push({ kind: 'moved', key: x.key, name: w.name, club: w.club, entry: w.entry,
-      text: 'Ny bane/heat: løb ' + x.ev + ', fra ' + pos(x.from) + ' til ' + pos(x.to) });
+      text: t('sp.update.f.moved', { ev: x.ev, from: pos(x.from), to: pos(x.to) }) });
   });
   f.addedStarts.forEach(function (x) {
     var w = who(x); focus.push({ kind: 'added', key: x.key, name: w.name, club: w.club, entry: w.entry,
-      text: 'Ny start: løb ' + x.ev + ', ' + pos(x) });
+      text: t('sp.update.f.added', { ev: x.ev, pos: pos(x) }) });
   });
   f.removedStarts.forEach(function (x) {
     var w = who(x); focus.push({ kind: 'removed', key: x.key, name: w.name, club: w.club, entry: w.entry,
-      text: 'Start fjernet: løb ' + x.ev + ', var ' + pos(x) });
+      text: t('sp.update.f.removed', { ev: x.ev, pos: pos(x) }) });
   });
-  f.addedEvents.forEach(function (x) { focus.push({ kind: 'evAdded', key: null, name: '', club: '', entry: null, text: 'Nyt løb ' + x.number + ' (' + x.label + ') med dine svømmere' }); });
-  f.removedEvents.forEach(function (x) { focus.push({ kind: 'evRemoved', key: null, name: '', club: '', entry: null, text: 'Løb ' + x.number + ' (' + x.label + ') er fjernet – dine svømmere er ikke længere med' }); });
+  f.addedEvents.forEach(function (x) { focus.push({ kind: 'evAdded', key: null, name: '', club: '', entry: null, text: t('sp.update.f.evAdded', { number: x.number, label: x.label }) }); });
+  f.removedEvents.forEach(function (x) { focus.push({ kind: 'evRemoved', key: null, name: '', club: '', entry: null, text: t('sp.update.f.evRemoved', { number: x.number, label: x.label }) }); });
   var lines = [];
-  if (changes.moved.length) lines.push(plural(changes.moved.length, 'start flyttet', 'starter flyttet') + ' (heat/bane)');
-  if (changes.addedStarts.length) lines.push(plural(changes.addedStarts.length, 'start tilføjet', 'starter tilføjet'));
-  if (changes.removedStarts.length) lines.push(plural(changes.removedStarts.length, 'start fjernet', 'starter fjernet'));
-  if (changes.addedEvents.length) lines.push(plural(changes.addedEvents.length, 'nyt løb', 'nye løb') + ': ' + changes.addedEvents.map(function (e) { return e.number; }).join(', '));
-  if (changes.removedEvents.length) lines.push(plural(changes.removedEvents.length, 'løb fjernet', 'løb fjernet') + ': ' + changes.removedEvents.map(function (e) { return e.number; }).join(', '));
-  if (changes.timeChanges) lines.push('Starttider opdateret for ' + plural(changes.timeChanges, 'løb', 'løb'));
+  if (changes.moved.length) lines.push(tn('sp.update.l.moved', changes.moved.length));
+  if (changes.addedStarts.length) lines.push(tn('sp.update.l.added', changes.addedStarts.length));
+  if (changes.removedStarts.length) lines.push(tn('sp.update.l.removed', changes.removedStarts.length));
+  if (changes.addedEvents.length) lines.push(tn('sp.update.l.evAdded', changes.addedEvents.length, { list: changes.addedEvents.map(function (e) { return e.number; }).join(', ') }));
+  if (changes.removedEvents.length) lines.push(tn('sp.update.l.evRemoved', changes.removedEvents.length, { list: changes.removedEvents.map(function (e) { return e.number; }).join(', ') }));
+  if (changes.timeChanges) lines.push(tn('sp.update.l.times', changes.timeChanges));
   var orphans = opts.orphans || 0;
   return { focus: focus, lines: lines, orphans: orphans,
-           orphanText: orphans ? plural(orphans, 'raceplan er nu uden start', 'raceplaner er nu uden start') + ' (de er gemt og slettes ikke)' : '',
+           orphanText: orphans ? tn('sp.update.orphans', orphans) : '',
            empty: !focus.length && !lines.length && !orphans };
 }
 

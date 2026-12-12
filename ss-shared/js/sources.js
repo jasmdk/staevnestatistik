@@ -10,7 +10,7 @@ function get(id) { return reg[id] || null; }
 
 /* PDF -> tekstlinjer (items sorteres efter y, derefter x; sidetal markeres med =====PAGE=====) */
 async function extractPdfText(buf) {
-  if (!window.pdfjsLib) throw new Error('pdf.js kunne ikke indlæses');
+  if (!window.pdfjsLib) throw new Error(window.SSUtil ? window.SSUtil.t('ss.err.pdfjs') : 'pdf.js kunne ikke indlæses');
   var pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
   var out = [];
   for (var p = 1; p <= pdf.numPages; p++) {

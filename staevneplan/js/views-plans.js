@@ -2,18 +2,24 @@
    Data: bruger-dokumenter 'rp' (se raceplan.js). Forældre ser aldrig noget herfra (alt er bag SP.isCoach()). */
 (function () {
 'use strict';
-var SP = window.SP, esc = SP.esc, ui = SP.ui, docs = SP.docs, core = SP.core, RP = window.SPRaceplan, SL = window.SSStartlist, SS = window.SSSchedule, L = window.SPLive, D = window.SPDocs, FP = window.SPFocusPoints;
+var SP = window.SP, esc = SP.esc, ui = SP.ui, docs = SP.docs, core = SP.core, RP = window.SPRaceplan, SL = window.SSStartlist, SS = window.SSSchedule, L = window.SPLive, D = window.SPDocs, FP = window.SPFocusPoints, t = window.SSI18n.t, tn = window.SSI18n.tn;
 
-/* tekster til fokuspunkterne (samlet til senere oversættelse) */
-var FT = { head: 'Fokuspunkter', help: 'Vælg de 2–4 ting, du vil have fokus på i dette løb. Du kan stadig skrive frit i felterne nedenfor.', none: 'Ingen fokuspunkter valgt før løbet.',
-  evalHelp: 'Hvordan gik det med hvert fokuspunkt?', hist: 'Historik for ', rate: 'Vurdering: ',
+/* tekster slås op i ordbogen (lang-views.js) ved visning, så sprogskift virker uden genindlæsning */
+var FT = {
+  get head() { return t('sp.plans.fp.head'); }, get help() { return t('sp.plans.fp.help'); }, get none() { return t('sp.plans.fp.none'); },
+  get evalHelp() { return t('sp.plans.fp.evalHelp'); }, get rate() { return t('sp.plans.fp.rate'); },
   icons: { good: '👍', ok: '➖', bad: '👎' } };
 
-var LABELS = { targetTime: 'Måltid', splitsPlan: 'Mellemtider (pr. 50 m)', tempo: 'Tag- og tempoplan', start: 'Start', underwater: 'Undervandsfase', turns: 'Vendinger',
-  finish: 'Afslutning', notes: 'Generelle noter', actualTime: 'Opnået tid', actualSplits: 'Faktiske mellemtider (pr. 50 m)', evalStart: 'Evaluering: start',
-  evalUnderwater: 'Evaluering: undervandsfase', evalTurns: 'Evaluering: vendinger', evalFinish: 'Evaluering: afslutning', evalTempo: 'Evaluering: tag- og tempo', evalOverall: 'Samlet evaluering' };
-var HELP = { tempo: 'Fx hvor mange tag på banen, og hvilken fart der holdes hvornår.', start: 'Fx reaktion, afsæt og vinkel.', underwater: 'Fx antal kick og hvor langt ud.',
-  turns: 'Fx indsvømning, tilløb og afsæt.', finish: 'Fx sidste tag og berøring.' };
+var LABELS = {
+  get targetTime() { return t('sp.plans.f.targetTime'); }, get splitsPlan() { return t('sp.plans.f.splitsPlan'); }, get tempo() { return t('sp.plans.f.tempo'); },
+  get start() { return t('sp.plans.f.start'); }, get underwater() { return t('sp.plans.f.underwater'); }, get turns() { return t('sp.plans.f.turns'); },
+  get finish() { return t('sp.plans.f.finish'); }, get notes() { return t('sp.plans.f.notes'); }, get actualTime() { return t('sp.plans.f.actualTime'); },
+  get actualSplits() { return t('sp.plans.f.actualSplits'); }, get evalStart() { return t('sp.plans.f.evalStart'); }, get evalUnderwater() { return t('sp.plans.f.evalUnderwater'); },
+  get evalTurns() { return t('sp.plans.f.evalTurns'); }, get evalFinish() { return t('sp.plans.f.evalFinish'); }, get evalTempo() { return t('sp.plans.f.evalTempo'); },
+  get evalOverall() { return t('sp.plans.f.evalOverall'); } };
+var HELP = {
+  get tempo() { return t('sp.plans.h.tempo'); }, get start() { return t('sp.plans.h.start'); }, get underwater() { return t('sp.plans.h.underwater'); },
+  get turns() { return t('sp.plans.h.turns'); }, get finish() { return t('sp.plans.h.finish'); } };
 var TIME_GROUP = { targetTime: 'splitsPlan', actualTime: 'actualSplits' };
 
 ui.rp = null; ui.rpSw = null; ui.rpShared = null;
@@ -41,8 +47,8 @@ function findStart(evId, key) {
 function startBtn(entry, ev, cls) {
   if (!SP.isCoach()) return '';
   var has = hasPlan(planId(ev, entry));
-  return '<button class="btn sm rp-b' + (cls ? ' ' + cls : '') + (has ? ' has' : '') + '" data-act="rpOpen" data-ev="' + esc(ev.id) + '" data-sk="' + esc(sk(entry)) + '" aria-label="Raceplan for ' + esc(entry.name || '') + ', løb ' + esc(ev.number) + (has ? ' (findes)' : '') + '">' +
-    (has ? 'Raceplan ✓' : 'Raceplan') + '</button>';
+  return '<button class="btn sm rp-b' + (cls ? ' ' + cls : '') + (has ? ' has' : '') + '" data-act="rpOpen" data-ev="' + esc(ev.id) + '" data-sk="' + esc(sk(entry)) + '" aria-label="' + esc(has ? t('sp.plans.startAriaHas', { name: entry.name || '', no: ev.number }) : t('sp.plans.startAria', { name: entry.name || '', no: ev.number })) + '">' +
+    esc(has ? t('sp.plans.btnHas') : t('sp.plans.btn')) + '</button>';
 }
 SP.startActions = function (entry, ev) { return startBtn(entry, ev, ''); };
 SP.laneActions = function (entry, ev) { return startBtn(entry, ev, 'rp-ln'); };
@@ -50,7 +56,7 @@ SP.laneActions = function (entry, ev) { return startBtn(entry, ev, 'rp-ln'); };
 /* Svømmere: knap i rækken + liste over svømmerens starter i afsnittet */
 SP.swimmerPlansBtn = function (key, name) {
   if (!SP.isCoach()) return '';
-  return '<button class="btn sm rp-b rp-sw" data-act="rpSwToggle" data-sk="' + esc(key) + '" aria-expanded="' + (ui.rpSw === key) + '" aria-label="Raceplaner for ' + esc(name) + '">Plan</button>';
+  return '<button class="btn sm rp-b rp-sw" data-act="rpSwToggle" data-sk="' + esc(key) + '" aria-expanded="' + (ui.rpSw === key) + '" aria-label="' + esc(t('sp.plans.swAria', { name: name })) + '">' + esc(t('sp.plans.swBtn')) + '</button>';
 };
 SP.swimmerPlansList = function (key, entry) {
   if (!SP.isCoach() || ui.rpSw !== key) return '';
@@ -58,11 +64,11 @@ SP.swimmerPlansList = function (key, entry) {
   ((s && s.events) || []).forEach(function (ev) {
     (ev.entries || []).forEach(function (e) {
       if (sk(e) !== key) return;
-      rows += '<div class="rp-sl"><span class="grow">Løb ' + esc(ev.number) + ' · ' + esc(RP.evLabel(ev)) + (e.heat ? '<small> heat ' + e.heat + (e.lane != null ? ' · bane ' + esc(e.lane) : '') + '</small>' : '') + '</span>' + startBtn(e, ev, '') + '</div>';
+      rows += '<div class="rp-sl"><span class="grow">' + esc(t('sp.plans.race', { no: ev.number })) + ' · ' + esc(RP.evLabel(ev)) + (e.heat ? '<small> ' + esc(t('sp.plans.heat', { n: e.heat })) + (e.lane != null ? ' · ' + esc(t('sp.plans.lane', { n: e.lane })) : '') + '</small>' : '') + '</span>' + startBtn(e, ev, '') + '</div>';
     });
   });
   var hist = entry && SP.histBtn ? '<div class="rp-sl">' + SP.histBtn(entry.name, entry.club, entry.birthYear, '') + '</div>' : '';
-  return '<div class="rp-swl" id="rpSwl">' + hist + (rows || '<p class="small muted">Ingen starter i afsnittet.</p>') + '</div>';
+  return '<div class="rp-swl" id="rpSwl">' + hist + (rows || '<p class="small muted">' + esc(t('sp.plans.noStarts')) + '</p>') + '</div>';
 };
 SP.act.rpSwToggle = function (el) { ui.rpSw = ui.rpSw === el.dataset.sk ? null : el.dataset.sk; SP.renderView(); };
 
@@ -70,7 +76,7 @@ SP.act.rpSwToggle = function (el) { ui.rpSw = ui.rpSw === el.dataset.sk ? null :
 function ovl() {
   var o = document.getElementById('rpRoot');
   if (!o) {
-    o = document.createElement('div'); o.id = 'rpRoot'; o.className = 'rp-ov'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Raceplan');
+    o = document.createElement('div'); o.id = 'rpRoot'; o.className = 'rp-ov'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', t('sp.plans.dialogAria'));
     document.body.appendChild(o);
   }
   return o;
@@ -96,7 +102,7 @@ function openEditor(o) {
   var app = document.getElementById('app');
   if (app) { prevInert = !!app.inert; app.inert = true; }
   document.body.classList.add('rp-lock');
-  var root = ovl(); root.hidden = false; root.innerHTML = editorHtml();
+  var root = ovl(); root.setAttribute('aria-label', t('sp.plans.dialogAria')); root.hidden = false; root.innerHTML = editorHtml();
   root.scrollTop = 0;
   clearInterval(saveTimer); saveTimer = setInterval(updateSave, 1000); updateSave();
   var b = document.getElementById('rpBack'); if (b) b.focus({ preventScroll: true });
@@ -136,23 +142,23 @@ function ctxFrom(v) {
 function fieldVal(f) { var r = ui.rp; return r.shared ? r.shared.v[f] : docs.val(r.mid, r.id, f, null); }
 function taField(f) {
   var v = fieldVal(f), help = HELP[f];
-  return '<div class="field"><label for="rp-' + f + '">' + LABELS[f] + '</label>' + (help ? '<small class="muted rp-help">' + help + '</small>' : '') +
+  return '<div class="field"><label for="rp-' + f + '">' + esc(LABELS[f]) + '</label>' + (help ? '<small class="muted rp-help">' + esc(help) + '</small>' : '') +
     '<textarea id="rp-' + f + '" rows="3" maxlength="2000" data-chg="rpf" data-f="' + f + '">\n' + esc(v == null ? '' : v) + '</textarea></div>';
 }
 function timeField(f, ph) {
   var v = fieldVal(f);
-  return '<div class="field"><label for="rp-' + f + '">' + LABELS[f] + '</label>' +
-    '<input type="text" id="rp-' + f + '" class="rp-time" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + ph + '" value="' + esc(v == null ? '' : v) + '" data-chg="rpt" data-input="rpt" data-f="' + f + '">' +
+  return '<div class="field"><label for="rp-' + f + '">' + esc(LABELS[f]) + '</label>' +
+    '<input type="text" id="rp-' + f + '" class="rp-time" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(ph) + '" value="' + esc(v == null ? '' : v) + '" data-chg="rpt" data-input="rpt" data-f="' + f + '">' +
     '<div class="err" id="rpe-' + f + '" role="alert" hidden></div></div>';
 }
 function splitsBlock(g) {
   var c = ui.rp.ctx, n = RP.splitCount(c.distance, c.legs), leg = RP.legDistance(c.distance, c.legs);
   if (n < 2) return '';
-  var cur = fieldVal(g) || [], h = '<div class="rp-spl"><div class="lbl">' + LABELS[g] + '</div><div class="rp-spg">';
+  var cur = fieldVal(g) || [], h = '<div class="rp-spl"><div class="lbl">' + esc(LABELS[g]) + '</div><div class="rp-spg">';
   for (var i = 0; i < n; i++) {
     var lab = Math.min((i + 1) * 50, leg);
     h += '<div class="rp-sp"><label for="rp-' + g + '-' + i + '">' + lab + ' m</label>' +
-      '<input type="text" id="rp-' + g + '-' + i + '" class="rp-time" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="31,20" value="' + esc(cur[i] || '') + '" data-g="' + g + '" data-i="' + i + '" data-chg="rps" data-input="rps">' +
+      '<input type="text" id="rp-' + g + '-' + i + '" class="rp-time" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('sp.plans.splitPh')) + '" value="' + esc(cur[i] || '') + '" data-g="' + g + '" data-i="' + i + '" data-chg="rps" data-input="rps">' +
       '<small class="rp-cum" id="rp-cum-' + g + '-' + i + '"></small></div>';
   }
   return h + '</div><div class="err" id="rpe-' + g + '" role="alert" hidden></div><p class="small rp-sum" id="rp-sum-' + g + '"></p></div>';
@@ -165,7 +171,7 @@ function fpContext() {
 function fpChoose(v) {
   var chosen = FP.chosenIds(v.focusPoints), pts = FP.pointsFor(fpContext()).slice();
   chosen.forEach(function (id) { var p = FP.byId(id); if (p && !pts.some(function (x) { return x.id === id; })) pts.push(p); });   /* tidligere valgte vises altid */
-  return '<div class="fp" id="fpBlock"><div class="lbl">' + FT.head + '</div><small class="muted rp-help">' + FT.help + '</small>' +
+  return '<div class="fp" id="fpBlock"><div class="lbl">' + esc(FT.head) + '</div><small class="muted rp-help">' + esc(FT.help) + '</small>' +
     FP.groupByCategory(pts).map(function (g) {
       return '<div class="fp-cat">' + esc(g.label) + '</div><div class="fp-chips" role="group" aria-label="' + esc(g.label) + '">' + g.points.map(function (p) {
         return '<label class="fp-chip"><input type="checkbox" data-chg="fpTog" data-id="' + esc(p.id) + '"' + (chosen.indexOf(p.id) !== -1 ? ' checked' : '') + '><span>' + esc(p.label) + '</span></label>';
@@ -174,8 +180,8 @@ function fpChoose(v) {
 }
 function fpEvalHtml(v) {
   var ids = FP.knownChosen(v.focusPoints), ev = FP.evalMap(v.focusEval);
-  if (!ids.length) return '<p class="small muted" id="fpNone">' + FT.none + '</p>';
-  return '<div class="lbl">' + FT.head + '</div><small class="muted rp-help">' + FT.evalHelp + '</small>' + ids.map(function (id) {
+  if (!ids.length) return '<p class="small muted" id="fpNone">' + esc(FT.none) + '</p>';
+  return '<div class="lbl">' + esc(FT.head) + '</div><small class="muted rp-help">' + esc(FT.evalHelp) + '</small>' + ids.map(function (id) {
     var lab = FP.label(id);
     return '<div class="fp-row"><div class="fp-q">' + esc(lab) + '</div><div class="fp-rate" role="group" aria-label="' + esc(FT.rate + lab) + '">' +
       FP.RATINGS.map(function (r) {
@@ -203,47 +209,47 @@ SP.act.fpRate = function (el) {
 function fpRo(v, withRating) {
   var ids = FP.knownChosen(v.focusPoints), ev = FP.evalMap(v.focusEval);
   if (!ids.length) return '';
-  return '<div class="rp-ro"><b>' + FT.head + '</b><ul class="fp-ro">' + ids.map(function (id) {
+  return '<div class="rp-ro"><b>' + esc(FT.head) + '</b><ul class="fp-ro">' + ids.map(function (id) {
     var r = ev[id];
     return '<li>' + esc(FP.label(id)) + (withRating && r ? ' <span class="fp-pill fp-' + r + '">' + esc(FP.ratingLabel(r)) + '</span>' : '') + '</li>';
   }).join('') + '</ul></div>';
 }
 
 function roView(v, ctx) {
-  function txt(f) { return v[f] ? '<div class="rp-ro"><b>' + LABELS[f] + '</b><p>' + esc(v[f]) + '</p></div>' : ''; }
+  function txt(f) { return v[f] ? '<div class="rp-ro"><b>' + esc(LABELS[f]) + '</b><p>' + esc(v[f]) + '</p></div>' : ''; }
   function spl(g) {
     var a = v[g]; if (!RP.isFilled(a)) return '';
     var cum = RP.cumulative(RP.splitValues(a)), leg = RP.legDistance(ctx.distance, ctx.legs);
-    return '<div class="rp-ro"><b>' + LABELS[g] + '</b><p>' + a.map(function (t, i) { return t ? Math.min((i + 1) * 50, leg || 1e9) + ' m: ' + esc(t) + (cum[i] != null ? ' (i alt ' + RP.fmtTime(cum[i]) + ')' : '') : ''; }).filter(Boolean).join('<br>') + '</p></div>';
+    return '<div class="rp-ro"><b>' + esc(LABELS[g]) + '</b><p>' + a.map(function (tx, i) { return tx ? Math.min((i + 1) * 50, leg || 1e9) + ' m: ' + esc(tx) + (cum[i] != null ? ' (' + esc(t('sp.plans.cum', { time: RP.fmtTime(cum[i]) })) + ')' : '') : ''; }).filter(Boolean).join('<br>') + '</p></div>';
   }
   var b = txt('targetTime') + spl('splitsPlan') + fpRo(v, false) + RP.BEFORE.slice(2).map(txt).join('');
   var a = txt('actualTime') + spl('actualSplits') + fpRo(v, true) + RP.AFTER.slice(2).map(txt).join('');
-  return '<details class="rp-sec" open><summary>Før løbet</summary><div class="rp-sec-b">' + (b || '<p class="muted">Ingen noter.</p>') + '</div></details>' +
-    '<details class="rp-sec" open><summary>Efter løbet</summary><div class="rp-sec-b">' + (a || '<p class="muted">Ingen noter.</p>') + '</div></details>';
+  return '<details class="rp-sec" open><summary>' + esc(t('sp.plans.before')) + '</summary><div class="rp-sec-b">' + (b || '<p class="muted">' + esc(t('sp.plans.noNotes')) + '</p>') + '</div></details>' +
+    '<details class="rp-sec" open><summary>' + esc(t('sp.plans.after')) + '</summary><div class="rp-sec-b">' + (a || '<p class="muted">' + esc(t('sp.plans.noNotes')) + '</p>') + '</div></details>';
 }
 function editorHtml() {
   var r = ui.rp, c = r.ctx, ro = !!r.shared, st = r.start, v = ro ? r.shared.v : vals(r.id);
   var meta = [];
-  meta.push('Løb ' + esc(c.evNumber == null ? '?' : c.evNumber) + (c.evLabel ? ' · ' + esc(c.evLabel) : ''));
+  meta.push(esc(t('sp.plans.race', { no: c.evNumber == null ? '?' : c.evNumber })) + (c.evLabel ? ' · ' + esc(c.evLabel) : ''));
   if (c.club) meta.push(esc(c.club));
   var when = [];
-  if (st && st.entry) { if (st.heat) when.push('heat ' + st.heat); if (st.entry.lane != null) when.push('bane ' + esc(st.entry.lane)); var t = expText(st); if (t) when.push('kl. ' + t); }
-  var h = '<div class="rp-top"><button class="btn" id="rpBack" data-act="rpClose" aria-label="Tilbage">‹ Tilbage</button>' +
-    '<div class="rp-ttl"><b>' + esc(c.swimmerName || '(ukendt svømmer)') + '</b><small>' + meta.join(' · ') + (when.length ? '<br>' + when.join(' · ') : '') + '</small></div>' +
+  if (st && st.entry) { if (st.heat) when.push(esc(t('sp.plans.heat', { n: st.heat }))); if (st.entry.lane != null) when.push(esc(t('sp.plans.lane', { n: st.entry.lane }))); var tm = expText(st); if (tm) when.push(esc(t('sp.plans.atTime', { time: tm }))); }
+  var h = '<div class="rp-top"><button class="btn" id="rpBack" data-act="rpClose" aria-label="' + esc(t('sp.plans.backAria')) + '">' + esc(t('sp.plans.back')) + '</button>' +
+    '<div class="rp-ttl"><b>' + esc(c.swimmerName || t('sp.plans.unknownSwimmer')) + '</b><small>' + meta.join(' · ') + (when.length ? '<br>' + when.join(' · ') : '') + '</small></div>' +
     (ro ? '' : '<span class="rp-save" id="rpSave" role="status" aria-live="polite"></span>') + '</div><div class="rp-body">';
   if (SP.histBtn && c.swimmerName) h += '<div class="rp-hrow">' + SP.histBtn(c.swimmerName, c.club, c.birthYear || (st && st.entry && st.entry.birthYear), '') + '</div>';
-  if (ro) h += '<div class="note">Delt af <b>' + esc(r.shared.ownerName || 'en anden træner') + '</b> – kun visning.</div>';
-  if (r.orphan) h += '<div class="note" id="rpOrphan"><b>Uden start:</b> svømmeren har ikke længere dette løb i den nuværende startliste. Raceplanen bliver gemt og slettes ikke automatisk.</div>';
+  if (ro) h += '<div class="note">' + esc(t('sp.plans.sharedNote', { name: r.shared.ownerName || t('sp.plans.otherCoach') })) + '</div>';
+  if (r.orphan) h += '<div class="note" id="rpOrphan"><b>' + esc(t('sp.plans.orphanHead')) + '</b> ' + esc(t('sp.plans.orphanText')) + '</div>';
   if (ro) return h + roView(v, c) + '</div>';
   var passedNow = passed(st), afterOpen = passedNow || RP.focusRated(v) || RP.AFTER.some(function (k) { return RP.isFilled(v[k]); });
-  h += '<details class="rp-sec" id="rpBefore" open><summary>Før løbet</summary><div class="rp-sec-b">' +
-    timeField('targetTime', '1:05,32') + splitsBlock('splitsPlan') + fpChoose(v) + taField('tempo') + taField('start') + taField('underwater') + taField('turns') + taField('finish') + taField('notes') + '</div></details>';
-  h += '<details class="rp-sec" id="rpAfter"' + (afterOpen ? ' open' : '') + '><summary>Efter løbet' + (afterOpen ? '' : ' <small class="muted">· åbner automatisk, når løbet er kørt</small>') + '</summary><div class="rp-sec-b">' +
-    '<div class="fp fp-eval" id="fpEval">' + fpEvalHtml(v) + '</div>' + timeField('actualTime', '1:05,32') + '<p class="small muted rp-help2">Skriv din egen tid, også selv om den afviger fra de officielle resultater.</p>' + splitsBlock('actualSplits') +
+  h += '<details class="rp-sec" id="rpBefore" open><summary>' + esc(t('sp.plans.before')) + '</summary><div class="rp-sec-b">' +
+    timeField('targetTime', t('sp.plans.timePh')) + splitsBlock('splitsPlan') + fpChoose(v) + taField('tempo') + taField('start') + taField('underwater') + taField('turns') + taField('finish') + taField('notes') + '</div></details>';
+  h += '<details class="rp-sec" id="rpAfter"' + (afterOpen ? ' open' : '') + '><summary>' + esc(t('sp.plans.after')) + (afterOpen ? '' : ' <small class="muted">· ' + esc(t('sp.plans.afterAuto')) + '</small>') + '</summary><div class="rp-sec-b">' +
+    '<div class="fp fp-eval" id="fpEval">' + fpEvalHtml(v) + '</div>' + timeField('actualTime', t('sp.plans.timePh')) + '<p class="small muted rp-help2">' + esc(t('sp.plans.ownTimeHint')) + '</p>' + splitsBlock('actualSplits') +
     ['evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'].map(taField).join('') + '</div></details>';
-  h += '<div class="rp-del" id="rpDelBox">' + (docs.has(r.mid, r.id) ? '<button class="btn ghost" id="rpDelAsk" data-act="rpDelAsk">Slet raceplan</button>' : '') +
-    '<div class="panel danger" id="rpDelPanel" role="alertdialog" aria-label="Slet raceplan" hidden><p>Slet raceplanen for <b>' + esc(c.swimmerName || '') + '</b> i løb ' + esc(c.evNumber == null ? '?' : c.evNumber) + '? <b>Kan ikke fortrydes.</b></p>' +
-    '<div class="row"><button class="btn danger" id="rpDelGo" data-act="rpDelGo">Slet raceplan</button><button class="btn" data-act="rpDelCancel">Annuller</button></div></div></div></div>';
+  h += '<div class="rp-del" id="rpDelBox">' + (docs.has(r.mid, r.id) ? '<button class="btn ghost" id="rpDelAsk" data-act="rpDelAsk">' + esc(t('sp.plans.del')) + '</button>' : '') +
+    '<div class="panel danger" id="rpDelPanel" role="alertdialog" aria-label="' + esc(t('sp.plans.del')) + '" hidden><p>' + t('sp.plans.delConfirm', { name: '<b>' + esc(c.swimmerName || '') + '</b>', no: esc(c.evNumber == null ? '?' : c.evNumber) }) + ' <b>' + esc(t('sp.plans.irreversible')) + '</b></p>' +
+    '<div class="row"><button class="btn danger" id="rpDelGo" data-act="rpDelGo">' + esc(t('sp.plans.del')) + '</button><button class="btn" data-act="rpDelCancel">' + esc(t('sp.plans.cancel')) + '</button></div></div></div></div>';
   setTimeout(function () { updateHelper('splitsPlan'); updateHelper('actualSplits'); }, 0);
   return h;
 }
@@ -262,7 +268,7 @@ function saveField(f, value) {
 function updateSave() {
   var s = document.getElementById('rpSave'), r = ui.rp; if (!s || !r) return;
   var pend = docs.hasPending(r.mid);
-  s.textContent = pend ? 'Gemt lokalt – synkroniseres' : (r.saved ? 'Gemt' : '');
+  s.textContent = pend ? t('sp.plans.savedLocal') : (r.saved ? t('sp.plans.saved') : '');
   s.className = 'rp-save' + (pend ? ' pend' : '');
 }
 function setErr(key, msg) {
@@ -274,13 +280,13 @@ function updateHelper(g) {
   var ins = o.querySelectorAll('input[data-g="' + g + '"]'); if (!ins.length) return;
   var hs = [].map.call(ins, function (i) { var p = RP.parseTime(i.value); return p.ok && !p.empty ? p.hs : null; });
   var cum = RP.cumulative(hs);
-  cum.forEach(function (c, i) { var e = document.getElementById('rp-cum-' + g + '-' + i); if (e) e.textContent = c == null ? '' : 'i alt ' + RP.fmtTime(c); });
+  cum.forEach(function (c, i) { var e = document.getElementById('rp-cum-' + g + '-' + i); if (e) e.textContent = c == null ? '' : t('sp.plans.cum', { time: RP.fmtTime(c) }); });
   var s = RP.sumSplits(hs), el = document.getElementById('rp-sum-' + g); if (!el) return;
   if (!s.filled) { el.textContent = ''; return; }
   var tf = g === 'splitsPlan' ? 'targetTime' : 'actualTime', ti = document.getElementById('rp-' + tf), tp = ti ? RP.parseTime(ti.value) : { ok: false };
-  var t = 'Sum af mellemtider: ' + RP.fmtTime(s.sum) + (s.complete ? '' : ' (' + s.filled + ' af ' + s.total + ')');
-  if (tp.ok && !tp.empty) { t += ' · ' + LABELS[tf] + ' ' + tp.text; if (s.complete) t += ' · Forskel ' + RP.fmtDiff(s.sum - tp.hs); }
-  el.textContent = t;
+  var txt = t('sp.plans.splitSum', { sum: RP.fmtTime(s.sum) }) + (s.complete ? '' : ' ' + t('sp.plans.splitPartial', { filled: s.filled, total: s.total }));
+  if (tp.ok && !tp.empty) { txt += ' · ' + LABELS[tf] + ' ' + tp.text; if (s.complete) txt += ' · ' + t('sp.plans.diff', { diff: RP.fmtDiff(s.sum - tp.hs) }); }
+  el.textContent = txt;
 }
 SP.inp.rpt = function (v, el) { updateHelper(TIME_GROUP[el.dataset.f]); };
 SP.inp.rps = function (v, el) { updateHelper(el.dataset.g); };
@@ -297,7 +303,7 @@ SP.chg.rps = function (el) {
   var g = el.dataset.g, ins = document.querySelectorAll('#rpRoot input[data-g="' + g + '"]'), bad = null, arr = [];
   [].forEach.call(ins, function (i, n) {
     var p = RP.parseTime(i.value);
-    if (!p.ok) { i.setAttribute('aria-invalid', 'true'); if (!bad) bad = 'Mellemtid ' + (n + 1) + ': ' + p.error; } else i.removeAttribute('aria-invalid');
+    if (!p.ok) { i.setAttribute('aria-invalid', 'true'); if (!bad) bad = t('sp.plans.splitErr', { n: n + 1, msg: p.error }); } else i.removeAttribute('aria-invalid');
     arr.push(i.value);
   });
   if (bad) { setErr(g, bad); return; }
@@ -312,46 +318,46 @@ SP.act.rpDelCancel = function () { var p = document.getElementById('rpDelPanel')
 SP.act.rpDelGo = function () {
   var r = ui.rp; if (!r || r.shared) return;
   if (docs.has(r.mid, r.id)) docs.remove(r.mid, r.id);
-  closeEditor(); SP.toast('Raceplanen er slettet');
+  closeEditor(); SP.toast(t('sp.plans.deleted'));
 };
 
 /* ---------- fanen Raceplaner ---------- */
 function summaryLine(v) {
   var p = [];
-  if (v.targetTime) p.push('Mål ' + esc(v.targetTime));
-  if (v.actualTime) p.push('Opnået ' + esc(v.actualTime));
-  p.push(RP.status(v));
+  if (v.targetTime) p.push(esc(t('sp.plans.target')) + ' ' + esc(v.targetTime));
+  if (v.actualTime) p.push(esc(t('sp.plans.actual')) + ' ' + esc(v.actualTime));
+  p.push(esc(RP.status(v)));
   return p.join(' · ');
 }
 function planRow(p, idx, act, extra) {
   var o = RP.isOrphan(p.id, idx);
-  return '<button class="rp-pl' + (o ? ' orph' : '') + '" data-act="' + act + '" ' + extra + '><span class="rp-pl-t">Løb ' + esc(p.v.evNumber == null ? '?' : p.v.evNumber) + (p.v.evLabel ? ' · ' + esc(p.v.evLabel) : '') +
-    (o ? ' <span class="pill warn">uden start</span>' : '') + '</span><small>' + summaryLine(p.v) + '</small></button>';
+  return '<button class="rp-pl' + (o ? ' orph' : '') + '" data-act="' + act + '" ' + extra + '><span class="rp-pl-t">' + esc(t('sp.plans.race', { no: p.v.evNumber == null ? '?' : p.v.evNumber })) + (p.v.evLabel ? ' · ' + esc(p.v.evLabel) : '') +
+    (o ? ' <span class="pill warn">' + esc(t('sp.plans.noStart')) + '</span>' : '') + '</span><small>' + summaryLine(p.v) + '</small></button>';
 }
 function groupsHtml(plans, idx, act, attr) {
   return RP.groupBySwimmer(plans, sk).map(function (g) {
     var by = null; g.plans.forEach(function (p) { if (!by && p.v.birthYear) by = p.v.birthYear; });
-    return '<section class="club open rp-g"><div class="rp-gh"><span class="club-n">' + esc(g.name) + '</span><small class="muted">' + esc(g.club) + ' · ' + g.plans.length + (g.plans.length === 1 ? ' plan' : ' planer') + '</small>' +
+    return '<section class="club open rp-g"><div class="rp-gh"><span class="club-n">' + esc(g.name) + '</span><small class="muted">' + esc(g.club) + ' · ' + esc(tn('sp.plans.nPlans', g.plans.length)) + '</small>' +
       (act === 'rpOpenId' && SP.histBtn ? SP.histBtn(g.name, g.club, by, 'rp-hist') : '') + '</div>' +
       '<div class="rp-pls">' + g.plans.map(function (p) { return planRow(p, idx, act, attr(p)); }).join('') + '</div></section>';
   }).join('');
 }
 function sharedHtml(m) {
-  var sh = ui.rpShared, h = '<section class="card" id="rpShared"><div class="row between"><h2>Delte raceplaner</h2>' +
-    '<button class="btn sm" id="rpRefresh" data-act="rpRefresh"' + (sh && sh.busy ? ' disabled' : '') + '>Opdater</button></div>' +
-    '<p class="small muted" style="margin:4px 0 8px">Raceplaner som andre trænere med adgang til stævnet har valgt at dele. Kun visning.</p>';
-  if (!sh || (sh.busy && !sh.plans)) h += '<p class="muted">Henter…</p>';
+  var sh = ui.rpShared, h = '<section class="card" id="rpShared"><div class="row between"><h2>' + esc(t('sp.plans.sharedHead')) + '</h2>' +
+    '<button class="btn sm" id="rpRefresh" data-act="rpRefresh"' + (sh && sh.busy ? ' disabled' : '') + '>' + esc(t('sp.plans.refresh')) + '</button></div>' +
+    '<p class="small muted" style="margin:4px 0 8px">' + esc(t('sp.plans.sharedHelp')) + '</p>';
+  if (!sh || (sh.busy && !sh.plans)) h += '<p class="muted">' + esc(t('sp.plans.loading')) + '</p>';
   else if (sh.err && !sh.plans) h += '<div class="err">' + esc(sh.err) + '</div>';
   else {
     var idx = startIdx(), ps = (sh.plans || []).map(function (p, i) { return { id: p.id, v: D.values(p.fields), owner: p.ownerName, i: i }; }).filter(function (p) { return RP.hasContent(p.v); });
     if (sh.err) h += '<div class="err">' + esc(sh.err) + '</div>';
-    if (!ps.length) h += '<p class="muted" id="rpSharedEmpty">Ingen trænere deler raceplaner i dette stævne.</p>';
+    if (!ps.length) h += '<p class="muted" id="rpSharedEmpty">' + esc(t('sp.plans.sharedEmpty')) + '</p>';
     else {
       var owners = {}, order = [];
       ps.forEach(function (p) { var k = p.owner || ''; if (!owners[k]) { owners[k] = []; order.push(k); } owners[k].push(p); });
-      order.sort(function (a, b) { return a.localeCompare(b, 'da'); });
+      order.sort(function (a, b) { return a.localeCompare(b, window.SSI18n.locale()); });
       order.forEach(function (o) {
-        h += '<h3 class="rp-owner">Delt af ' + esc(o || 'ukendt') + '</h3>' + groupsHtml(owners[o], idx, 'rpOpenShared', function (p) { return 'data-i="' + p.i + '"'; });
+        h += '<h3 class="rp-owner">' + esc(t('sp.plans.sharedByHead', { name: o || t('sp.plans.unknownOwner') })) + '</h3>' + groupsHtml(owners[o], idx, 'rpOpenShared', function (p) { return 'data-i="' + p.i + '"'; });
       });
     }
   }
@@ -360,11 +366,11 @@ function sharedHtml(m) {
 function viewPlans() {
   var m = SP.curMeet(), idx = startIdx();
   var list = docs.list(m.id, 'rp').filter(function (p) { return RP.hasContent(p.v); });
-  var h = '<section class="card" id="rpOverview"><h2>Raceplaner</h2>';
-  if (!list.length) h += '<p class="muted" style="margin-top:6px" id="rpEmpty">Ingen raceplaner endnu. Åbn en svømmers start under Næste start, Live eller Svømmere, og tryk på Raceplan.</p>';
+  var h = '<section class="card" id="rpOverview"><h2>' + esc(t('sp.plans.title')) + '</h2>';
+  if (!list.length) h += '<p class="muted" style="margin-top:6px" id="rpEmpty">' + esc(t('sp.plans.empty')) + '</p>';
   else {
     var n = RP.splitOrphans(list, idx).orphans.length;
-    h += '<p class="small muted" style="margin:4px 0 8px">' + list.length + (list.length === 1 ? ' raceplan' : ' raceplaner') + (n ? ' · ' + n + ' uden start i den nuværende startliste' : '') + '</p>' +
+    h += '<p class="small muted" style="margin:4px 0 8px">' + esc(tn('sp.plans.count', list.length)) + (n ? ' · ' + esc(t('sp.plans.orphans', { n: n })) : '') + '</p>' +
       groupsHtml(list, idx, 'rpOpenId', function (p) { return 'data-id="' + esc(p.id) + '"'; });
   }
   h += '</section>';
@@ -376,23 +382,22 @@ function fetchShared(force) {
   if (sh && sh.mid === m.id && (sh.busy || (!force && sh.plans))) return;
   var cur = { mid: m.id, busy: true, err: '', plans: sh && sh.mid === m.id ? sh.plans : null };
   ui.rpShared = cur;
-  if (!navigator.onLine) { cur.busy = false; cur.err = 'Delte raceplaner kræver net.'; return; }
+  if (!navigator.onLine) { cur.busy = false; cur.err = t('sp.plans.sharedNeedsNet'); return; }
   core.api('GET', 'meets/' + m.id + '/plans').then(function (r) { cur.plans = (r && r.plans) || []; cur.err = ''; },
-    function (e) { cur.err = e && e.net ? 'Delte raceplaner kræver net.' : (e && e.message) || 'Kunne ikke hente delte raceplaner.'; })
+    function (e) { cur.err = e && e.net ? t('sp.plans.sharedNeedsNet') : (e && e.message) || t('sp.plans.sharedFail'); })
     .then(function () { cur.busy = false; if (ui.screen === 'app' && ui.tab === 'plans' && ui.rpShared === cur && !ui.rp) SP.renderView(); });
 }
 SP.act.rpRefresh = function () { fetchShared(true); SP.renderView(); };
-SP.registerTab({ id: 'plans', label: 'Raceplaner', order: 40, needsMeet: true, show: function () { return SP.isCoach(); }, render: viewPlans,
+SP.registerTab({ id: 'plans', get label() { return t('sp.plans.tab'); }, order: 40, needsMeet: true, show: function () { return SP.isCoach(); }, render: viewPlans,
   after: function () { var m = SP.curMeet(), sh = ui.rpShared; if (m && (!sh || sh.mid !== m.id)) { fetchShared(false); if (ui.rpShared && !ui.rpShared.busy) SP.renderView(); } } });
 
 /* ---------- deling (vises i Stævner > Adgang, kun for trænere) ---------- */
 SP.sharePlansHtml = function (m) {
   if (!SP.isCoach()) return '';
   var on = docs.val(m.id, 'prefs', 'sharePlans', false) === true;
-  return '<div class="rp-share" id="rpShareBox"><h3>Raceplaner</h3>' +
-    '<label class="switch" for="rpShare"><input type="checkbox" id="rpShare" data-chg="sharePlans"' + (on ? ' checked' : '') + '><span>Del mine raceplaner med dem, der har adgang til stævnet</span></label>' +
-    '<p class="small muted">' + (on ? 'Dine raceplaner er delt: andre trænere med adgang til stævnet kan se dem (kun læse, ikke ændre) under Raceplaner.' :
-      'Dine raceplaner er private: kun du kan se dem. Slår du deling til, kan andre trænere med adgang til stævnet læse dem, men ikke ændre dem.') + ' Du kan til enhver tid slå deling fra igen. Forældre ser aldrig raceplaner.</p></div>';
+  return '<div class="rp-share" id="rpShareBox"><h3>' + esc(t('sp.plans.title')) + '</h3>' +
+    '<label class="switch" for="rpShare"><input type="checkbox" id="rpShare" data-chg="sharePlans"' + (on ? ' checked' : '') + '><span>' + esc(t('sp.plans.shareLabel')) + '</span></label>' +
+    '<p class="small muted">' + esc(on ? t('sp.plans.shareOn') : t('sp.plans.shareOff')) + ' ' + esc(t('sp.plans.shareTail')) + '</p></div>';
 };
 SP.chg.sharePlans = function (t) { var m = SP.curMeet(); if (!m) return; docs.set(m.id, 'prefs', 'sharePlans', !!t.checked); SP.renderView(); };
 

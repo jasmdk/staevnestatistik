@@ -10,55 +10,69 @@
 (function (root) {
 'use strict';
 
-/* alle brugersynlige tekster samlet ét sted (til senere oversættelse) */
+/* brugersynlige tekster slås op i ordbogen (lang-views.js) ved visning, så sprogskift virker uden genindlæsning */
+function t(key, vars) { var I = root.SSI18n; return I ? I.t(key, vars) : key; }
 var T = {
-  cats: { start: 'Start', uw: 'Undervand', turn: 'Vendinger', pace: 'Tempo/taktik', tech: 'Teknik', finish: 'Afslutning', team: 'Holdkap' },
-  ratings: { good: 'Godt', ok: 'OK', bad: 'Skal trænes' },
-  unknown: 'Ukendt fokuspunkt'
+  cats: {
+    get start() { return t('sp.fp.cat.start'); }, get uw() { return t('sp.fp.cat.uw'); }, get turn() { return t('sp.fp.cat.turn'); },
+    get pace() { return t('sp.fp.cat.pace'); }, get tech() { return t('sp.fp.cat.tech'); }, get finish() { return t('sp.fp.cat.finish'); },
+    get team() { return t('sp.fp.cat.team'); }
+  },
+  ratings: { get good() { return t('sp.fp.rating.good'); }, get ok() { return t('sp.fp.rating.ok'); }, get bad() { return t('sp.fp.rating.bad'); } },
+  get unknown() { return t('sp.fp.unknown'); }
 };
-var CATEGORIES = ['start', 'uw', 'turn', 'pace', 'tech', 'finish', 'team'].map(function (id) { return { id: id, label: T.cats[id] }; });
-var RATINGS = ['good', 'ok', 'bad'].map(function (id) { return { id: id, label: T.ratings[id] }; });
+var CATEGORIES = ['start', 'uw', 'turn', 'pace', 'tech', 'finish', 'team'].map(function (id) {
+  return { id: id, get label() { return T.cats[id]; } };
+});
+var RATINGS = ['good', 'ok', 'bad'].map(function (id) { return { id: id, get label() { return T.ratings[id]; } }; });
 
 var NO_BR = ['fri', 'ryg', 'fly', 'medley'];   /* slag med delfinspark under vand */
 var CAT = [
-  /* id, kategori, tekst, regler */
-  ['start.reaction', 'start', 'Hurtig reaktion på startsignalet', { relay: 'no' }],
-  ['start.dive', 'start', 'Lang, stram indspringning – ind gennem samme hul', { strokes: ['fri', 'bryst', 'fly', 'medley'], relay: 'no' }],
-  ['bk.start', 'start', 'Kraftigt afsæt fra startgrebet – hofterne op', { strokes: ['ryg'], relay: 'no' }],
+  /* id, kategori, regler  (teksten ligger i ordbogen under 'sp.fp.<id>', se pointLabel) */
+  ['start.reaction', 'start', { relay: 'no' }],
+  ['start.dive', 'start', { strokes: ['fri', 'bryst', 'fly', 'medley'], relay: 'no' }],
+  ['bk.start', 'start', { strokes: ['ryg'], relay: 'no' }],
 
-  ['uw.kicks', 'uw', '5 delfinspark efter start', { strokes: NO_BR }],
-  ['uw.turn', 'uw', '5 delfinspark efter vending', { strokes: NO_BR, turns: true }],
-  ['br.pullout', 'uw', 'Ét langt undervandstag og ét benspark (pullout)', { strokes: ['bryst', 'medley'] }],
+  ['uw.kicks', 'uw', { strokes: NO_BR }],
+  ['uw.turn', 'uw', { strokes: NO_BR, turns: true }],
+  ['br.pullout', 'uw', { strokes: ['bryst', 'medley'] }],
 
-  ['turn.approach', 'turn', 'Fuld fart ind mod væggen – ingen glidning', { turns: true }],
-  ['turn.flip', 'turn', 'Kort og hurtig rulning – fødderne i væggen', { strokes: ['fri', 'ryg'], turns: true }],
-  ['turn.open', 'turn', 'Berør væggen med begge hænder samtidig', { strokes: ['bryst', 'fly', 'medley'], turns: true }],
-  ['bk.turn', 'turn', 'Tæl tagene ind mod væggen på ryggen', { strokes: ['ryg'], turns: true }],
+  ['turn.approach', 'turn', { turns: true }],
+  ['turn.flip', 'turn', { strokes: ['fri', 'ryg'], turns: true }],
+  ['turn.open', 'turn', { strokes: ['bryst', 'fly', 'medley'], turns: true }],
+  ['bk.turn', 'turn', { strokes: ['ryg'], turns: true }],
 
-  ['pace.fast', 'pace', 'Fuld fart fra start – og hold den hele vejen', { relay: 'no', maxLeg: 100 }],
-  ['pace.even', 'pace', 'Jævnt tempo – ikke for hurtigt de første 100 m', { relay: 'no', minLeg: 200 }],
-  ['pace.plan', 'pace', 'Følg mellemtidsplanen', { relay: 'no', minLeg: 200 }],
-  ['pace.last', 'pace', 'Sæt farten op de sidste 50 m', { relay: 'no', minLeg: 200 }],
+  ['pace.fast', 'pace', { relay: 'no', maxLeg: 100 }],
+  ['pace.even', 'pace', { relay: 'no', minLeg: 200 }],
+  ['pace.plan', 'pace', { relay: 'no', minLeg: 200 }],
+  ['pace.last', 'pace', { relay: 'no', minLeg: 200 }],
 
-  ['fri.catch', 'tech', 'Højt albuefat og lange tag', { strokes: ['fri'] }],
-  ['fri.breathing', 'tech', 'Rolig og regelmæssig vejrtrækning', { strokes: ['fri'], minLeg: 100 }],
-  ['bk.body', 'tech', 'Hofterne højt og hovedet stille', { strokes: ['ryg'] }],
-  ['br.timing', 'tech', 'Tag, spark, glid – lad kroppen løbe ud', { strokes: ['bryst'] }],
-  ['br.kick', 'tech', 'Hurtigt og smalt benspark', { strokes: ['bryst'] }],
-  ['fly.rhythm', 'tech', 'Rytmen: to delfinspark pr. armtag', { strokes: ['fly'] }],
-  ['fly.breathing', 'tech', 'Træk vejret lavt og kun hvert andet tag', { strokes: ['fly'] }],
-  ['medley.transition', 'tech', 'Rene overgange mellem slagene', { strokes: ['medley'], relay: 'no' }],
+  ['fri.catch', 'tech', { strokes: ['fri'] }],
+  ['fri.breathing', 'tech', { strokes: ['fri'], minLeg: 100 }],
+  ['bk.body', 'tech', { strokes: ['ryg'] }],
+  ['br.timing', 'tech', { strokes: ['bryst'] }],
+  ['br.kick', 'tech', { strokes: ['bryst'] }],
+  ['fly.rhythm', 'tech', { strokes: ['fly'] }],
+  ['fly.breathing', 'tech', { strokes: ['fly'] }],
+  ['medley.transition', 'tech', { strokes: ['medley'], relay: 'no' }],
 
-  ['finish.nobreath', 'finish', 'Ingen vejrtrækning de sidste 5 m', { strokes: ['fri', 'bryst', 'fly', 'medley'] }],
-  ['finish.bk', 'finish', 'Se flagene og tæl tag ind mod målet', { strokes: ['ryg'] }],
+  ['finish.nobreath', 'finish', { strokes: ['fri', 'bryst', 'fly', 'medley'] }],
+  ['finish.bk', 'finish', { strokes: ['ryg'] }],
 
-  ['relay.exchange', 'team', 'Sikker afløsning – vent på berøringen før afspring', { relay: 'only' }],
-  ['relay.takeoff', 'team', 'Lav og hurtig afspring med armsving', { relay: 'only' }],
-  ['relay.order', 'team', 'Kend rækkefølgen og vær klar i god tid', { relay: 'only' }],
-  ['relay.cheer', 'team', 'Hep på holdkammeraterne', { relay: 'only' }],
-  ['relay.team', 'team', 'Tænk på holdets tid – ikke kun din egen', { relay: 'only' }]
+  ['relay.exchange', 'team', { relay: 'only' }],
+  ['relay.takeoff', 'team', { relay: 'only' }],
+  ['relay.order', 'team', { relay: 'only' }],
+  ['relay.cheer', 'team', { relay: 'only' }],
+  ['relay.team', 'team', { relay: 'only' }]
 ];
-var CATALOGUE = CAT.map(function (c) { return { id: c[0], cat: c[1], label: c[2], rules: c[3] || {} }; });
+/* punktets tekst på det valgte sprog */
+function pointLabel(id) {
+  /* i18n-dyn: sp.fp.start.reaction sp.fp.start.dive sp.fp.bk.start sp.fp.uw.kicks sp.fp.uw.turn sp.fp.br.pullout sp.fp.turn.approach sp.fp.turn.flip sp.fp.turn.open sp.fp.bk.turn
+     sp.fp.pace.fast sp.fp.pace.even sp.fp.pace.plan sp.fp.pace.last sp.fp.fri.catch sp.fp.fri.breathing sp.fp.bk.body sp.fp.br.timing sp.fp.br.kick sp.fp.fly.rhythm
+     sp.fp.fly.breathing sp.fp.medley.transition sp.fp.finish.nobreath sp.fp.finish.bk sp.fp.relay.exchange sp.fp.relay.takeoff sp.fp.relay.order sp.fp.relay.cheer sp.fp.relay.team */
+  return t('sp.fp.' + id);
+}
+var CATALOGUE = CAT.map(function (c) { var id = c[0]; return { id: id, cat: c[1], get label() { return pointLabel(id); }, rules: c[2] || {} }; });
 var BY_ID = {};
 CATALOGUE.forEach(function (p) { BY_ID[p.id] = p; });
 

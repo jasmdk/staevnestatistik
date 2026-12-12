@@ -1,9 +1,9 @@
 /* Stævnestatistik service worker: offline app-shell. Cacher aldrig noget under api/. */
-var VERSION = 'ss-v5';
+var VERSION = 'ss-v6';
 var CACHE = 'staevnestatistik-' + VERSION;
 var SCOPE = self.registration.scope;
 var API_PATH = new URL('api/', SCOPE).pathname;
-var SHELL = ['./', 'index.html', 'stats.html', 'manifest.webmanifest', 'icon.svg', '../ss-shared/css/base.css', 'css/app.css', 'css/stats.css', '../ss-shared/js/util.js', '../ss-shared/js/schedule.js', '../ss-shared/js/startlist.js', '../ss-shared/js/storage.js', '../ss-shared/js/parser.js', '../ss-shared/js/core.js', '../ss-shared/js/sources.js', 'js/shared.js', 'js/app.js', 'js/stats.js'];
+var SHELL = ['./', 'index.html', 'stats.html', 'manifest.webmanifest', 'icon.svg', '../ss-shared/css/base.css', 'css/app.css', 'css/stats.css', '../ss-shared/js/i18n.js', '../ss-shared/js/lang-shared.js', 'js/lang.js', 'js/lang-dq.js', '../ss-shared/js/util.js', '../ss-shared/js/schedule.js', '../ss-shared/js/startlist.js', '../ss-shared/js/storage.js', '../ss-shared/js/parser.js', '../ss-shared/js/core.js', '../ss-shared/js/sources.js', 'js/shared.js', 'js/app.js', 'js/stats.js'];
 var CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',

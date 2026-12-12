@@ -4,6 +4,7 @@
 'use strict';
 var SP = window.SP, esc = SP.esc, ui = SP.ui, core = SP.core, S = SP.S, U = window.SSUtil;
 var errMsg = U.errMsg, fmtRange = U.fmtRange, fmtIso = U.fmtIso;
+var t = SP.t, tn = SP.tn;   /* ordbog: js/lang.js (nøgler sp.meets./sp.update.) */
 var svm = SSSources.register(SSSources.svommetider(core));
 var parseSwimifyText = SSParser.parseSwimifyText;
 
@@ -14,7 +15,7 @@ function refreshSt(st) { if ((ui.nm === st || ui.upd === st) && ui.screen === 'a
 
 /* ---------- stævne- og afsnitsobjekter (som i Stævnestatistik) ---------- */
 function newMeetObj(name) {
-  return { id: U.uid(), name: name || 'Nyt stævne', venue: '', poolLength: 25, electronicTiming: false, laneNumbers: [], sessions: [], createdAt: U.now(), updatedAt: U.now() };
+  return { id: U.uid(), name: name || t('sp.meets.defaultName'), venue: '', poolLength: 25, electronicTiming: false, laneNumbers: [], sessions: [], createdAt: U.now(), updatedAt: U.now() };
 }
 function addSessionFromParsed(m, parsed, name, source) {
   var s = { id: U.uid(), name: name, date: parsed.dateText || '', order: m.sessions.length + 1, currentEventId: null,
@@ -27,7 +28,7 @@ function addSessionFromParsed(m, parsed, name, source) {
   if (parsed.date) s.dateIso = parsed.date;
   s.currentEventId = s.events.length ? s.events[0].id : null;
   m.sessions.push(s);
-  if (!m.name || m.name === 'Nyt stævne') m.name = parsed.meetName || m.name;
+  if (!m.name || m.name === 'Nyt stævne' || m.name === t('sp.meets.defaultName')) m.name = parsed.meetName || m.name;
   if (!m.venue) m.venue = parsed.venue || '';
   if (m.sessions.length === 1 && parsed.poolLength) m.poolLength = parsed.poolLength;
   var lanes = {}; (m.laneNumbers || []).concat(parsed.laneNumbers).forEach(function (n) { lanes[n] = 1; });
@@ -50,12 +51,12 @@ async function importStartlists(mid, files, st) {
   for (var i = 0; i < files.length; i++) {
     var f = files[i], m = S.meets[mid];
     if (!m || m.deleted) break;
-    st.progress = 'Henter startliste ' + (i + 1) + ' af ' + files.length + ' (' + f.name + ') …'; refreshSt(st);
+    st.progress = t('sp.meets.fetching', { i: i + 1, n: files.length, name: f.name }); refreshSt(st);
     try {
       var buf = await svm.fetchFile(m.source.id, f);
       var txt = await svm.extractPdfText(buf), p = null;
       try { p = parseSwimifyText(txt); } catch (e) { p = null; }
-      if (!p || !p.events.length) throw new Error('Fandt ingen løb i PDF\'en – filen er sprunget over.');
+      if (!p || !p.events.length) throw new Error(t('sp.meets.noEvents'));
       m = S.meets[mid]; if (!m || m.deleted) break;
       var sid = await askUpdate(st, mid, p, f);
       m = S.meets[mid]; if (!m || m.deleted) break;
@@ -108,7 +109,7 @@ function updateSessionFromParsed(mid, sid, p) {
 async function nmFetch() {
   var st = ui.nm; if (!st || st.busy) return;
   var u = (st.url || '').trim();
-  if (!u) { st.error = 'Indsæt linket til stævnet.'; SP.renderView(); return; }
+  if (!u) { st.error = t('sp.meets.needLink'); SP.renderView(); return; }
   var d = await srcLookup(st, u);
   if (d) { st.data = d; st.cands = startlistCands(d, null); st.checked = st.cands.map(function () { return true; }); }
   refreshSt(st);
@@ -124,7 +125,7 @@ async function nmCreate() {
   st.busy = true; st.stage = 'create'; st.error = ''; refreshSt(st);
   var n = files.length ? await importStartlists(m.id, files, st) : 0;
   st.busy = false; st.stage = ''; st.done = true;
-  if (!st.errs.length) { ui.nm = null; SP.toast('Stævnet er oprettet' + (n ? ' med ' + n + ' afsnit' : '')); }
+  if (!st.errs.length) { ui.nm = null; SP.toast(n ? tn('sp.meets.createdWith', n) : t('sp.meets.created')); }
   SP.renderAll();
 }
 async function updOpen() {
@@ -151,7 +152,7 @@ async function updRun() {
   var n = await importStartlists(st.mid, files, st);
   st.busy = false; st.stage = ''; st.done = true;
   ui.news[st.mid] = null;
-  if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; SP.toast(n + ' afsnit tilføjet'); }
+  if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; SP.toast(tn('sp.meets.added', n)); }
   SP.renderAll();
 }
 
@@ -159,13 +160,13 @@ async function updRun() {
 async function inviteAccess() {
   var m = SP.curMeet(); if (!m) return;
   var em = (ui.inviteEmail || '').trim().toLowerCase();
-  if (!/^\S+@\S+\.\S+$/.test(em)) { ui.accErr = 'Skriv en gyldig e-mail.'; SP.renderView(); return; }
-  if (S.queue.indexOf('m:' + m.id) !== -1) { ui.accErr = 'Stævnet er ikke sendt til serveren endnu. Vent til status viser "Online".'; SP.renderView(); return; }
+  if (!/^\S+@\S+\.\S+$/.test(em)) { ui.accErr = t('sp.login.badEmail'); SP.renderView(); return; }
+  if (S.queue.indexOf('m:' + m.id) !== -1) { ui.accErr = t('sp.meets.notSynced'); SP.renderView(); return; }
   ui.accBusy = true; ui.accErr = ''; SP.renderView();
   try {
     var r = await core.api('POST', 'meets/' + m.id + '/access', { email: em });
     m.access = r.access || m.access; ui.inviteEmail = ''; core.saveMeetsLocal();
-    SP.toast('Invitation sendt til ' + em);
+    SP.toast(t('sp.meets.invited', { email: em }));
   } catch (e) { ui.accErr = errMsg(e); }
   ui.accBusy = false; SP.renderView();
 }
@@ -175,7 +176,7 @@ async function removeAccess() {
   try {
     var r = await core.api('DELETE', 'meets/' + m.id + '/access?email=' + encodeURIComponent(em));
     m.access = r.access || m.access; core.saveMeetsLocal();
-    SP.toast('Adgang fjernet');
+    SP.toast(t('sp.meets.accessRemoved'));
   } catch (e) { ui.accErr = errMsg(e); }
   SP.renderView();
 }
@@ -192,49 +193,49 @@ function srcStatusHtml(st) {
 function placeText(v) { return v ? [v.name, v.address, [v.postcode, v.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') : ''; }
 function srcPreviewHtml(d) {
   var x = d.meet || {}, rows = [], dt = fmtRange(x.startDate, x.endDate);
-  rows.push('Dato: ' + (dt ? esc(dt) : '–'));
-  rows.push('Bassin: ' + (x.poolLength ? x.poolLength + ' m' : '–'));
-  if (x.organizer) rows.push('Arrangør: ' + esc(x.organizer));
-  if (x.venue && x.venue.name) rows.push('Sted: ' + esc(placeText(x.venue)));
+  rows.push(esc(t('sp.meets.date')) + ' ' + (dt ? esc(dt) : '–'));
+  rows.push(esc(t('sp.meets.pool')) + ' ' + (x.poolLength ? x.poolLength + ' m' : '–'));
+  if (x.organizer) rows.push(esc(t('sp.meets.organizer')) + ' ' + esc(x.organizer));
+  if (x.venue && x.venue.name) rows.push(esc(t('sp.meets.place')) + ' ' + esc(placeText(x.venue)));
   return '<h3 style="margin-top:12px">' + esc(x.name) + '</h3><p class="small muted" style="margin-top:4px">' + rows.join('<br>') + '</p>';
 }
 function srcFilesHtml(st, mode) {
-  if (!st.cands.length) return '<p class="small muted" style="margin-top:12px">' + (mode === 'nm' ? 'Startlisterne er ikke lagt op endnu – du kan hente dem senere.' : 'Ingen nye startlister er lagt op endnu.') + '</p>';
-  return '<h3 style="margin-top:12px">Startlister fundet (' + st.cands.length + ')</h3><p class="small muted">Vælg hvilke der skal hentes som afsnit:</p><div class="list">' +
+  if (!st.cands.length) return '<p class="small muted" style="margin-top:12px">' + esc(mode === 'nm' ? t('sp.meets.noListsYet') : t('sp.meets.noNewLists')) + '</p>';
+  return '<h3 style="margin-top:12px">' + esc(t('sp.meets.listsFound', { n: st.cands.length })) + '</h3><p class="small muted">' + esc(t('sp.meets.pickLists')) + '</p><div class="list">' +
     st.cands.map(function (f, i) {
       var id = 'srcF-' + mode + '-' + i;
       return '<label class="switch" for="' + id + '"><input type="checkbox" id="' + id + '" data-chg="srcFile" data-mode="' + mode + '" data-i="' + i + '"' + (st.checked[i] ? ' checked' : '') + (st.busy ? ' disabled' : '') + '>' +
-        '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· ' + (f._changed ? '<b>ændret siden sidst</b> – opdatér' : 'allerede hentet (opdatér)') + '</span>' : '') + '</span></label>';
+        '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· ' + (f._changed ? t('sp.meets.changedSince') : esc(t('sp.meets.haveIt'))) + '</span>' : '') + '</span></label>';
     }).join('') + '</div>';
 }
 function viewNewMeet() {
-  var st = ui.nm, h = '<div class="panel" id="nmCard"><h3>Nyt stævne</h3>';
+  var st = ui.nm, h = '<div class="panel" id="nmCard"><h3>' + esc(t('sp.meets.new')) + '</h3>';
   if (st.done) {
-    return h + '<p style="margin-top:6px">Stævnet er oprettet' + (st.made ? ' med ' + st.made + ' afsnit' : '') + '. Nogle startlister kunne ikke hentes:</p>' + srcStatusHtml(st) +
-      '<div class="row"><button class="btn" id="btnNmClose" data-act="nmCancel">Luk</button></div></div>';
+    return h + '<p style="margin-top:6px">' + esc(st.made ? tn('sp.meets.doneErrsWith', st.made) : t('sp.meets.doneErrs')) + '</p>' + srcStatusHtml(st) +
+      '<div class="row"><button class="btn" id="btnNmClose" data-act="nmCancel">' + esc(t('sp.meets.close')) + '</button></div></div>';
   }
-  h += '<form data-form="nmFetch"><div class="field" style="margin-top:8px"><label for="nmUrl">Link til stævnet på svømmetider.dk</label>' +
+  h += '<form data-form="nmFetch"><div class="field" style="margin-top:8px"><label for="nmUrl">' + esc(t('sp.meets.linkLabel')) + '</label>' +
     '<input type="text" id="nmUrl" data-input="nmUrl" inputmode="url" autocomplete="off" placeholder="https://svømmetider.dk/staevne/?13601/…" value="' + esc(st.url) + '"' + (st.busy ? ' disabled' : '') + '></div>' +
-    '<button class="btn primary" type="submit" id="btnNmFetch"' + (st.busy ? ' disabled' : '') + '>Hent stævne</button></form>';
-  if (st.stage === 'lookup') h += '<p class="muted" style="margin-top:8px">Henter stævne…</p>';
+    '<button class="btn primary" type="submit" id="btnNmFetch"' + (st.busy ? ' disabled' : '') + '>' + esc(t('sp.meets.fetchMeet')) + '</button></form>';
+  if (st.stage === 'lookup') h += '<p class="muted" style="margin-top:8px">' + esc(t('sp.meets.loadingMeet')) + '</p>';
   h += srcStatusHtml(st);
   if (st.data) {
     var n = srcCount(st);
     h += srcPreviewHtml(st.data) + srcFilesHtml(st, 'nm') +
-      '<div class="row"><button class="btn primary" id="btnNmCreate" data-act="nmCreate"' + (st.busy ? ' disabled' : '') + '>' + (n > 0 ? 'Opret stævne og hent ' + n + ' afsnit' : 'Opret stævne') + '</button></div>';
+      '<div class="row"><button class="btn primary" id="btnNmCreate" data-act="nmCreate"' + (st.busy ? ' disabled' : '') + '>' + esc(n > 0 ? tn('sp.meets.createAndFetch', n) : t('sp.meets.create')) + '</button></div>';
   }
-  return h + '<div class="row"><button class="btn sm ghost" id="btnNmCancel" data-act="nmCancel"' + (st.busy ? ' disabled' : '') + '>Annuller</button></div></div>';
+  return h + '<div class="row"><button class="btn sm ghost" id="btnNmCancel" data-act="nmCancel"' + (st.busy ? ' disabled' : '') + '>' + esc(t('sp.meets.cancel')) + '</button></div></div>';
 }
 function reportHtml(r) {
-  var h = '<div class="panel" id="updReport" style="margin-top:8px"><p><b>Afsnittet «' + esc(r.name) + '» er opdateret</b></p>';
+  var h = '<div class="panel" id="updReport" style="margin-top:8px"><p><b>' + esc(t('sp.meets.sessionUpdated', { name: r.name })) + '</b></p>';
   if (r.focus.length) {
-    h += '<p class="small" style="margin-top:6px"><b>Dine markerede svømmere</b></p><ul class="small" id="updFocus">' + r.focus.map(function (x) {
+    h += '<p class="small" style="margin-top:6px"><b>' + esc(t('sp.meets.yourSwimmers')) + '</b></p><ul class="small" id="updFocus">' + r.focus.map(function (x) {
       return '<li>' + (x.name ? '<span class="' + SP.hl(x.entry) + '"><b>' + esc(x.name) + '</b></span> – ' : '') + esc(x.text) + '</li>';
     }).join('') + '</ul>';
   }
-  if (r.lines.length) h += '<p class="small muted" style="margin-top:6px">I alt</p><ul class="small">' + r.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
-  else if (!r.focus.length) h += '<p class="small muted">Ingen ændringer.</p>';
-  if (r.orphans) h += '<div class="note" id="updOrphans"><b>' + esc(r.orphanText) + '</b> Se dem under Raceplaner.</div>';
+  if (r.lines.length) h += '<p class="small muted" style="margin-top:6px">' + esc(t('sp.meets.total')) + '</p><ul class="small">' + r.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+  else if (!r.focus.length) h += '<p class="small muted">' + esc(t('sp.meets.noChanges')) + '</p>';
+  if (r.orphans) h += '<div class="note" id="updOrphans"><b>' + esc(r.orphanText) + '</b> ' + esc(t('sp.meets.seePlans')) + '</div>';
   return h + '</div>';
 }
 function newsBanner() {
@@ -242,7 +243,7 @@ function newsBanner() {
   var n = m && ui.news[m.id];
   if (!n || SP.store.get(hideKey(m.id)) === n.sig) return '';
   return '<div class="note" id="newsBanner"><span>' + esc(SPUpdate.newsText(n)) + '</span> ' +
-    '<span class="row" style="display:inline-flex;margin:4px 0 0"><button class="btn sm primary" id="btnNewsGet" data-act="newsGet">Hent</button><button class="btn sm ghost" id="btnNewsHide" data-act="newsHide">Skjul</button></span></div>';
+    '<span class="row" style="display:inline-flex;margin:4px 0 0"><button class="btn sm primary" id="btnNewsGet" data-act="newsGet">' + esc(t('sp.meets.newsGet')) + '</button><button class="btn sm ghost" id="btnNewsHide" data-act="newsHide">' + esc(t('sp.meets.newsHide')) + '</button></span></div>';
 }
 SP.newsBanner = newsBanner;
 
@@ -271,21 +272,21 @@ async function checkNews() {
 SP.afterView = function () { checkNews(); };
 
 function viewUpd(st) {
-  var h = '<div class="panel" id="updPanel"><h3>Hent flere startlister</h3>';
-  if (st.stage === 'lookup') h += '<p class="muted">Henter stævne…</p>';
+  var h = '<div class="panel" id="updPanel"><h3>' + esc(t('sp.meets.moreLists')) + '</h3>';
+  if (st.stage === 'lookup') h += '<p class="muted">' + esc(t('sp.meets.loadingMeet')) + '</p>';
   h += srcStatusHtml(st);
   if (st.ask) {
-    h += '<div class="panel" id="updAsk" style="margin-top:8px"><p><b>Ligner afsnittet «' + esc(st.ask.name) + '».</b> Opdatér afsnittet eller tilføj som nyt afsnit?</p>' +
-      '<p class="small muted">Startliste: ' + esc(st.ask.file) + '</p><ul class="small">' + st.ask.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
-      '<p class="small muted">Opdatering beholder dine markeringer, farver og raceplaner; heats, baner og starttider erstattes.</p>' +
-      '<div class="row"><button class="btn primary" id="btnAskUpd" data-act="updAskUpdate">Opdatér afsnittet</button><button class="btn" id="btnAskNew" data-act="updAskNew">Tilføj som nyt afsnit</button></div></div>';
+    h += '<div class="panel" id="updAsk" style="margin-top:8px"><p>' + t('sp.meets.askLike', { name: esc(st.ask.name) }) + '</p>' +
+      '<p class="small muted">' + esc(t('sp.meets.askFile', { file: st.ask.file })) + '</p><ul class="small">' + st.ask.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+      '<p class="small muted">' + esc(t('sp.meets.askKeep')) + '</p>' +
+      '<div class="row"><button class="btn primary" id="btnAskUpd" data-act="updAskUpdate">' + esc(t('sp.meets.askUpdate')) + '</button><button class="btn" id="btnAskNew" data-act="updAskNew">' + esc(t('sp.meets.askNew')) + '</button></div></div>';
   } else if (st.data && !st.done) {
     var n = srcCount(st), hv = st.cands.some(function (f, i) { return f._have && st.checked[i]; });
     h += srcFilesHtml(st, 'upd');
-    if (st.cands.length) h += '<div class="row"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>Hent ' + n + (hv ? ' startliste' + (n === 1 ? '' : 'r') : ' som afsnit') + '</button></div>';
+    if (st.cands.length) h += '<div class="row"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>' + esc(hv ? tn('sp.meets.getLists', n) : tn('sp.meets.getAsSessions', n)) + '</button></div>';
   }
   (st.reports || []).forEach(function (r) { h += reportHtml(r); });
-  return h + '<div class="row"><button class="btn sm ghost" id="btnUpdClose" data-act="updClose"' + (st.busy ? ' disabled' : '') + '>Luk</button></div></div>';
+  return h + '<div class="row"><button class="btn sm ghost" id="btnUpdClose" data-act="updClose"' + (st.busy ? ' disabled' : '') + '>' + esc(t('sp.meets.close')) + '</button></div></div>';
 }
 function sessionStats(s) {
   var sw = {}, hs = 0;
@@ -303,16 +304,16 @@ function meetItemHtml(x) {
   var ev = 0; x.sessions.forEach(function (s) { ev += s.events.length; });
   var sel = x.id === ui.meetId, arch = SP.isArchived(x);
   return '<div class="item mt-item' + (sel ? ' sel' : '') + '"><button class="mt-sel" data-act="selMeet" data-id="' + esc(x.id) + '">' +
-    '<span class="grow"><span class="t" style="display:block">' + esc(x.name) + '</span><span class="small muted">' + x.sessions.length + ' afsnit · ' + ev + ' løb' +
-    (x.isOwner === false && x.ownerName ? ' · delt af ' + esc(x.ownerName) : '') + '</span>' +
+    '<span class="grow"><span class="t" style="display:block">' + esc(x.name) + '</span><span class="small muted">' + esc(tn('sp.meets.nSessions', x.sessions.length) + ' · ' + tn('sp.meets.nEvents', ev)) +
+    (x.isOwner === false && x.ownerName ? ' · ' + esc(t('sp.meets.sharedBy', { name: x.ownerName })) : '') + '</span>' +
     (x.startDate || x.venue ? '<span class="small muted" style="display:block">' + esc([fmtRange(x.startDate, x.endDate), x.venue].filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
-    (sel ? '<span class="pill done">Valgt</span>' : (arch ? '<span class="pill">' + AT.archivedPill + '</span>' : '')) + '</button>' + archiveBtn(x) + '</div>';
+    (sel ? '<span class="pill done">' + esc(t('sp.meets.selected')) + '</span>' : (arch ? '<span class="pill">' + AT.archivedPill + '</span>' : '')) + '</button>' + archiveBtn(x) + '</div>';
 }
 function meetListHtml() {
-  if (!SP.liveMeets().length) return '<div class="empty">Ingen stævner endnu. Opret et nyt stævne ud fra et link til stævnet på svømmetider.dk.</div>';
+  if (!SP.liveMeets().length) return '<div class="empty">' + esc(t('sp.meets.none')) + '</div>';
   var g = SP.groupMeets(), h = '';
   function sec(title, list, id) { return list.length ? '<h3 class="mt-h" id="' + id + '">' + title + ' (' + list.length + ')</h3><div class="list">' + list.map(meetItemHtml).join('') + '</div>' : ''; }
-  h += g.current.length ? sec(AT.current, g.current, 'mtCur') : '<p class="small muted" id="mtNoCur">Ingen aktuelle eller kommende stævner.</p>';
+  h += g.current.length ? sec(AT.current, g.current, 'mtCur') : '<p class="small muted" id="mtNoCur">' + esc(t('sp.meets.noCurrent')) + '</p>';
   h += sec(AT.past, g.past, 'mtPast');
   if (g.archive.length) {
     var open = ui.arcOpen || g.archive.some(function (x) { return x.id === ui.meetId; });
@@ -332,7 +333,7 @@ SP.act.arcToggle = function (el) {
     SP.ensureSelection();
     if (ui.meetId !== before) { SP.saveUi(); if (ui.meetId) SP.openMeet(ui.meetId); }
   }
-  SP.toast(to ? 'Stævnet er arkiveret – kun for dig' : 'Stævnet er taget ud af arkivet');
+  SP.toast(to ? t('sp.meets.archivedToast') : t('sp.meets.unarchivedToast'));
   SP.renderAll();
 };
 /* andre enheder kan have arkiveret stævner: hent prefs (og de øvrige egne dokumenter) for stævner, der ikke er hentet endnu, og kun højst hvert minut */
@@ -345,58 +346,58 @@ function pullOthers() {
 function meetDetailHtml(m) {
   var h = '<section class="card"><h2>' + esc(m.name) + '</h2>';
   var rows = [];
-  if (m.startDate) rows.push('Dato: ' + esc(fmtRange(m.startDate, m.endDate)));
+  if (m.startDate) rows.push(esc(t('sp.meets.date')) + ' ' + esc(fmtRange(m.startDate, m.endDate)));
   var pl = m.venueInfo && m.venueInfo.name ? placeText(m.venueInfo) : (m.venue || '');
-  if (pl) rows.push('Sted: ' + esc(pl));
-  if (m.organizer) rows.push('Arrangør: ' + esc(m.organizer));
+  if (pl) rows.push(esc(t('sp.meets.place')) + ' ' + esc(pl));
+  if (m.organizer) rows.push(esc(t('sp.meets.organizer')) + ' ' + esc(m.organizer));
   if (rows.length) h += '<p class="small muted" style="margin-top:4px">' + rows.join('<br>') + '</p>';
   var id = m.source && parseInt(m.source.id, 10);
   if (id) {
-    h += '<div class="row" style="margin-top:8px"><a class="small" href="https://xn--svmmetider-1cb.dk/staevne/?' + id + '" target="_blank" rel="noopener">Se på svømmetider.dk</a>' +
-      '<button class="btn sm" id="btnUpdOpen" data-act="updOpen"' + (ui.upd && ui.upd.busy ? ' disabled' : '') + '>Hent flere startlister</button></div>';
+    h += '<div class="row" style="margin-top:8px"><a class="small" href="https://xn--svmmetider-1cb.dk/staevne/?' + id + '" target="_blank" rel="noopener">' + esc(t('sp.meets.viewSource')) + '</a>' +
+      '<button class="btn sm" id="btnUpdOpen" data-act="updOpen"' + (ui.upd && ui.upd.busy ? ' disabled' : '') + '>' + esc(t('sp.meets.moreLists')) + '</button></div>';
     if (ui.upd && ui.upd.mid === m.id) h += viewUpd(ui.upd);
   }
   h += '<div class="row" style="margin-top:8px">' + archiveBtn(m) + (SPArchive.serverArchived(m) && SP.userArchived(m) !== true ? '<span class="small muted" id="arcServerNote">' + AT.serverNote + '</span>' : '') + (SP.isArchived(m) ? '<span class="pill">' + AT.archivedPill + '</span>' : '') + '</div>';
-  h += '<h3 style="margin-top:14px">Afsnit</h3>';
-  if (!m.sessions.length) h += '<p class="muted">Ingen afsnit endnu.</p>';
+  h += '<h3 style="margin-top:14px">' + esc(t('sp.meets.sessions')) + '</h3>';
+  if (!m.sessions.length) h += '<p class="muted">' + esc(t('sp.meets.noSessions')) + '</p>';
   else h += '<div class="list" style="margin-top:6px">' + m.sessions.map(function (s) {
     var st = sessionStats(s);
-    return '<div class="item"><div class="grow"><span class="t" style="display:block">' + esc(s.name) + '</span><span class="small muted">' + esc(s.date || '') + (s.date ? ' · ' : '') + st.events + ' løb · ' + st.heats + ' heats · ' + st.swimmers + ' svømmere/hold</span></div></div>';
+    return '<div class="item"><div class="grow"><span class="t" style="display:block">' + esc(s.name) + '</span><span class="small muted">' + esc(s.date || '') + (s.date ? ' · ' : '') + esc(tn('sp.meets.nEvents', st.events) + ' · ' + tn('sp.meets.nHeats', st.heats) + ' · ' + tn('sp.meets.nSwimmers', st.swimmers)) + '</span></div></div>';
   }).join('') + '</div>';
   if (ui.delPanel === m.id) {
-    h += '<div class="panel danger" id="delPanel" role="alertdialog" aria-label="Slet stævne"><h3>Slet &quot;' + esc(m.name) + '&quot;?</h3>' +
-      '<p style="margin-top:6px">Stævnet og alle dets afsnit slettes for alle med adgang. <b>Kan ikke fortrydes.</b></p>' +
-      '<div class="row"><button class="btn danger" id="btnDelGo" data-act="delMeetGo">Slet stævne permanent</button><button class="btn" id="btnDelCancel" data-act="delMeetCancel">Annuller</button></div></div>';
-  } else if (m.isOwner !== false) h += '<div class="row" style="margin-top:12px"><button class="btn sm ghost" id="btnDelMeet" data-act="delMeetAsk">Slet stævne</button></div>';
-  else h += '<p class="small muted" id="delOwnerOnly" style="margin-top:12px">Kun ejeren' + (m.ownerName ? ' (' + esc(m.ownerName) + ')' : '') + ' kan slette stævnet.</p>';
+    h += '<div class="panel danger" id="delPanel" role="alertdialog" aria-label="' + esc(t('sp.meets.delAria')) + '"><h3>' + t('sp.meets.delTitle', { name: esc(m.name) }) + '</h3>' +
+      '<p style="margin-top:6px">' + t('sp.meets.delWarn') + '</p>' +
+      '<div class="row"><button class="btn danger" id="btnDelGo" data-act="delMeetGo">' + esc(t('sp.meets.delGo')) + '</button><button class="btn" id="btnDelCancel" data-act="delMeetCancel">' + esc(t('sp.meets.cancel')) + '</button></div></div>';
+  } else if (m.isOwner !== false) h += '<div class="row" style="margin-top:12px"><button class="btn sm ghost" id="btnDelMeet" data-act="delMeetAsk">' + esc(t('sp.meets.del')) + '</button></div>';
+  else h += '<p class="small muted" id="delOwnerOnly" style="margin-top:12px">' + esc(m.ownerName ? t('sp.meets.ownerOnlyNamed', { name: m.ownerName }) : t('sp.meets.ownerOnly')) + '</p>';
   return h + '</section>' + viewAccess(m);
 }
 function viewAccess(m) {
-  var h = '<section class="card" id="accCard"><h2>Adgang</h2><p class="small muted" style="margin-top:4px">Inviter andre med e-mail, så de også kan bruge stævnet. De ser kun deres egne valg og planer.</p>';
-  if (!m.access) h += '<p class="muted">' + (navigator.onLine ? 'Henter adgangslisten…' : 'Adgangslisten kræver net.') + '</p>';
+  var h = '<section class="card" id="accCard"><h2>' + esc(t('sp.meets.access')) + '</h2><p class="small muted" style="margin-top:4px">' + esc(t('sp.meets.accessHelp')) + '</p>';
+  if (!m.access) h += '<p class="muted">' + esc(navigator.onLine ? t('sp.meets.accessLoading') : t('sp.meets.accessNeedsNet')) + '</p>';
   else h += '<div class="list" style="margin-top:8px">' + m.access.map(function (a) {
     var nm = a.name || '', rm = ui.rmAccess === a.email;
     return '<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:140px"><span class="t ow" style="display:block">' + esc(nm || a.email) + '</span>' + (nm ? '<span class="small muted ow">' + esc(a.email) + '</span>' : '') + '</div>' +
-      (a.isOwner ? '<span class="pill acc">Ejer</span>' : '') + (a.pending ? '<span class="pill warn">Afventer login</span>' : '') +
-      (a.isOwner ? '' : '<button class="btn sm ghost" data-act="rmAccAsk" data-email="' + esc(a.email) + '" aria-label="Fjern adgang for ' + esc(a.email) + '">Fjern</button>') +
-      (rm ? '<div class="panel danger" style="width:100%"><p class="small">Fjern adgang for <b class="ow">' + esc(nm || a.email) + '</b>?</p><div class="row"><button class="btn danger" id="btnRmGo" data-act="rmAccGo">Fjern adgang</button><button class="btn" data-act="rmAccCancel">Annuller</button></div></div>' : '') + '</div>';
+      (a.isOwner ? '<span class="pill acc">' + esc(t('sp.meets.owner')) + '</span>' : '') + (a.pending ? '<span class="pill warn">' + esc(t('sp.meets.pendingLogin')) + '</span>' : '') +
+      (a.isOwner ? '' : '<button class="btn sm ghost" data-act="rmAccAsk" data-email="' + esc(a.email) + '" aria-label="' + esc(t('sp.meets.removeFor', { email: a.email })) + '">' + esc(t('sp.meets.remove')) + '</button>') +
+      (rm ? '<div class="panel danger" style="width:100%"><p class="small">' + t('sp.meets.removeAsk', { name: '<b class="ow">' + esc(nm || a.email) + '</b>' }) + '</p><div class="row"><button class="btn danger" id="btnRmGo" data-act="rmAccGo">' + esc(t('sp.meets.removeGo')) + '</button><button class="btn" data-act="rmAccCancel">' + esc(t('sp.meets.cancel')) + '</button></div></div>' : '') + '</div>';
   }).join('') + '</div>';
-  h += '<form data-form="invite" class="row" style="margin-top:12px;align-items:flex-end" novalidate><div class="field grow" style="margin:0"><label for="inpInvite">Inviter e-mail</label>' +
-    '<input type="email" id="inpInvite" data-input="invite" autocomplete="off" inputmode="email" autocapitalize="off" placeholder="navn@eksempel.dk" value="' + esc(ui.inviteEmail) + '"></div>' +
-    '<button class="btn primary" id="btnInvite" type="submit"' + (ui.accBusy ? ' disabled' : '') + '>' + (ui.accBusy ? 'Sender…' : 'Inviter') + '</button></form>';
+  h += '<form data-form="invite" class="row" style="margin-top:12px;align-items:flex-end" novalidate><div class="field grow" style="margin:0"><label for="inpInvite">' + esc(t('sp.meets.inviteLabel')) + '</label>' +
+    '<input type="email" id="inpInvite" data-input="invite" autocomplete="off" inputmode="email" autocapitalize="off" placeholder="' + esc(t('sp.meets.invitePh')) + '" value="' + esc(ui.inviteEmail) + '"></div>' +
+    '<button class="btn primary" id="btnInvite" type="submit"' + (ui.accBusy ? ' disabled' : '') + '>' + esc(ui.accBusy ? t('sp.login.sending') : t('sp.meets.invite')) + '</button></form>';
   if (ui.accErr) h += '<div class="err">' + esc(ui.accErr) + '</div>';
   if (SP.sharePlansHtml) h += SP.sharePlansHtml(m);
   return h + '</section>';
 }
 function viewMeets() {
   var m = SP.curMeet();
-  var h = '<section class="card"><div class="row between"><h2>Stævner</h2><button class="btn primary" id="btnNewMeet" data-act="newMeet">Nyt stævne</button></div>';
+  var h = '<section class="card"><div class="row between"><h2>' + esc(t('sp.meets.title')) + '</h2><button class="btn primary" id="btnNewMeet" data-act="newMeet">' + esc(t('sp.meets.new')) + '</button></div>';
   if (ui.nm) h += viewNewMeet();
   h += meetListHtml() + '</section>';
   return h + (m ? meetDetailHtml(m) : '');
 }
 
-SP.registerTab({ id: 'meets', label: 'Stævner', order: 90, needsMeet: false, render: viewMeets, after: pullOthers });
+SP.registerTab({ id: 'meets', label: function () { return t('sp.meets.title'); }, order: 90, needsMeet: false, render: viewMeets, after: pullOthers });
 
 SP.act.newMeet = function () { ui.nm = newSt(); SP.renderView(); var f = SP.$('#nmUrl'); if (f) f.focus(); };
 SP.act.nmCancel = function () { if (ui.nm && ui.nm.busy) return; ui.nm = null; SP.renderView(); };
@@ -409,7 +410,7 @@ SP.act.delMeetGo = function () {
   if (dm && dm.isOwner !== false) { var did = dm.id; core.dropLocalMeet(did); SP.docs.drop(did); core.enqueue('x:' + did); }
   ui.delPanel = null; ui.meetId = null; SP.saveUi();
   var pk = SP.pickMeet(); ui.meetId = pk ? pk.id : null; SP.saveUi();
-  SP.toast('Stævnet er slettet'); SP.renderAll();
+  SP.toast(t('sp.meets.deleted')); SP.renderAll();
 };
 SP.act.rmAccAsk = function (el) { ui.rmAccess = el.dataset.email; SP.renderView(); };
 SP.act.rmAccCancel = function () { ui.rmAccess = null; SP.renderView(); };

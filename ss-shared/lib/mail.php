@@ -135,20 +135,40 @@ function smtp_send(array $s, string $from, string $to, array $headers, string $e
     }
 }
 
-function mail_login_code(string $email, string $code): void
+/** $lang: 'da' | 'en' | null (null = forespørgslens sprog). */
+function mail_login_code(string $email, string $code, ?string $lang = null): void
 {
     $app = app_name();
+    if (($lang ?? req_lang()) === 'en') {
+        send_mail($email, "Your login code for $app",
+            "Hello\n\nYour login code for $app is:\n\n    $code\n\nThe code expires in 15 minutes.\n\n"
+            . "If you did not request a code, you can safely ignore this email.\n\n" . app_url() . "\n");
+        return;
+    }
     send_mail($email, "Din login-kode til $app",
         "Hej\n\nDin login-kode til $app er:\n\n    $code\n\nKoden udløber om 15 minutter.\n\n"
         . "Har du ikke bedt om en kode, kan du bare se bort fra denne mail.\n\n" . app_url() . "\n");
 }
 
-function mail_invitation(string $email, string $inviterName, string $meetName, bool $existingUser): void
+/** $lang: modtagerens sprog ('da' | 'en'); null = forespørgslens sprog (fx hvis modtageren ikke har en bruger endnu). */
+function mail_invitation(string $email, string $inviterName, string $meetName, bool $existingUser, ?string $lang = null): void
 {
-    $who = $inviterName !== '' ? $inviterName : 'En bruger';
-    $meet = $meetName !== '' ? $meetName : 'et stævne';
+    $en = ($lang ?? req_lang()) === 'en';
+    $who = $inviterName !== '' ? $inviterName : ($en ? 'A user' : 'En bruger');
+    $meet = $meetName !== '' ? $meetName : ($en ? 'a meet' : 'et stævne');
     $url = app_url();
     $app = app_name();
+    if ($en) {
+        if ($existingUser) {
+            $txt = "Hello\n\n$who has given you access to the meet \"$meet\" in $app.\n\nLog in here to open it:\n$url\n";
+        } else {
+            $txt = "Hello\n\n$who has invited you to the meet \"$meet\" in $app.\n\n"
+                . "Open the app and log in with this email address ($email) – you will then get access to the meet automatically:\n$url\n\n"
+                . "You will receive a one-time code by email when you log in.\n";
+        }
+        send_mail($email, "$who has given you access to \"$meet\" in $app", $txt);
+        return;
+    }
     if ($existingUser) {
         $txt = "Hej\n\n$who har givet dig adgang til stævnet \"$meet\" i $app.\n\nLog ind her for at åbne det:\n$url\n";
     } else {

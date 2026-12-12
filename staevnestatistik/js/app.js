@@ -2,23 +2,52 @@
 (function () {
 'use strict';
 var SS = window.SS, esc = SS.esc, DQ_CODES = SS.DQ_CODES, DQ_BY_CODE = SS.DQ_BY_CODE, GROUPS = SS.GROUPS;
+/* Sprog: al brugerrettet tekst slås op lazily ved visning (ordbog: js/lang.js, nøgler 'st.*') */
+function t(k, v) { return SSI18n.t(k, v); }
+function tn(k, n, v) { return SSI18n.tn(k, n, v); }
 
 /* ---- Swimify start-list text parser: ss-shared/js/parser.js ---- */
 var parseSwimifyText = SSParser.parseSwimifyText;
 var SL = SSStartlist;
 
 var TYPES = {
-  DSQ: { label: 'DSQ', el: false },
-  DNS: { label: 'DNS', el: false },
-  BACKUP: { label: 'Backuptid', el: true },
-  OVER03: { label: '>0,3 s', el: true },
-  SPOTON: { label: 'Spot-on', el: true },
-  UNDER01: { label: 'Under 0,1 s', el: true },
-  NOBACKUP: { label: 'Manglende backuptid', el: true }
+  DSQ: { el: false }, DNS: { el: false }, BACKUP: { el: true }, OVER03: { el: true }, SPOTON: { el: true }, UNDER01: { el: true }, NOBACKUP: { el: true }
 };
+/* i18n-dyn: st.type.DSQ st.type.DNS st.type.BACKUP st.type.OVER03 st.type.SPOTON st.type.UNDER01 st.type.NOBACKUP */
+function typeLabel(ty) { return TYPES[ty] ? t('st.type.' + ty) : ty; }
 /* El-tidstyperne udelukker hinanden: højst én pr. bane i et heat (håndhæves også af serveren) */
 var EL_TYPES = ['BACKUP', 'NOBACKUP', 'SPOTON', 'UNDER01', 'OVER03'];
 var STROKE_GROUP = { 'Butterfly': 'Butterfly', 'Rygsvømning': 'Ryg', 'Brystsvømning': 'Bryst', 'Frisvømning': 'Fri', 'Medley': 'Medley' };
+/* Parsede svømmeart/køn vises oversat, når de er kendte; ukendte vises uændret */
+var STROKE_KEY = { 'Butterfly': 'fly', 'Rygsvømning': 'back', 'Brystsvømning': 'breast', 'Frisvømning': 'free', 'Medley': 'medley' };
+var GENDER_KEY = { 'Damer': 'f', 'Herrer': 'm', 'Mix': 'x' };
+/* i18n-dyn: st.stroke.fly st.stroke.back st.stroke.breast st.stroke.free st.stroke.medley */
+function strokeLabel(s) { return STROKE_KEY[s] ? t('st.stroke.' + STROKE_KEY[s]) : s; }
+/* i18n-dyn: st.gender.f st.gender.m st.gender.x */
+function genderLabel(g) { return GENDER_KEY[g] ? t('st.gender.' + GENDER_KEY[g]) : g; }
+function dqTxt(c) { return c ? ((SS.dqText && SS.dqText(c.code)) || c.text) : ''; }
+function dqGrp(g) { return (SS.dqGroup && SS.dqGroup(g)) || g; }
+function isDefaultMeetName(n) {
+  var d = SSI18n.dict;
+  return !n || n === t('st.meets.newName') || n === d.da['st.meets.newName'] || n === d.en['st.meets.newName'];
+}
+/* Statiske tekster i index.html (data-i18n / data-i18n-aria / data-i18n-title) og dokumenttitel */
+function applyStatic() {
+  document.title = t('st.shell.title');
+  var each = function (sel, fn) { [].forEach.call(document.querySelectorAll(sel), fn); };
+  var md = document.querySelector('meta[name="description"]'); if (md) md.setAttribute('content', t('st.shell.desc'));
+  var at = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (at) at.setAttribute('content', t('st.shell.title'));
+  each('[data-i18n]', function (n) { n.textContent = t(n.getAttribute('data-i18n')); });
+  each('[data-i18n-aria]', function (n) { n.setAttribute('aria-label', t(n.getAttribute('data-i18n-aria'))); });
+  each('[data-i18n-title]', function (n) { n.setAttribute('title', t(n.getAttribute('data-i18n-title'))); });
+}
+/* DA | EN-vælger (login, profil, kontomenu) */
+function langSwitchHtml(id) {
+  var cur = SSI18n.getLang();
+  return '<div class="seg langsw" id="' + id + '" role="group" aria-label="' + esc(t('ss.lang.switch')) + '">' +
+    '<button type="button" data-act="setLang" data-lang="da" lang="da" aria-pressed="' + (cur === 'da') + '" title="' + esc(t('ss.lang.da')) + '">DA</button>' +
+    '<button type="button" data-act="setLang" data-lang="en" lang="en" aria-pressed="' + (cur === 'en') + '" title="' + esc(t('ss.lang.en')) + '">EN</button></div>';
+}
 
 /* =====================================================================
    3. STATE / STORAGE (localStorage-cache pr. bruger)
@@ -52,7 +81,7 @@ var core = SSCore.create({
     onRemoteChange();
   },
   onPulled: function () { ensureSelection(); renderAll(); },
-  onMeetDeleted: function () { ensureSelection(); saveUi(); renderAll(); showToast('Stævnet er slettet af en anden'); },
+  onMeetDeleted: function () { ensureSelection(); saveUi(); renderAll(); showToast(t('st.toast.deletedByOther')); },
   onConflict: function (key, e) { if (e.error === 'el_taken') { elRejected(key, e); return true; } return false; },
   isReady: function () { return ui.screen === 'app'; },
   activeMeetId: function () { return ui.meetId; }
@@ -131,7 +160,7 @@ function ensureSelection() {
 function poolLen(m) { return (m && m.poolLength) || 25; }
 function evLabel(e) {
   var d = e.relay && e.legs > 1 ? e.legs + 'x' + Math.round(e.distance / e.legs) + 'm' : e.distance + 'm';
-  return d + ' ' + e.stroke + ' ' + e.gender;
+  return d + ' ' + strokeLabel(e.stroke) + ' ' + genderLabel(e.gender);
 }
 function entryAt(ev, heat, lane) {
   for (var i = 0; i < ev.entries.length; i++) if (ev.entries[i].heat === heat && ev.entries[i].lane === lane) return ev.entries[i];
@@ -150,17 +179,17 @@ function laneRecs(ev, heat, lane) {
 function updateChip() {
   var c = $('#syncChip'); if (!c) return;
   var txt, cls = 'chip';
-  if (core.F.authLost) { txt = 'Log ind igen'; cls += ' warn'; }
-  else if (core.F.syncErr) { txt = 'Sync-fejl'; cls += ' warn'; }
-  else if (!navigator.onLine || core.F.netDown) { if (S.queue.length) { txt = 'Venter på net'; cls += ' warn'; } else txt = 'Offline'; }
-  else if (S.queue.length || core.F.flushing) { txt = 'Venter på net'; cls += ' warn'; }
-  else { txt = 'Synkroniseret'; cls += ' ok'; }
+  if (core.F.authLost) { txt = t('st.chip.relogin'); cls += ' warn'; }
+  else if (core.F.syncErr) { txt = t('st.chip.syncError'); cls += ' warn'; }
+  else if (!navigator.onLine || core.F.netDown) { if (S.queue.length) { txt = t('st.chip.waiting'); cls += ' warn'; } else txt = t('st.chip.offline'); }
+  else if (S.queue.length || core.F.flushing) { txt = t('st.chip.waiting'); cls += ' warn'; }
+  else { txt = t('st.chip.synced'); cls += ' ok'; }
   c.textContent = txt; c.className = cls;
 }
 /* kaldes af kernen én gang, når serveren svarer 401 (kernen har sat core.F.authLost) */
 function onAuthLost() {
   ui.screen = 'login';
-  ui.login = { step: 'email', email: core.user ? core.user.email : '', code: '', busy: false, error: 'Du er logget ud. Log ind igen – dine ændringer er gemt på enheden og sendes bagefter.', devCode: '' };
+  ui.login = { step: 'email', email: core.user ? core.user.email : '', code: '', busy: false, error: t('st.login.loggedOut'), devCode: '' };
   ui.menu = false;
   renderAll();
 }
@@ -170,9 +199,9 @@ function elRejected(key, e) {
   var p = key.split(':'), recs = S.records[p[1]] || {}, r = recs[p[2]];
   if (r) {
     delete recs[p[2]]; saveRecsLocal(p[1]);
-    var lb = function (t) { return TYPES[t] ? TYPES[t].label.toLowerCase() : ''; };
-    var mine = lb(r.type) || r.type, theirs = lb(e.data && e.data.type) || 'en el-tidsregistrering';
-    showToast('Bane ' + r.lane + ', heat ' + r.heat + ': ' + mine + ' blev ikke gemt – en anden har allerede registreret ' + theirs + '.');
+    var lb = function (ty) { return TYPES[ty] ? typeLabel(ty).toLowerCase() : ''; };
+    var mine = lb(r.type) || r.type, theirs = lb(e.data && e.data.type) || t('st.toast.elOther');
+    showToast(t('st.toast.elRejected', { lane: r.lane, heat: r.heat, mine: mine, theirs: theirs }));
   }
   setTimeout(function () { pollChanges(); renderAll(); }, 0);
 }
@@ -211,7 +240,7 @@ async function boot() {
     } else if (e && e.net) {
       var cached = core.cachedUser();
       if (cached) { setUser(cached, true); }
-      else { ui.screen = 'boot'; ui.bootError = 'Ingen forbindelse til serveren. Du skal have net første gang, du logger ind.'; renderAll(); }
+      else { ui.screen = 'boot'; ui.bootError = t('st.boot.noNet'); renderAll(); }
     } else { ui.screen = 'boot'; ui.bootError = errMsg(e); renderAll(); }
   }
 }
@@ -235,7 +264,7 @@ async function loginVerify(code) {
 }
 async function saveProfile() {
   var p = ui.profile, name = (p.name || '').trim(), club = (p.club || '').trim();
-  if (!name || !club) { p.error = 'Udfyld både navn og klub.'; renderView(); return; }
+  if (!name || !club) { p.error = t('st.profile.fill'); renderView(); return; }
   p.busy = true; p.error = ''; renderView();
   try {
     await core.saveProfile(name, club);
@@ -251,7 +280,7 @@ async function doLogout() {
   ui.logoutErr = '';
   try { await core.logout(); }
   catch (e) {
-    if (!(e && e.status === 401)) { ui.logoutErr = e && e.net ? 'Du skal have net for at logge ud.' : errMsg(e); ui.logoutAsk = false; renderHeader(); return; }
+    if (!(e && e.status === 401)) { ui.logoutErr = e && e.net ? t('st.menu.logoutNeedsNet') : errMsg(e); ui.logoutAsk = false; renderHeader(); return; }
   }
   core.clearSession(); resetUi();
   ui.menu = false; ui.logoutAsk = false;
@@ -264,7 +293,7 @@ async function doLogout() {
    6. ACTIONS (data mutations)
    ===================================================================== */
 function newMeetObj(name) {
-  return { id: uid(), name: name || 'Nyt stævne', venue: '', poolLength: 25, electronicTiming: false,
+  return { id: uid(), name: name || t('st.meets.newName'), venue: '', poolLength: 25, electronicTiming: false,
            laneNumbers: [], sessions: [], createdAt: now(), updatedAt: now() };
 }
 function addSessionFromParsed(m, parsed, name, source) {
@@ -278,7 +307,7 @@ function addSessionFromParsed(m, parsed, name, source) {
   if (parsed.date) s.dateIso = parsed.date;   /* s.date er den løse tekst fra startlisten; dateIso er ÅÅÅÅ-MM-DD */
   s.currentEventId = s.events.length ? s.events[0].id : null;
   m.sessions.push(s);
-  if (!m.name || m.name === 'Nyt stævne') m.name = parsed.meetName || m.name;
+  if (isDefaultMeetName(m.name)) m.name = parsed.meetName || m.name;
   if (!m.venue) m.venue = parsed.venue || '';
   if (m.sessions.length === 1 && parsed.poolLength) m.poolLength = parsed.poolLength;
   var lanes = {}; (m.laneNumbers || []).concat(parsed.laneNumbers).forEach(function (n) { lanes[n] = 1; });
@@ -320,19 +349,18 @@ function startlistCands(d, m, withHave) {
 }
 function changeLines(ch) {
   var l = [];
-  if (ch.moved.length) l.push(ch.moved.length + ' start' + (ch.moved.length === 1 ? ' flyttet' : 'er flyttet') + ' (heat/bane)');
-  if (ch.addedStarts.length) l.push(ch.addedStarts.length + ' start' + (ch.addedStarts.length === 1 ? ' tilføjet' : 'er tilføjet'));
-  if (ch.removedStarts.length) l.push(ch.removedStarts.length + ' start' + (ch.removedStarts.length === 1 ? ' fjernet' : 'er fjernet'));
-  if (ch.addedEvents.length) l.push(ch.addedEvents.length + ' nye løb: ' + ch.addedEvents.map(function (e) { return e.number; }).join(', '));
-  if (ch.removedEvents.length) l.push(ch.removedEvents.length + ' løb fjernet: ' + ch.removedEvents.map(function (e) { return e.number; }).join(', '));
-  if (ch.timeChanges) l.push('starttider opdateret for ' + ch.timeChanges + ' løb');
-  return l.length ? l : ['Ingen ændringer'];
+  if (ch.moved.length) l.push(tn('st.chg.moved', ch.moved.length));
+  if (ch.addedStarts.length) l.push(tn('st.chg.added', ch.addedStarts.length));
+  if (ch.removedStarts.length) l.push(tn('st.chg.removed', ch.removedStarts.length));
+  if (ch.addedEvents.length) l.push(tn('st.chg.addedEv', ch.addedEvents.length, { list: ch.addedEvents.map(function (e) { return e.number; }).join(', ') }));
+  if (ch.removedEvents.length) l.push(tn('st.chg.removedEv', ch.removedEvents.length, { list: ch.removedEvents.map(function (e) { return e.number; }).join(', ') }));
+  if (ch.timeChanges) l.push(tn('st.chg.times', ch.timeChanges));
+  return l.length ? l : [t('st.chg.none')];
 }
 function conflictLines(cf) {
   return cf.map(function (c) {
-    var what = c.reason === 'eventRemoved' ? 'løbet er fjernet fra listen' : c.reason === 'removed' ? 'banen er nu tom' : 'nu: ' + c.newName;
-    return 'Løb ' + c.ev + ', heat ' + c.heat + ', bane ' + c.lane + ': ' + ((TYPES[c.rec.type] && TYPES[c.rec.type].label) || c.rec.type) +
-      ' registreret på ' + c.oldName + ' (' + what + ')';
+    var what = c.reason === 'eventRemoved' ? t('st.conf.evRemoved') : c.reason === 'removed' ? t('st.conf.laneEmpty') : t('st.conf.now', { name: c.newName });
+    return t('st.conf.line', { ev: c.ev, heat: c.heat, lane: c.lane, type: typeLabel(c.rec.type), old: c.oldName, what: what });
   });
 }
 /* Spørger (inline i panelet) om en indlæst liste skal opdatere det lignende afsnit eller blive et nyt. Svar: afsnit eller null */
@@ -386,12 +414,12 @@ async function importStartlists(mid, files, st) {
   for (var i = 0; i < files.length; i++) {
     var f = files[i], m = S.meets[mid];
     if (!m || m.deleted) break;
-    st.progress = 'Henter startliste ' + (i + 1) + ' af ' + files.length + ' (' + f.name + ') …'; refreshSt(st);
+    st.progress = t('st.imp.progress', { i: i + 1, n: files.length, file: f.name }); refreshSt(st);
     try {
       var buf = await svm.fetchFile(m.source.id, f);
       var txt = await svm.extractPdfText(buf), p = null;
       try { p = parseSwimifyText(txt); } catch (e) { p = null; }
-      if (!p || !p.events.length) throw new Error('Fandt ingen løb i PDF\'en – filen er sprunget over.');
+      if (!p || !p.events.length) throw new Error(t('st.imp.noEvents'));
       m = S.meets[mid]; if (!m || m.deleted) break;
       var sid = await askUpdate(st, mid, p, f);
       m = S.meets[mid]; if (!m || m.deleted) break;
@@ -409,7 +437,7 @@ async function importStartlists(mid, files, st) {
 async function nmFetch() {
   var st = ui.nm; if (!st || st.busy) return;
   var u = (st.url || '').trim();
-  if (!u) { st.error = 'Indsæt linket til stævnet.'; renderView(); return; }
+  if (!u) { st.error = t('st.nm.needUrl'); renderView(); return; }
   var d = await srcLookup(st, u);
   if (d) { st.data = d; st.cands = startlistCands(d, null); st.checked = st.cands.map(function () { return true; }); }
   refreshSt(st);
@@ -425,7 +453,7 @@ async function nmCreate() {
   st.busy = true; st.stage = 'create'; st.error = ''; refreshSt(st);
   var n = files.length ? await importStartlists(m.id, files, st) : 0;
   st.busy = false; st.stage = ''; st.done = true;
-  if (!st.errs.length) { ui.nm = null; showToast('Stævnet er oprettet' + (n ? ' med ' + n + ' afsnit' : '')); }
+  if (!st.errs.length) { ui.nm = null; showToast(n ? tn('st.nm.createdWith', n) : t('st.nm.created')); }
   renderAll();
 }
 async function updOpen() {
@@ -448,7 +476,7 @@ async function updRun() {
   st.busy = true; st.stage = 'create'; refreshSt(st);
   var n = await importStartlists(st.mid, files, st);
   st.busy = false; st.stage = ''; st.done = true;
-  if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; showToast(n + ' afsnit tilføjet'); }
+  if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; showToast(tn('st.upd.added', n)); }
   renderAll();
 }
 function addRecord(ev, heat, lane, type, extra) {
@@ -458,20 +486,21 @@ function addRecord(ev, heat, lane, type, extra) {
   return rec;
 }
 function removeRecord(rec) { rec.deleted = true; saveRecord(rec); }
-function swimmerName(ev, heat, lane) { var e = entryAt(ev, heat, lane); return e ? e.name : 'tom bane'; }
+function swimmerName(ev, heat, lane) { var e = entryAt(ev, heat, lane); return e ? e.name : t('st.run.emptyLaneLc'); }
+/* Årsagen gemmes som dansk tekst (data); vises oversat */
+function reasonLabel(r) { return r === 'Manglende pladetid' ? t('st.reason.plate') : r === 'Andet' ? t('st.reason.other') : r; }
 function recText(r) {
   if (r.type === 'DSQ') {
     var c = DQ_BY_CODE[r.code];
-    return (r.leg ? legText(r) + ': ' : '') + (r.code || 'DSQ') + (c ? ' – ' + c.text : '') + (r.meters != null ? ' · ca. ' + r.meters + ' m' : '');
+    return (r.leg ? legText(r) + ': ' : '') + (r.code || 'DSQ') + (c ? ' – ' + dqTxt(c) : '') + (r.meters != null ? ' · ' + t('st.dsq.approxM', { m: r.meters }) : '');
   }
-  if (r.type === 'BACKUP') return 'Backuptid' + (r.reason ? ' (' + r.reason + ')' : '');
-  return TYPES[r.type] ? TYPES[r.type].label : r.type;
+  if (r.type === 'BACKUP') return typeLabel('BACKUP') + (r.reason ? ' (' + reasonLabel(r.reason) + ')' : '');
+  return typeLabel(r.type);
 }
 function saveAndToast(ev, heat, lane, type, extra) {
   if ((type === 'DSQ' || type === 'DNS') && !entryAt(ev, heat, lane)) return;   /* ingen DSQ/DNS på tom bane */
   var rec = addRecord(ev, heat, lane, type, extra);
-  var lbl = TYPES[type] ? TYPES[type].label : type;
-  showToast(lbl + ' gemt – bane ' + lane + ', ' + swimmerName(ev, heat, lane) + (rec.leg ? ' · ' + legText(rec) : ''), function () { removeRecord(rec); renderAll(); });
+  showToast(t('st.run.saved', { label: typeLabel(type), lane: lane, name: swimmerName(ev, heat, lane), leg: rec.leg ? ' · ' + legText(rec) : '' }), function () { removeRecord(rec); renderAll(); });
   closeSheet();
   renderAll();
 }
@@ -485,8 +514,8 @@ function finishEvent() {
   var idx = s.events.indexOf(ev), next = null, i;
   for (i = idx + 1; i < s.events.length; i++) if (!evDone(m, s.events[i])) { next = s.events[i]; break; }
   if (!next) for (i = 0; i < idx; i++) if (!evDone(m, s.events[i])) { next = s.events[i]; break; }
-  if (next) { ui.eventId = next.id; ui.heat = 1; s.currentEventId = next.id; showToast('Løb ' + ev.number + ' afsluttet'); }
-  else showToast('Alle løb i afsnittet er afsluttet');
+  if (next) { ui.eventId = next.id; ui.heat = 1; s.currentEventId = next.id; showToast(t('st.run.evFinished', { n: ev.number })); }
+  else showToast(t('st.run.allFinished'));
   saveMeetsLocal();
 }
 
@@ -496,7 +525,7 @@ function finishEvent() {
 var toastTimer = null;
 function showToast(text, undo) {
   var root = $('#toastRoot'); clearTimeout(toastTimer);
-  root.innerHTML = '<div><span>' + esc(text) + '</span>' + (undo ? '<button class="btn sm" id="toastUndo" data-act="undo">Fortryd</button>' : '') + '</div>';
+  root.innerHTML = '<div><span>' + esc(text) + '</span>' + (undo ? '<button class="btn sm" id="toastUndo" data-act="undo">' + esc(t('st.toast.undo')) + '</button>' : '') + '</div>';
   root._undo = undo || null;
   toastTimer = setTimeout(function () { root.innerHTML = ''; root._undo = null; }, 6500);
 }
@@ -507,18 +536,18 @@ function closeSheet() { ui.sheet = null; renderSheet(); }
    ===================================================================== */
 function confirmBtn(key, label, act, cls, attrs) {
   var on = ui.confirmKey === key;
-  return '<button class="btn sm ' + (on ? 'danger' : (cls || '')) + '" data-act="' + act + '" data-confirm="' + esc(key) + '" ' + (attrs || '') + '>' + (on ? 'Bekræft slet' : label) + '</button>';
+  return '<button class="btn sm ' + (on ? 'danger' : (cls || '')) + '" data-act="' + act + '" data-confirm="' + esc(key) + '" ' + (attrs || '') + '>' + (on ? esc(t('st.confirm.delete')) : label) + '</button>';
 }
 function renderAll() { renderHeader(); renderView(); renderSheet(); }
 function renderHeader() {
   var app = ui.screen === 'app';
   document.body.classList.toggle('noauth', !app);
   var m = app ? curMeet() : null;
-  $('#brandMeet').textContent = app ? (m ? m.name : 'Intet stævne valgt') : '';
-  var tabs = [['setup', 'Opsætning', 'tabSetup'], ['run', 'Afvikling', 'tabRun'], ['recon', 'Afstemning', 'tabRecon'], ['stats', 'Statistik', 'tabStats']];
-  if (core.user && core.user.isAdmin) tabs.push(['admin', 'Admin', 'tabAdmin']);
-  $('#tabs').innerHTML = tabs.map(function (t) {
-    return '<button class="tab" id="' + t[2] + '" role="tab" data-act="tab" data-tab="' + t[0] + '" aria-selected="' + (ui.tab === t[0]) + '">' + t[1] + '</button>';
+  $('#brandMeet').textContent = app ? (m ? m.name : t('st.shell.noMeet')) : '';
+  var tabs = [['setup', t('st.tab.setup'), 'tabSetup'], ['run', t('st.tab.run'), 'tabRun'], ['recon', t('st.tab.recon'), 'tabRecon'], ['stats', t('st.tab.stats'), 'tabStats']];
+  if (core.user && core.user.isAdmin) tabs.push(['admin', t('st.tab.admin'), 'tabAdmin']);
+  $('#tabs').innerHTML = tabs.map(function (tb) {
+    return '<button class="tab" id="' + tb[2] + '" role="tab" data-act="tab" data-tab="' + tb[0] + '" aria-selected="' + (ui.tab === tb[0]) + '">' + esc(tb[1]) + '</button>';
   }).join('');
   renderAcct();
   updateChip();
@@ -532,13 +561,14 @@ function renderAcct() {
   mn.hidden = !ui.menu;
   if (!ui.menu || !core.user) { mn.innerHTML = ''; return; }
   var user = core.user;
-  var h = '<div><b>' + esc(user.name || '(uden navn)') + '</b>' + (user.isAdmin ? ' <span class="pill acc">Administrator</span>' : '') +
+  var h = '<div><b>' + esc(user.name || t('st.menu.noName')) + '</b>' + (user.isAdmin ? ' <span class="pill acc">' + esc(t('st.menu.admin')) + '</span>' : '') +
     '<div class="small muted">' + esc(user.club || '') + '</div><div class="small muted ow">' + esc(user.email) + '</div></div>';
   if (ui.logoutAsk) {
-    h += '<div class="panel danger"><p class="small">Der er ændringer, der ikke er sendt til serveren endnu. De gemmes på enheden og sendes, næste gang du logger ind.</p>' +
-      '<button class="btn danger" id="btnLogoutGo" data-act="logoutGo">Log ud alligevel</button><button class="btn" id="btnLogoutCancel" data-act="logoutCancel">Annuller</button></div>';
+    h += '<div class="panel danger"><p class="small">' + esc(t('st.menu.logoutWarn')) + '</p>' +
+      '<button class="btn danger" id="btnLogoutGo" data-act="logoutGo">' + esc(t('st.menu.logoutAnyway')) + '</button><button class="btn" id="btnLogoutCancel" data-act="logoutCancel">' + esc(t('st.common.cancel')) + '</button></div>';
   } else {
-    h += '<button class="btn" id="btnEditProfile" data-act="editProfile">Rediger profil</button><button class="btn" id="btnLogout" data-act="logout">Log ud</button>';
+    h += '<div class="small muted" style="margin-top:8px">' + esc(t('st.lang.menu')) + '</div>' + langSwitchHtml('acctLang') +
+      '<button class="btn" id="btnEditProfile" data-act="editProfile">' + esc(t('st.profile.edit')) + '</button><button class="btn" id="btnLogout" data-act="logout">' + esc(t('st.menu.logout')) + '</button>';
   }
   if (ui.logoutErr) h += '<div class="err">' + esc(ui.logoutErr) + '</div>';
   mn.innerHTML = h;
@@ -568,57 +598,58 @@ function renderView() {
 
 /* ---------- Login / profil ---------- */
 function viewBoot() {
-  if (ui.bootError) return '<div class="card login"><h2>Kunne ikke starte</h2><div class="err">' + esc(ui.bootError) + '</div><button class="btn primary" id="btnRetry" data-act="bootRetry">Prøv igen</button></div>';
-  return '<div class="card login"><p class="muted">Indlæser…</p></div>';
+  if (ui.bootError) return '<div class="card login"><h2>' + esc(t('st.boot.failed')) + '</h2><div class="err">' + esc(ui.bootError) + '</div><button class="btn primary" id="btnRetry" data-act="bootRetry">' + esc(t('st.common.retry')) + '</button></div>';
+  return '<div class="card login"><p class="muted">' + esc(t('st.boot.loading')) + '</p></div>';
 }
 function viewLogin() {
   var l = ui.login, h = '';
-  if (l.step === 'email') h += '<div class="card login teaser" id="loginTeaser"><h2>Til Ledende mål</h2>' +
-    '<p>Stævnestatistik samler op undervejs i et svømmestævne:</p><ul>' +
-    '<li>Diskvalifikationer med kode og omtrentlig placering samt DNS</li>' +
-    '<li>Brug af backuptider, tider over 0,3 s og spot-on ved el-tid</li>' +
-    '<li>Afstemning af hvert løb mod sekretariatets foreløbige resultatliste, før overdommeren godkender</li>' +
-    '<li>Statistik for hvert afsnit og hele stævnet – med et offentligt link, du kan dele</li></ul>' +
-    '<p class="small muted">Virker på iPad og mobil, også uden net under afviklingen.</p></div>';
-  h += '<div class="card login"><h2>Log ind</h2>';
+  if (l.step === 'email') h += '<div class="card login teaser" id="loginTeaser"><h2>' + esc(t('st.login.teaserTitle')) + '</h2>' +
+    '<p>' + esc(t('st.login.teaserIntro')) + '</p><ul>' +
+    '<li>' + esc(t('st.login.teaser1')) + '</li>' +
+    '<li>' + esc(t('st.login.teaser2')) + '</li>' +
+    '<li>' + esc(t('st.login.teaser3')) + '</li>' +
+    '<li>' + esc(t('st.login.teaser4')) + '</li></ul>' +
+    '<p class="small muted">' + esc(t('st.login.teaserNote')) + '</p></div>';
+  h += '<div class="card login"><h2>' + esc(t('st.login.title')) + '</h2>';
   if (l.step === 'email') {
-    h += '<p class="muted" style="margin-top:6px">Skriv din e-mail, så sender vi en 6-cifret kode. Du behøver ingen adgangskode.</p>' +
-      '<form data-form="loginEmail" novalidate><div class="field"><label for="loginEmail">E-mail</label>' +
+    h += '<p class="muted" style="margin-top:6px">' + esc(t('st.login.intro')) + '</p>' +
+      '<form data-form="loginEmail" novalidate><div class="field"><label for="loginEmail">' + esc(t('st.login.email')) + '</label>' +
       '<input type="email" id="loginEmail" data-input="loginEmail" autocomplete="email" inputmode="email" autocapitalize="off" value="' + esc(l.email) + '"' + (l.busy ? ' disabled' : '') + '></div>' +
       (l.error ? '<div class="err">' + esc(l.error) + '</div>' : '') +
-      '<button class="btn primary" id="btnSendCode" type="submit" style="width:100%"' + (l.busy ? ' disabled' : '') + '>' + (l.busy ? 'Sender…' : 'Send kode') + '</button></form>';
+      '<button class="btn primary" id="btnSendCode" type="submit" style="width:100%"' + (l.busy ? ' disabled' : '') + '>' + esc(l.busy ? t('st.common.sending') : t('st.login.sendCode')) + '</button></form>';
   } else {
-    h += '<p class="muted" style="margin-top:6px">Vi har sendt en kode til <b class="ow">' + esc(l.email) + '</b>. Den gælder i 15 minutter.</p>';
-    if (l.devCode) h += '<div class="note" id="devNote"><b>Udviklingstilstand:</b> koden er <b>' + esc(l.devCode) + '</b></div>';
-    h += '<form data-form="loginCode" novalidate><div class="field"><label for="loginCode">Kode</label>' +
+    h += '<p class="muted" style="margin-top:6px">' + t('st.login.codeSent', { email: '<b class="ow">' + esc(l.email) + '</b>' }) + '</p>';
+    if (l.devCode) h += '<div class="note" id="devNote"><b>' + esc(t('st.login.devLabel')) + '</b> ' + esc(t('st.login.devIs')) + ' <b>' + esc(l.devCode) + '</b></div>';
+    h += '<form data-form="loginCode" novalidate><div class="field"><label for="loginCode">' + esc(t('st.login.code')) + '</label>' +
       '<input type="text" class="code-in" id="loginCode" data-input="loginCode" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6" value="' + esc(l.code) + '"' + (l.busy ? ' disabled' : '') + '></div>' +
       (l.error ? '<div class="err">' + esc(l.error) + '</div>' : '') +
-      '<button class="btn primary" id="btnLogin" type="submit" style="width:100%"' + (l.busy ? ' disabled' : '') + '>' + (l.busy ? 'Logger ind…' : 'Log ind') + '</button></form>' +
-      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="btnResend" data-act="loginResend"' + (l.busy ? ' disabled' : '') + '>Send ny kode</button>' +
-      '<button class="btn ghost" id="btnChangeEmail" data-act="loginBack"' + (l.busy ? ' disabled' : '') + '>Skift e-mail</button></div>';
+      '<button class="btn primary" id="btnLogin" type="submit" style="width:100%"' + (l.busy ? ' disabled' : '') + '>' + esc(l.busy ? t('st.login.loggingIn') : t('st.login.title')) + '</button></form>' +
+      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="btnResend" data-act="loginResend"' + (l.busy ? ' disabled' : '') + '>' + esc(t('st.login.resend')) + '</button>' +
+      '<button class="btn ghost" id="btnChangeEmail" data-act="loginBack"' + (l.busy ? ' disabled' : '') + '>' + esc(t('st.login.changeEmail')) + '</button></div>';
   }
-  return h + '</div>';
+  return h + langSwitchHtml('loginLang') + '</div>';
 }
 function viewProfile() {
   var p = ui.profile;
-  return '<div class="card login"><h2>' + (p.cancelable ? 'Rediger profil' : 'Din profil') + '</h2>' +
-    '<p class="muted" style="margin-top:6px">' + (p.cancelable ? '' : 'Fortæl os, hvem du er, så andre kan se, hvem der har adgang til et stævne. ') + 'E-mail: ' + esc(core.user ? core.user.email : '') + '</p>' +
-    '<form data-form="profile" novalidate><div class="field"><label for="profName">Navn</label><input type="text" id="profName" data-input="profName" autocomplete="name" value="' + esc(p.name) + '"></div>' +
-    '<div class="field"><label for="profClub">Svømmeklub</label><input type="text" id="profClub" data-input="profClub" autocomplete="organization" value="' + esc(p.club) + '"></div>' +
+  return '<div class="card login"><h2>' + esc(p.cancelable ? t('st.profile.edit') : t('st.profile.title')) + '</h2>' +
+    '<p class="muted" style="margin-top:6px">' + (p.cancelable ? '' : esc(t('st.profile.intro')) + ' ') + esc(t('st.profile.emailLine', { email: core.user ? core.user.email : '' })) + '</p>' +
+    '<form data-form="profile" novalidate><div class="field"><label for="profName">' + esc(t('st.profile.name')) + '</label><input type="text" id="profName" data-input="profName" autocomplete="name" value="' + esc(p.name) + '"></div>' +
+    '<div class="field"><label for="profClub">' + esc(t('st.profile.club')) + '</label><input type="text" id="profClub" data-input="profClub" autocomplete="organization" value="' + esc(p.club) + '"></div>' +
     (p.error ? '<div class="err">' + esc(p.error) + '</div>' : '') +
-    '<div class="row"><button class="btn primary" id="btnSaveProfile" type="submit"' + (p.busy ? ' disabled' : '') + '>' + (p.busy ? 'Gemmer…' : 'Gem') + '</button>' +
-    (p.cancelable ? '<button class="btn ghost" id="btnProfCancel" type="button" data-act="profileCancel">Annuller</button>' : '') + '</div></form></div>';
+    '<div class="row"><button class="btn primary" id="btnSaveProfile" type="submit"' + (p.busy ? ' disabled' : '') + '>' + esc(p.busy ? t('st.profile.saving') : t('st.common.save')) + '</button>' +
+    (p.cancelable ? '<button class="btn ghost" id="btnProfCancel" type="button" data-act="profileCancel">' + esc(t('st.common.cancel')) + '</button>' : '') + '</div></form>' +
+    '<div class="small muted" style="margin-top:12px">' + esc(t('st.lang.menu')) + '</div>' + langSwitchHtml('profLang') + '</div>';
 }
 
 
 
 function needMeet(msg) {
-  return '<div class="card empty"><p>' + esc(msg) + '</p><button class="btn primary" data-act="tab" data-tab="setup" id="btnToSetup">Gå til Opsætning</button></div>';
+  return '<div class="card empty"><p>' + esc(msg) + '</p><button class="btn primary" data-act="tab" data-tab="setup" id="btnToSetup">' + esc(t('st.need.toSetup')) + '</button></div>';
 }
 function sessionSelect(id) {
   var m = curMeet();
   if (!m || m.sessions.length < 1) return '';
-  return '<div class="field"><label for="' + id + '">Afsnit</label><select id="' + id + '" data-chg="session">' +
+  return '<div class="field"><label for="' + id + '">' + esc(t('st.sess.label')) + '</label><select id="' + id + '" data-chg="session">' +
     m.sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === ui.sessionId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') +
     '</select></div>';
 }
@@ -636,15 +667,15 @@ function shareUrl(m) {
 }
 function viewSetup() {
   var m = curMeet(), h = '';
-  h += '<section class="card"><div class="row between"><h2>Stævner</h2><div class="row gap">' +
-    '<button class="btn primary" id="btnNewMeet" data-act="newMeet">Nyt stævne</button></div></div>';
+  h += '<section class="card"><div class="row between"><h2>' + esc(t('st.meets.title')) + '</h2><div class="row gap">' +
+    '<button class="btn primary" id="btnNewMeet" data-act="newMeet">' + esc(t('st.meets.newName')) + '</button></div></div>';
   var all = liveMeets(), ms = all.filter(function (x) { return !x.archived; }), arch = all.filter(function (x) { return x.archived; });
   if (ui.nm) h += viewNewMeet();
-  if (!ms.length) h += '<div class="empty">' + (arch.length ? 'Ingen aktive stævner. Opret et nyt, eller find et arkiveret nedenfor.' : 'Ingen stævner endnu. Opret et nyt stævne ud fra et link til stævnet på svømmetider.dk.') + '</div>';
+  if (!ms.length) h += '<div class="empty">' + esc(arch.length ? t('st.meets.noneActive') : t('st.meets.none')) + '</div>';
   else h += meetListHtml(ms, m);
   if (arch.length) {
     h += '<button class="btn sm ghost" id="btnArchToggle" data-act="archToggle" aria-expanded="' + !!ui.showArch + '" style="margin-top:10px">' +
-      (ui.showArch ? '&#9662;' : '&#9656;') + ' Arkiverede (' + arch.length + ')</button>';
+      (ui.showArch ? '&#9662;' : '&#9656;') + ' ' + esc(t('st.meets.archivedBtn', { n: arch.length })) + '</button>';
     if (ui.showArch) h += meetListHtml(arch, m);
   }
   h += '</section>';
@@ -658,10 +689,10 @@ function meetListHtml(ms, m) {
       var ev = 0; x.sessions.forEach(function (s) { ev += s.events.length; });
       return '<button class="item' + (m && x.id === m.id ? ' sel' : '') + '" data-act="selMeet" data-id="' + esc(x.id) + '" style="text-align:left;cursor:pointer;width:100%">' +
         '<span class="grow"><span class="t" style="display:block">' + esc(x.name) + '</span><span class="small muted">' +
-        x.sessions.length + ' afsnit · ' + ev + ' løb' + (x.electronicTiming ? ' · el-tid' : '') +
-        (x.isOwner === false && x.ownerName ? ' · delt af ' + esc(x.ownerName) : '') + '</span>' +
+        esc(tn('st.meets.nSessions', x.sessions.length)) + ' · ' + esc(tn('st.meets.nEvents', ev)) + (x.electronicTiming ? ' · ' + esc(t('st.meets.elTag')) : '') +
+        (x.isOwner === false && x.ownerName ? ' · ' + t('st.meets.sharedBy', { name: esc(x.ownerName) }) : '') + '</span>' +
         (x.startDate || x.venue ? '<span class="small muted" style="display:block">' + esc([fmtRange(x.startDate, x.endDate), x.venue].filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
-        (m && x.id === m.id ? '<span class="pill done">Valgt</span>' : (x.archived ? '<span class="pill">Arkiveret</span>' : '')) + '</button>';
+        (m && x.id === m.id ? '<span class="pill done">' + esc(t('st.meets.selected')) + '</span>' : (x.archived ? '<span class="pill">' + esc(t('st.meets.archivedPill')) + '</span>' : '')) + '</button>';
     }).join('') + '</div>';
   }
   return h;
@@ -669,40 +700,40 @@ function meetListHtml(ms, m) {
 function viewMeetSetup(m) {
   var h = '';
 
-  h += '<section class="card"><h2>Stævne</h2>' +
-    '<div class="field" style="margin-top:8px"><label for="inpMeetName">Navn</label><input type="text" id="inpMeetName" data-chg="meetName" value="' + esc(m.name) + '"></div>' +
-    '<div class="row"><div class="field grow"><label for="selPool">Bassin</label><select id="selPool" data-chg="pool">' +
+  h += '<section class="card"><h2>' + esc(t('st.meet.title')) + '</h2>' +
+    '<div class="field" style="margin-top:8px"><label for="inpMeetName">' + esc(t('st.common.name')) + '</label><input type="text" id="inpMeetName" data-chg="meetName" value="' + esc(m.name) + '"></div>' +
+    '<div class="row"><div class="field grow"><label for="selPool">' + esc(t('st.meet.pool')) + '</label><select id="selPool" data-chg="pool">' +
     [25, 50].map(function (n) { return '<option value="' + n + '"' + (poolLen(m) === n ? ' selected' : '') + '>' + n + ' m</option>'; }).join('') + '</select></div>' +
-    '<label class="switch grow" for="chkEl"><input type="checkbox" id="chkEl" data-chg="el"' + (m.electronicTiming ? ' checked' : '') + '><span>El-tid <span class="small muted">(backuptid, manglende backuptid, spot-on, under 0,1 s, &gt;0,3 s – vises kun i statistikken, når el-tid er slået til)</span></span></label></div>' +
+    '<label class="switch grow" for="chkEl"><input type="checkbox" id="chkEl" data-chg="el"' + (m.electronicTiming ? ' checked' : '') + '><span>' + esc(t('st.meet.el')) + ' <span class="small muted">' + esc(t('st.meet.elHint')) + '</span></span></label></div>' +
     meetInfoHtml(m);
-  if (m.archived) h += '<div class="note" id="archNote" style="margin-top:8px"><b>Arkiveret.</b> Stævnet vises kun under Arkiverede, og statistikken kan ikke deles.</div>';
+  if (m.archived) h += '<div class="note" id="archNote" style="margin-top:8px"><b>' + esc(t('st.meet.archNoteB')) + '</b> ' + esc(t('st.meet.archNote')) + '</div>';
   h += '<div class="row" style="margin-top:6px"><button class="btn sm" id="btnArchive" data-act="' + (m.archived ? 'unarchive' : 'archive') + '"' + (ui.archBusy ? ' disabled' : '') + '>' +
-    (m.archived ? 'Tag ud af arkivet' : 'Arkivér stævne') + '</button></div>';
+    esc(m.archived ? t('st.meet.unarchive') : t('st.meet.archive')) + '</button></div>';
   if (ui.archErr) h += '<div class="err">' + esc(ui.archErr) + '</div>';
   if (ui.delPanel === m.id) {
     var nrec = liveRecs(m.id).length;
-    h += '<div class="panel danger" id="delPanel" role="alertdialog" aria-label="Slet stævne"><h3>Slet &quot;' + esc(m.name) + '&quot;?</h3>' +
-      '<p style="margin-top:6px">' + m.sessions.length + ' afsnit og ' + nrec + ' registreringer slettes.</p>' +
-      '<p><b>Kan ikke fortrydes. Stævnet slettes for alle med adgang.</b></p>' +
-      '<div class="row"><button class="btn danger" id="btnDelGo" data-act="delMeetGo">Slet stævne permanent</button>' +
-      '<button class="btn" id="btnDelCancel" data-act="delMeetCancel">Annuller</button></div></div>';
+    h += '<div class="panel danger" id="delPanel" role="alertdialog" aria-label="' + esc(t('st.meet.delete')) + '"><h3>' + esc(t('st.meet.delTitle', { name: m.name })) + '</h3>' +
+      '<p style="margin-top:6px">' + esc(t('st.meet.delBody', { sessions: tn('st.meets.nSessions', m.sessions.length), records: tn('st.meet.nRecords', nrec) })) + '</p>' +
+      '<p><b>' + esc(t('st.meet.delWarn')) + '</b></p>' +
+      '<div class="row"><button class="btn danger" id="btnDelGo" data-act="delMeetGo">' + esc(t('st.meet.delGo')) + '</button>' +
+      '<button class="btn" id="btnDelCancel" data-act="delMeetCancel">' + esc(t('st.common.cancel')) + '</button></div></div>';
   } else if (m.isOwner !== false) {   /* kun ejeren kan slette (et nyt stævne, der endnu ikke er synkroniseret, er altid ens eget) */
-    h += '<div class="row" style="margin-top:6px"><button class="btn sm ghost" id="btnDelMeet" data-act="delMeetAsk">Slet stævne</button></div>';
+    h += '<div class="row" style="margin-top:6px"><button class="btn sm ghost" id="btnDelMeet" data-act="delMeetAsk">' + esc(t('st.meet.delete')) + '</button></div>';
   } else {
-    h += '<p class="small muted" id="delOwnerOnly" style="margin-top:6px">Kun ejeren' + (m.ownerName ? ' (' + esc(m.ownerName) + ')' : '') + ' kan slette stævnet.</p>';
+    h += '<p class="small muted" id="delOwnerOnly" style="margin-top:6px">' + (m.ownerName ? t('st.meet.ownerOnlyNamed', { name: esc(m.ownerName) }) : esc(t('st.meet.ownerOnly'))) + '</p>';
   }
   h += '</section>';
 
-  h += '<section class="card"><div class="row between"><h2>Afsnit</h2><button class="btn primary" id="btnAddSession" data-act="impOpen">Tilføj afsnit</button></div>';
-  if (!m.sessions.length) h += '<p class="muted" style="margin-top:8px">Ingen afsnit endnu – tilføj en startliste (PDF eller indsat tekst).</p>';
+  h += '<section class="card"><div class="row between"><h2>' + esc(t('st.sess.title')) + '</h2><button class="btn primary" id="btnAddSession" data-act="impOpen">' + esc(t('st.sess.add')) + '</button></div>';
+  if (!m.sessions.length) h += '<p class="muted" style="margin-top:8px">' + esc(t('st.sess.none')) + '</p>';
   else {
     h += '<div class="list" style="margin-top:10px">' + m.sessions.map(function (s) {
       var st = sessionStats(s);
-      return '<div class="item" style="flex-wrap:wrap"><div class="grow"><label class="lbl" for="inpSess-' + esc(s.id) + '">Navn</label>' +
+      return '<div class="item" style="flex-wrap:wrap"><div class="grow"><label class="lbl" for="inpSess-' + esc(s.id) + '">' + esc(t('st.common.name')) + '</label>' +
         '<input type="text" id="inpSess-' + esc(s.id) + '" data-chg="sessName" data-id="' + esc(s.id) + '" value="' + esc(s.name) + '">' +
-        '<div class="small muted" style="margin-top:4px">' + esc(s.date) + (s.date ? ' · ' : '') + st.events + ' løb · ' + st.heats + ' heats · ' + st.swimmers + ' svømmere' +
+        '<div class="small muted" style="margin-top:4px">' + esc(s.date) + (s.date ? ' · ' : '') + esc(tn('st.meets.nEvents', st.events)) + ' · ' + esc(tn('st.sess.nHeats', st.heats)) + ' · ' + esc(tn('st.sess.nSwimmers', st.swimmers)) +
         '</div></div>' +
-        confirmBtn('delSess:' + s.id, 'Slet', 'delSession', 'ghost', 'data-id="' + esc(s.id) + '"') + '</div>';
+        confirmBtn('delSess:' + s.id, esc(t('st.common.delete')), 'delSession', 'ghost', 'data-id="' + esc(s.id) + '"') + '</div>';
     }).join('') + '</div>';
   }
   h += '</section>';
@@ -720,16 +751,16 @@ function srcLink(m) {
 }
 function meetInfoHtml(m) {
   var rows = [];
-  if (m.startDate) rows.push('Dato: ' + esc(fmtRange(m.startDate, m.endDate)));
+  if (m.startDate) rows.push(t('st.info.date', { v: esc(fmtRange(m.startDate, m.endDate)) }));
   var pl = m.venueInfo && m.venueInfo.name ? placeText(m.venueInfo) : (m.venue || '');
-  if (pl) rows.push('Sted: ' + esc(pl));
-  if (m.organizer) rows.push('Arrangør: ' + esc(m.organizer));
-  if (m.localOrganizer) rows.push('Lokalarrangør: ' + esc(m.localOrganizer));
+  if (pl) rows.push(t('st.info.venue', { v: esc(pl) }));
+  if (m.organizer) rows.push(t('st.info.organizer', { v: esc(m.organizer) }));
+  if (m.localOrganizer) rows.push(t('st.info.localOrganizer', { v: esc(m.localOrganizer) }));
   var h = rows.length ? '<p class="small muted">' + rows.join('<br>') + '</p>' : '';
   var link = srcLink(m);
   if (link) {
-    h += '<div class="row" style="margin-top:6px"><a class="small" href="' + esc(link) + '" target="_blank" rel="noopener">Se på svømmetider.dk</a>' +
-      '<button class="btn sm" id="btnUpdOpen" data-act="updOpen"' + (ui.upd && ui.upd.busy ? ' disabled' : '') + '>Hent nye startlister</button></div>';
+    h += '<div class="row" style="margin-top:6px"><a class="small" href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(t('st.info.view')) + '</a>' +
+      '<button class="btn sm" id="btnUpdOpen" data-act="updOpen"' + (ui.upd && ui.upd.busy ? ' disabled' : '') + '>' + esc(t('st.upd.fetch')) + '</button></div>';
     if (ui.upd && ui.upd.mid === m.id) h += viewSrcPanel(ui.upd, 'upd');
   }
   return h;
@@ -737,27 +768,25 @@ function meetInfoHtml(m) {
 function srcPreviewHtml(d) {
   var x = d.meet || {}, rows = [];
   var dt = fmtRange(x.startDate, x.endDate);
-  rows.push('Dato: ' + (dt ? esc(dt) : '–'));
-  rows.push('Bassin: ' + (x.poolLength ? x.poolLength + ' m' : '–'));
-  if (x.organizer) rows.push('Arrangør: ' + esc(x.organizer));
-  if (x.localOrganizer) rows.push('Lokalarrangør: ' + esc(x.localOrganizer));
-  if (x.venue && x.venue.name) rows.push('Sted: ' + esc(placeText(x.venue)));
+  rows.push(t('st.info.date', { v: dt ? esc(dt) : '–' }));
+  rows.push(t('st.info.pool', { v: x.poolLength ? x.poolLength + ' m' : '–' }));
+  if (x.organizer) rows.push(t('st.info.organizer', { v: esc(x.organizer) }));
+  if (x.localOrganizer) rows.push(t('st.info.localOrganizer', { v: esc(x.localOrganizer) }));
+  if (x.venue && x.venue.name) rows.push(t('st.info.venue', { v: esc(placeText(x.venue)) }));
   return '<h3 style="margin-top:12px">' + esc(x.name) + '</h3><p class="small muted" style="margin-top:4px">' + rows.join('<br>') + '</p>';
 }
 function srcCount(st) { return st.cands.filter(function (f, i) { return st.checked[i]; }).length; }
 function srcFilesHtml(st, mode) {
   var h = '';
   if (st.cands.length) {
-    h += '<h3 style="margin-top:12px">Startlister fundet (' + st.cands.length + ')</h3><p class="small muted">Vælg hvilke der skal hentes som afsnit:</p><div class="list">' +
+    h += '<h3 style="margin-top:12px">' + esc(t('st.src.found', { n: st.cands.length })) + '</h3><p class="small muted">' + esc(t('st.src.pick')) + '</p><div class="list">' +
       st.cands.map(function (f, i) {
         var id = 'srcF-' + mode + '-' + i;
         return '<label class="switch" for="' + id + '"' + '><input type="checkbox" id="' + id + '" data-chg="srcFile" data-mode="' + mode + '" data-i="' + i + '"' + (st.checked[i] ? ' checked' : '') + (st.busy ? ' disabled' : '') + '>' +
-          '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· allerede hentet (opdatér)</span>' : '') + '</span></label>';
+          '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· ' + esc(t('st.src.have')) + '</span>' : '') + '</span></label>';
       }).join('') + '</div>';
   } else {
-    h += '<p class="small muted" style="margin-top:12px">' + (mode === 'nm'
-      ? 'Startlisterne er ikke lagt op endnu – du kan hente dem senere.'
-      : 'Ingen nye startlister er lagt op endnu.') + '</p>';
+    h += '<p class="small muted" style="margin-top:12px">' + esc(mode === 'nm' ? t('st.src.notYet') : t('st.src.noNew')) + '</p>';
   }
   return h;
 }
@@ -769,83 +798,83 @@ function srcStatusHtml(st) {
   return h;
 }
 function viewNewMeet() {
-  var st = ui.nm, h = '<div class="panel" id="nmCard" style="margin-top:10px"><h3>Nyt stævne</h3>';
+  var st = ui.nm, h = '<div class="panel" id="nmCard" style="margin-top:10px"><h3>' + esc(t('st.nm.title')) + '</h3>';
   if (st.done) {
-    h += '<p style="margin-top:6px">Stævnet er oprettet' + (st.made ? ' med ' + st.made + ' afsnit' : '') + '. Nogle startlister kunne ikke hentes:</p>' + srcStatusHtml(st) +
-      '<div class="row"><button class="btn" id="btnNmClose" data-act="nmCancel">Luk</button></div></div>';
+    h += '<p style="margin-top:6px">' + esc(t('st.nm.createdPartial', { what: st.made ? tn('st.nm.createdWith', st.made) : t('st.nm.created') })) + '</p>' + srcStatusHtml(st) +
+      '<div class="row"><button class="btn" id="btnNmClose" data-act="nmCancel">' + esc(t('st.common.close')) + '</button></div></div>';
     return h;
   }
-  h += '<form data-form="nmFetch"><div class="field" style="margin-top:8px"><label for="nmUrl">Link til stævnet på svømmetider.dk</label>' +
+  h += '<form data-form="nmFetch"><div class="field" style="margin-top:8px"><label for="nmUrl">' + esc(t('st.nm.urlLabel')) + '</label>' +
     '<input type="text" id="nmUrl" data-input="nmUrl" inputmode="url" autocomplete="off" placeholder="https://svømmetider.dk/staevne/?13601/regionsmesterskaber_2026" value="' + esc(st.url) + '"' + (st.busy ? ' disabled' : '') + '></div>' +
-    '<button class="btn primary" type="submit" id="btnNmFetch"' + (st.busy ? ' disabled' : '') + '>Hent stævne</button></form>';
-  if (st.stage === 'lookup') h += '<p class="muted" style="margin-top:8px">Henter stævne…</p>';
+    '<button class="btn primary" type="submit" id="btnNmFetch"' + (st.busy ? ' disabled' : '') + '>' + esc(t('st.nm.fetch')) + '</button></form>';
+  if (st.stage === 'lookup') h += '<p class="muted" style="margin-top:8px">' + esc(t('st.nm.fetching')) + '</p>';
   h += srcStatusHtml(st);
   if (st.data) {
     var n = srcCount(st);
     h += srcPreviewHtml(st.data) + srcFilesHtml(st, 'nm') +
       '<div class="row" style="margin-top:12px"><button class="btn primary" id="btnNmCreate" data-act="nmCreate"' + (st.busy ? ' disabled' : '') + '>' +
-      (n > 0 ? 'Opret stævne og hent ' + n + ' afsnit' : 'Opret stævne') + '</button></div>';
+      esc(n > 0 ? tn('st.nm.createAndFetch', n) : t('st.nm.create')) + '</button></div>';
   }
-  h += '<div class="row" style="margin-top:12px"><button class="btn sm ghost" id="btnNmManual" data-act="nmManual"' + (st.busy ? ' disabled' : '') + '>Opret uden link (manuelt)</button>' +
-    '<button class="btn sm ghost" id="btnNmCancel" data-act="nmCancel"' + (st.busy ? ' disabled' : '') + '>Annuller</button></div></div>';
+  h += '<div class="row" style="margin-top:12px"><button class="btn sm ghost" id="btnNmManual" data-act="nmManual"' + (st.busy ? ' disabled' : '') + '>' + esc(t('st.nm.manual')) + '</button>' +
+    '<button class="btn sm ghost" id="btnNmCancel" data-act="nmCancel"' + (st.busy ? ' disabled' : '') + '>' + esc(t('st.common.cancel')) + '</button></div></div>';
   return h;
 }
 function viewSrcPanel(st, mode) {
-  var h = '<div class="panel" id="updPanel" style="margin-top:10px"><h3>Hent nye startlister</h3>';
-  if (st.stage === 'lookup') h += '<p class="muted">Henter stævne…</p>';
+  var h = '<div class="panel" id="updPanel" style="margin-top:10px"><h3>' + esc(t('st.upd.fetch')) + '</h3>';
+  if (st.stage === 'lookup') h += '<p class="muted">' + esc(t('st.nm.fetching')) + '</p>';
   h += srcStatusHtml(st);
   if (st.ask) {
-    h += '<div class="panel" id="updAsk" style="margin-top:8px"><p><b>Ligner afsnittet «' + esc(st.ask.name) + '».</b> Opdatér afsnittet eller tilføj som nyt afsnit?</p>' +
-      '<p class="small muted">Startliste: ' + esc(st.ask.file) + '</p><ul class="small">' + st.ask.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
-      '<p class="small muted">Opdatering beholder dine registreringer; heats, baner og starttider erstattes.</p>' +
-      '<div class="row"><button class="btn primary" id="btnAskUpd" data-act="updAskUpdate">Opdatér afsnittet</button><button class="btn" id="btnAskNew" data-act="updAskNew">Tilføj som nyt afsnit</button></div></div>';
+    h += '<div class="panel" id="updAsk" style="margin-top:8px"><p><b>' + esc(t('st.upd.similar', { name: st.ask.name })) + '</b> ' + esc(t('st.upd.similarQ')) + '</p>' +
+      '<p class="small muted">' + esc(t('st.upd.list', { file: st.ask.file })) + '</p><ul class="small">' + st.ask.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+      '<p class="small muted">' + esc(t('st.upd.keeps')) + '</p>' +
+      '<div class="row"><button class="btn primary" id="btnAskUpd" data-act="updAskUpdate">' + esc(t('st.upd.doUpdate')) + '</button><button class="btn" id="btnAskNew" data-act="updAskNew">' + esc(t('st.upd.doNew')) + '</button></div></div>';
   } else if (st.data && !st.done) {
     var n = srcCount(st), hv = st.cands.some(function (f, i) { return f._have && st.checked[i]; });
     h += srcFilesHtml(st, mode);
-    if (st.cands.length) h += '<div class="row" style="margin-top:12px"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>Hent ' + n + (hv ? ' startliste' + (n === 1 ? '' : 'r') : ' som afsnit') + '</button></div>';
+    if (st.cands.length) h += '<div class="row" style="margin-top:12px"><button class="btn primary" id="btnUpdRun" data-act="updRun"' + (st.busy || !n ? ' disabled' : '') + '>' + esc(hv ? tn('st.upd.runLists', n) : tn('st.upd.runSessions', n)) + '</button></div>';
   }
   (st.reports || []).forEach(function (r) {
-    h += '<div class="panel" style="margin-top:8px"><p><b>Afsnittet «' + esc(r.name) + '» er opdateret</b></p><ul class="small">' + r.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
-    if (r.warn.length) h += '<div class="err"><b>Tjek registreringer (' + r.warn.length + '):</b> svømmeren på disse baner er ændret eller væk.<ul class="small">' + r.warn.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></div>';
+    h += '<div class="panel" style="margin-top:8px"><p><b>' + esc(t('st.upd.updated', { name: r.name })) + '</b></p><ul class="small">' + r.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+    if (r.warn.length) h += '<div class="err"><b>' + esc(t('st.upd.checkRecs', { n: r.warn.length })) + '</b> ' + esc(t('st.upd.checkRecs2')) + '<ul class="small">' + r.warn.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></div>';
     h += '</div>';
   });
-  if (st.done && !st.errs.length) h += '<p class="small muted">Færdig.</p>';
-  h += '<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="btnUpdClose" data-act="updClose"' + (st.busy ? ' disabled' : '') + '>Luk</button></div></div>';
+  if (st.done && !st.errs.length) h += '<p class="small muted">' + esc(t('st.upd.done')) + '</p>';
+  h += '<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="btnUpdClose" data-act="updClose"' + (st.busy ? ' disabled' : '') + '>' + esc(t('st.common.close')) + '</button></div></div>';
   return h;
 }
 function viewAccess(m) {
-  var h = '<section class="card" id="accCard"><h2>Adgang</h2><p class="small muted" style="margin-top:4px">Alle med adgang kan registrere, afstemme, importere og invitere andre. Kun ejeren kan slette stævnet.</p>';
-  if (!m.access) h += '<p class="muted">' + (navigator.onLine ? 'Henter adgangslisten…' : 'Adgangslisten kræver net.') + '</p>';
+  var h = '<section class="card" id="accCard"><h2>' + esc(t('st.acc.title')) + '</h2><p class="small muted" style="margin-top:4px">' + esc(t('st.acc.intro')) + '</p>';
+  if (!m.access) h += '<p class="muted">' + esc(navigator.onLine ? t('st.acc.loading') : t('st.acc.needsNet')) + '</p>';
   else {
     h += '<div class="list" style="margin-top:8px">' + m.access.map(function (a) {
       var rm = ui.rmAccess === a.email, nm = a.name || '';
       return '<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:140px"><span class="t ow" style="display:block">' + esc(nm || a.email) + '</span>' +
         (nm ? '<span class="small muted ow">' + esc(a.email) + '</span>' : '') + '</div>' +
-        (a.isOwner ? '<span class="pill acc">Ejer</span>' : '') + (a.pending ? '<span class="pill warn">Afventer login</span>' : '') +
-        (a.isOwner ? '' : '<button class="btn sm ghost" data-act="rmAccAsk" data-email="' + esc(a.email) + '" aria-label="Fjern adgang for ' + esc(a.email) + '">Fjern</button>') +
-        (rm ? '<div class="panel danger" style="width:100%"><p class="small">Fjern adgang for <b class="ow">' + esc(nm || a.email) + '</b>? Vedkommende kan ikke længere se stævnet.</p>' +
-          '<div class="row"><button class="btn danger" id="btnRmGo" data-act="rmAccGo">Fjern adgang</button><button class="btn" id="btnRmCancel" data-act="rmAccCancel">Annuller</button></div></div>' : '') +
+        (a.isOwner ? '<span class="pill acc">' + esc(t('st.acc.owner')) + '</span>' : '') + (a.pending ? '<span class="pill warn">' + esc(t('st.acc.pending')) + '</span>' : '') +
+        (a.isOwner ? '' : '<button class="btn sm ghost" data-act="rmAccAsk" data-email="' + esc(a.email) + '" aria-label="' + esc(t('st.acc.removeFor', { email: a.email })) + '">' + esc(t('st.acc.remove')) + '</button>') +
+        (rm ? '<div class="panel danger" style="width:100%"><p class="small">' + esc(t('st.acc.removeAsk', { name: '\u0001' + (nm || a.email) + '\u0002' })).replace('\u0001', '<b class="ow">').replace('\u0002', '</b>') + '</p>' +
+          '<div class="row"><button class="btn danger" id="btnRmGo" data-act="rmAccGo">' + esc(t('st.acc.removeGo')) + '</button><button class="btn" id="btnRmCancel" data-act="rmAccCancel">' + esc(t('st.common.cancel')) + '</button></div></div>' : '') +
         '</div>';
     }).join('') + '</div>';
   }
-  h += '<form data-form="invite" class="row" style="margin-top:12px;align-items:flex-end" novalidate><div class="field grow" style="margin:0"><label for="inpInvite">Inviter e-mail</label>' +
-    '<input type="email" id="inpInvite" data-input="invite" autocomplete="off" inputmode="email" autocapitalize="off" placeholder="navn@eksempel.dk" value="' + esc(ui.inviteEmail) + '"></div>' +
-    '<button class="btn primary" id="btnInvite" type="submit"' + (ui.accBusy ? ' disabled' : '') + '>' + (ui.accBusy ? 'Sender…' : 'Inviter') + '</button></form>';
+  h += '<form data-form="invite" class="row" style="margin-top:12px;align-items:flex-end" novalidate><div class="field grow" style="margin:0"><label for="inpInvite">' + esc(t('st.acc.inviteLabel')) + '</label>' +
+    '<input type="email" id="inpInvite" data-input="invite" autocomplete="off" inputmode="email" autocapitalize="off" placeholder="' + esc(t('st.acc.invitePh')) + '" value="' + esc(ui.inviteEmail) + '"></div>' +
+    '<button class="btn primary" id="btnInvite" type="submit"' + (ui.accBusy ? ' disabled' : '') + '>' + esc(ui.accBusy ? t('st.common.sending') : t('st.acc.invite')) + '</button></form>';
   if (ui.accErr) h += '<div class="err">' + esc(ui.accErr) + '</div>';
   return h + '</section>';
 }
 function viewShare(m) {
-  if (m.archived) return '<section class="card" id="shareCard"><h2>Offentligt link</h2><p class="small muted" style="margin-top:4px">Arkiverede stævner kan ikke deles. Tag stævnet ud af arkivet for at slå det offentlige link til igen.</p></section>';
+  if (m.archived) return '<section class="card" id="shareCard"><h2>' + esc(t('st.share.title')) + '</h2><p class="small muted" style="margin-top:4px">' + esc(t('st.share.archived')) + '</p></section>';
   var on = !!m.publicToken;
-  var h = '<section class="card" id="shareCard"><h2>Offentligt link</h2><p class="small muted" style="margin-top:4px">Et link, der kun viser stævnets statistik (tal og grafer) – ingen navne, heats eller baner. Kan åbnes af alle uden login.</p>' +
-    '<label class="switch" for="chkShare"><input type="checkbox" id="chkShare" data-chg="share"' + (on ? ' checked' : '') + (ui.shareBusy ? ' disabled' : '') + '><span>Del statistik offentligt</span></label>';
+  var h = '<section class="card" id="shareCard"><h2>' + esc(t('st.share.title')) + '</h2><p class="small muted" style="margin-top:4px">' + esc(t('st.share.intro')) + '</p>' +
+    '<label class="switch" for="chkShare"><input type="checkbox" id="chkShare" data-chg="share"' + (on ? ' checked' : '') + (ui.shareBusy ? ' disabled' : '') + '><span>' + esc(t('st.share.toggle')) + '</span></label>';
   if (on) {
     var url = shareUrl(m);
-    h += '<div class="copy-row"><input type="text" id="shareUrl" readonly value="' + esc(url) + '" aria-label="Offentligt link"><button class="btn" id="btnCopy" data-act="copyLink">Kopiér</button></div>' +
-      '<div class="row"><button class="btn sm" id="btnNewLink" data-act="newLinkAsk"' + (ui.shareBusy ? ' disabled' : '') + '>Lav nyt link</button>' +
-      '<a class="btn sm ghost" id="lnkOpen" href="' + esc(url) + '" target="_blank" rel="noopener">Åbn</a></div>';
-    if (ui.shareConfirm) h += '<div class="panel danger"><p class="small">Det nuværende link holder op med at virke. Alle, der har fået det, skal have det nye link.</p>' +
-      '<div class="row"><button class="btn danger" id="btnNewLinkGo" data-act="newLinkGo">Lav nyt link</button><button class="btn" id="btnNewLinkCancel" data-act="newLinkCancel">Annuller</button></div></div>';
+    h += '<div class="copy-row"><input type="text" id="shareUrl" readonly value="' + esc(url) + '" aria-label="' + esc(t('st.share.title')) + '"><button class="btn" id="btnCopy" data-act="copyLink">' + esc(t('st.share.copy')) + '</button></div>' +
+      '<div class="row"><button class="btn sm" id="btnNewLink" data-act="newLinkAsk"' + (ui.shareBusy ? ' disabled' : '') + '>' + esc(t('st.share.newLink')) + '</button>' +
+      '<a class="btn sm ghost" id="lnkOpen" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(t('st.share.open')) + '</a></div>';
+    if (ui.shareConfirm) h += '<div class="panel danger"><p class="small">' + esc(t('st.share.newAsk')) + '</p>' +
+      '<div class="row"><button class="btn danger" id="btnNewLinkGo" data-act="newLinkGo">' + esc(t('st.share.newLink')) + '</button><button class="btn" id="btnNewLinkCancel" data-act="newLinkCancel">' + esc(t('st.common.cancel')) + '</button></div></div>';
   }
   if (ui.shareErr) h += '<div class="err">' + esc(ui.shareErr) + '</div>';
   return h + '</section>';
@@ -853,19 +882,19 @@ function viewShare(m) {
 
 /* ---------- handlinger: adgang og deling (kræver net) ---------- */
 function needOnlineMeet(m) {
-  if (unsynced(m)) return 'Stævnet er ikke sendt til serveren endnu. Vent til status viser "Synkroniseret".';
+  if (unsynced(m)) return t('st.err.unsynced');
   return '';
 }
 async function inviteAccess() {
   var m = curMeet(); if (!m) return;
   var em = (ui.inviteEmail || '').trim().toLowerCase();
-  if (!/^\S+@\S+\.\S+$/.test(em)) { ui.accErr = 'Skriv en gyldig e-mail.'; renderView(); return; }
+  if (!/^\S+@\S+\.\S+$/.test(em)) { ui.accErr = t('st.err.email'); renderView(); return; }
   var pre = needOnlineMeet(m); if (pre) { ui.accErr = pre; renderView(); return; }
   ui.accBusy = true; ui.accErr = ''; renderView();
   try {
     var r = await api('POST', 'meets/' + m.id + '/access', { email: em });
     m.access = r.access || m.access; ui.inviteEmail = ''; saveMeetsLocal();
-    showToast('Invitation sendt til ' + em);
+    showToast(t('st.acc.invited', { email: em }));
   } catch (e) { ui.accErr = errMsg(e); }
   ui.accBusy = false; renderView();
 }
@@ -875,7 +904,7 @@ async function removeAccess() {
   try {
     var r = await api('DELETE', 'meets/' + m.id + '/access?email=' + encodeURIComponent(em));
     m.access = r.access || m.access; saveMeetsLocal();
-    showToast('Adgang fjernet');
+    showToast(t('st.acc.removed'));
   } catch (e) { ui.accErr = errMsg(e); }
   renderView();
 }
@@ -889,9 +918,9 @@ async function setArchived(on) {
     var r = await api('PUT', 'meets/' + m.id + '/archive', { archived: on });
     m.archived = !!(r.meet && r.meet.archived); m.publicToken = r.publicToken || null;
     saveMeetsLocal();
-    if (on) { ui.showArch = true; showToast('Stævnet er arkiveret' + (hadLink ? ', og det offentlige link er slået fra' : '')); }
-    else showToast('Stævnet er taget ud af arkivet');
-  } catch (e) { ui.archErr = e && e.net ? 'Du skal have net for at arkivere.' : errMsg(e); }
+    if (on) { ui.showArch = true; showToast(hadLink ? t('st.meet.archivedToastLink') : t('st.meet.archivedToast')); }
+    else showToast(t('st.meet.unarchivedToast'));
+  } catch (e) { ui.archErr = e && e.net ? t('st.meet.archNeedsNet') : errMsg(e); }
   ui.archBusy = false; renderAll();
 }
 async function setShare(mode) {
@@ -907,7 +936,7 @@ async function setShare(mode) {
   ui.shareBusy = false; ui.shareConfirm = false; renderView();
 }
 function copyText(t) {
-  SSUtil.copyText(t, { input: function () { return $('#shareUrl'); }, done: function (ok) { showToast(ok ? 'Link kopieret' : 'Linket er markeret – kopiér det manuelt'); } });
+  SSUtil.copyText(t, { input: function () { return $('#shareUrl'); }, done: function (ok) { showToast(ok ? t('st.share.copied') : t('st.share.copyManual')); } });
 }
 
 /* ---------- Admin ---------- */
@@ -928,32 +957,32 @@ async function adminSet() {
       var me = (a.users || []).filter(function (u) { return String(u.id) === String(core.user.id); })[0];
       if (me) { core.user.isAdmin = !!me.isAdmin; core.persistUser(); if (!core.user.isAdmin) { ui.tab = 'setup'; saveUi(); } }
     }
-    showToast(a.confirmTo ? 'Administrator tilføjet' : 'Administrator fjernet');
-  } catch (e) { a.error = e && e.error === 'last_admin' ? 'Der skal være mindst én administrator' : errMsg(e); }
+    showToast(a.confirmTo ? t('st.admin.added') : t('st.admin.removedToast'));
+  } catch (e) { a.error = e && e.error === 'last_admin' ? t('st.admin.lastAdmin') : errMsg(e); }
   a.busy = false; a.confirmId = null; renderAll();
 }
 function viewAdmin() {
-  var a = ui.admin, h = '<section class="card"><div class="row between"><h2>Brugere</h2><button class="btn sm" id="btnAdminReload" data-act="adminReload">Opdater</button></div>';
+  var a = ui.admin, h = '<section class="card"><div class="row between"><h2>' + esc(t('st.admin.users')) + '</h2><button class="btn sm" id="btnAdminReload" data-act="adminReload">' + esc(t('st.admin.reload')) + '</button></div>';
   if (a.error) h += '<div class="err">' + esc(a.error) + '</div>';
-  if (a.loading && !a.users) h += '<p class="muted">Henter brugere…</p>';
+  if (a.loading && !a.users) h += '<p class="muted">' + esc(t('st.admin.loading')) + '</p>';
   else if (a.users) {
     var admins = a.users.filter(function (u) { return u.isAdmin; }).length;
     if (a.confirmId != null) {
       var cu = a.users.filter(function (u) { return String(u.id) === String(a.confirmId); })[0];
-      if (cu) h += '<div class="panel" id="adminConfirm"><p>' + (a.confirmTo ? 'Gøre <b>' : 'Fjerne administratorrollen fra <b>') + esc(cu.name || cu.email) + '</b>' + (a.confirmTo ? ' til administrator?' : '?') +
-        (!a.confirmTo && core.user && String(cu.id) === String(core.user.id) ? ' Du mister selv adgang til administrationen.' : '') + '</p>' +
-        '<div class="row"><button class="btn primary" id="btnAdminGo" data-act="adminGo"' + (a.busy ? ' disabled' : '') + '>Bekræft</button><button class="btn" id="btnAdminCancel" data-act="adminCancel">Annuller</button></div></div>';
+      if (cu) h += '<div class="panel" id="adminConfirm"><p>' + esc(a.confirmTo ? t('st.admin.askMake', { name: '\u0001' + (cu.name || cu.email) + '\u0002' }) : t('st.admin.askRemove', { name: '\u0001' + (cu.name || cu.email) + '\u0002' })).replace('\u0001', '<b>').replace('\u0002', '</b>') +
+        (!a.confirmTo && core.user && String(cu.id) === String(core.user.id) ? ' ' + esc(t('st.admin.selfLose')) : '') + '</p>' +
+        '<div class="row"><button class="btn primary" id="btnAdminGo" data-act="adminGo"' + (a.busy ? ' disabled' : '') + '>' + esc(t('st.common.confirm')) + '</button><button class="btn" id="btnAdminCancel" data-act="adminCancel">' + esc(t('st.common.cancel')) + '</button></div></div>';
     }
     /* Sortérbare kolonner: klik på overskriften; klik igen vender rækkefølgen */
     var srt = a.sort || (a.sort = { key: 'name', dir: 1 });
     var cols = [
-      { key: 'name', label: 'Bruger', cls: 'l', title: 'Navn og e-mail' },
-      { key: 'club', label: 'Klub', cls: 'l' },
-      { key: 'role', label: 'Rolle', cls: 'l' },
-      { key: 'created', label: 'Oprettet', cls: 'l nw' },
-      { key: 'login', label: 'Sidst logget ind', cls: 'l nw' },
-      { key: 'seen', label: 'Sidst aktiv', cls: 'l nw', title: 'Har åbnet eller brugt appen (opdateres højst hvert 10. minut)' },
-      { key: 'meets', label: 'Stævner', cls: '' }
+      { key: 'name', label: t('st.admin.colUser'), cls: 'l', title: t('st.admin.colUserTitle') },
+      { key: 'club', label: t('st.admin.colClub'), cls: 'l' },
+      { key: 'role', label: t('st.admin.colRole'), cls: 'l' },
+      { key: 'created', label: t('st.admin.colCreated'), cls: 'l nw' },
+      { key: 'login', label: t('st.admin.colLogin'), cls: 'l nw' },
+      { key: 'seen', label: t('st.admin.colSeen'), cls: 'l nw', title: t('st.admin.colSeenTitle') },
+      { key: 'meets', label: t('st.meets.title'), cls: '' }
     ];
     /* dansk sortering (Æ, Ø, Å sidst), men "Aa" som A og ikke som Å – fx "Aarhus Swim" under A */
     var sk = function (s) { return String(s || '').toLowerCase().replace(/aa/g, 'a\u0001a'); };
@@ -981,13 +1010,13 @@ function viewAdmin() {
       rows.map(function (u) {
         var last = u.isAdmin && admins <= 1;
         return '<tr><td class="l user-cell"><b>' + esc(u.name || '–') + '</b><span class="small muted">' + esc(u.email) + '</span></td><td class="l">' + esc(u.club || '–') + '</td>' +
-          '<td class="l">' + (u.isAdmin ? '<span class="pill acc">Admin</span>' : '<span class="pill">Bruger</span>') + '</td>' +
+          '<td class="l">' + (u.isAdmin ? '<span class="pill acc">' + esc(t('st.admin.pillAdmin')) + '</span>' : '<span class="pill">' + esc(t('st.admin.pillUser')) + '</span>') + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.createdAt)) + '">' + esc(fmtDate(u.createdAt)) + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.lastLoginAt)) + '">' + esc(fmtRel(u.lastLoginAt)) + '</td>' +
           '<td class="l nw" title="' + esc(fmtDateTime(u.lastSeenAt)) + '">' + esc(fmtRel(u.lastSeenAt)) + '</td>' +
           '<td>' + (u.meetsCreated || 0) + '</td>' +
-          '<td class="nw"><button class="btn sm" data-act="adminAsk" data-id="' + esc(u.id) + '" data-to="' + (u.isAdmin ? '0' : '1') + '"' + (last ? ' disabled title="Der skal være mindst én administrator"' : '') + '>' +
-          (u.isAdmin ? 'Fjern administrator' : 'Gør til administrator') + '</button></td></tr>';
+          '<td class="nw"><button class="btn sm" data-act="adminAsk" data-id="' + esc(u.id) + '" data-to="' + (u.isAdmin ? '0' : '1') + '"' + (last ? ' disabled title="' + esc(t('st.admin.lastAdmin')) + '"' : '') + '>' +
+          esc(u.isAdmin ? t('st.admin.removeAdmin') : t('st.admin.makeAdmin')) + '</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   return h + '</section>';
@@ -996,11 +1025,11 @@ function viewAdmin() {
 /* ---------- Statistik ---------- */
 function viewStats(width) {
   var m = curMeet();
-  if (!m) return needMeet('Vælg eller opret et stævne først.');
-  if (!m.sessions.length) return needMeet('Stævnet har ingen afsnit endnu.');
+  if (!m) return needMeet(t('st.need.pick'));
+  if (!m.sessions.length) return needMeet(t('st.need.noSessions'));
   if (ui.statScope !== 'all' && !m.sessions.some(function (s) { return s.id === ui.statScope; })) ui.statScope = 'all';
   var ids = ui.statScope === 'all' ? null : [ui.statScope];
-  var h = '<div class="field"><label for="selScope">Visning</label><select id="selScope" data-chg="scope"><option value="all"' + (ui.statScope === 'all' ? ' selected' : '') + '>Hele stævnet</option>' +
+  var h = '<div class="field"><label for="selScope">' + esc(t('st.stats.view')) + '</label><select id="selScope" data-chg="scope"><option value="all"' + (ui.statScope === 'all' ? ' selected' : '') + '>' + esc(t('st.stats.all')) + '</option>' +
     m.sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (ui.statScope === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>';
   return h + SS.statsBody({ st: calcStats(m, ids), per: m.sessions.map(function (s) { return calcStats(m, [s.id]); }),
                             cats: m.sessions.map(function (s) { return s.name; }), el: m.electronicTiming, width: width,
@@ -1008,24 +1037,24 @@ function viewStats(width) {
 }
 
 function viewImport() {
-  var im = ui.imp, p = im.parsed, h = '<section class="card" id="impCard"><h2>Tilføj afsnit</h2>';
-  h += '<div class="field" style="margin-top:8px"><label for="impFile">PDF-startliste (Swimify)</label><input type="file" id="impFile" accept="application/pdf,.pdf" data-chg="impFile"></div>';
-  h += '<div class="field"><label for="impUrl">Link til startliste</label><input type="text" id="impUrl" disabled placeholder="https://…"></div>' +
-    '<p class="small muted">Import fra link er ikke understøttet endnu. Brug PDF eller indsæt tekst her.</p>';
-  h += '<div class="field"><label for="impText">Eller indsæt tekst kopieret fra PDF\'en</label><textarea id="impText" data-input="impText" placeholder="Startliste&#10;Stævnenavn&#10;Løb 1, 50m Butterfly Damer Final 1 (4)&#10;…">' + esc(im.text || '') + '</textarea></div>' +
-    '<button class="btn" id="btnParseText" data-act="impParseText">Læs tekst</button>';
-  if (im.busy) h += '<p class="muted" style="margin-top:8px">Læser PDF…</p>';
+  var im = ui.imp, p = im.parsed, h = '<section class="card" id="impCard"><h2>' + esc(t('st.sess.add')) + '</h2>';
+  h += '<div class="field" style="margin-top:8px"><label for="impFile">' + esc(t('st.imp.pdf')) + '</label><input type="file" id="impFile" accept="application/pdf,.pdf" data-chg="impFile"></div>';
+  h += '<div class="field"><label for="impUrl">' + esc(t('st.imp.link')) + '</label><input type="text" id="impUrl" disabled placeholder="https://…"></div>' +
+    '<p class="small muted">' + esc(t('st.imp.linkNo')) + '</p>';
+  h += '<div class="field"><label for="impText">' + esc(t('st.imp.pasteLabel')) + '</label><textarea id="impText" data-input="impText" placeholder="Startliste&#10;Stævnenavn&#10;Løb 1, 50m Butterfly Damer Final 1 (4)&#10;…">' + esc(im.text || '') + '</textarea></div>' +
+    '<button class="btn" id="btnParseText" data-act="impParseText">' + esc(t('st.imp.parse')) + '</button>';
+  if (im.busy) h += '<p class="muted" style="margin-top:8px">' + esc(t('st.imp.reading')) + '</p>';
   if (im.error) h += '<div class="err">' + esc(im.error) + '</div>';
   if (p) {
     var sw = 0, hs = 0; p.events.forEach(function (e) { sw += e.entries.length; hs += e.heats; });
-    h += '<h3 style="margin-top:14px">Forhåndsvisning</h3><div class="kv">' +
-      '<div><b>' + p.events.length + '</b><span>løb</span></div><div><b>' + hs + '</b><span>heats</span></div><div><b>' + sw + '</b><span>svømmere</span></div>' +
-      '<div><b>' + (p.laneNumbers.length ? p.laneNumbers[0] + '–' + p.laneNumbers[p.laneNumbers.length - 1] : '–') + '</b><span>baner</span></div></div>' +
-      '<p><b>' + esc(p.meetName || '(intet stævnenavn fundet)') + '</b><br><span class="muted small">' + esc(p.venue) + (p.poolLength ? ' · ' + p.poolLength + ' m' : '') + (p.dateText ? ' · ' + esc(p.dateText) : '') + '</span></p>';
-    h += '<div class="field"><label for="impName">Navn på afsnit</label><input type="text" id="impName" data-input="impName" value="' + esc(im.name) + '"></div>' +
-      '<div class="row"><button class="btn primary" id="btnImpSave" data-act="impSave">Gem afsnit</button><button class="btn ghost" id="btnImpCancel" data-act="impCancel">Annuller</button></div>';
+    h += '<h3 style="margin-top:14px">' + esc(t('st.imp.preview')) + '</h3><div class="kv">' +
+      '<div><b>' + p.events.length + '</b><span>' + esc(t('st.imp.kvEvents')) + '</span></div><div><b>' + hs + '</b><span>' + esc(t('st.imp.kvHeats')) + '</span></div><div><b>' + sw + '</b><span>' + esc(t('st.imp.kvSwimmers')) + '</span></div>' +
+      '<div><b>' + (p.laneNumbers.length ? p.laneNumbers[0] + '–' + p.laneNumbers[p.laneNumbers.length - 1] : '–') + '</b><span>' + esc(t('st.imp.kvLanes')) + '</span></div></div>' +
+      '<p><b>' + esc(p.meetName || t('st.imp.noName')) + '</b><br><span class="muted small">' + esc(p.venue) + (p.poolLength ? ' · ' + p.poolLength + ' m' : '') + (p.dateText ? ' · ' + esc(p.dateText) : '') + '</span></p>';
+    h += '<div class="field"><label for="impName">' + esc(t('st.imp.sessName')) + '</label><input type="text" id="impName" data-input="impName" value="' + esc(im.name) + '"></div>' +
+      '<div class="row"><button class="btn primary" id="btnImpSave" data-act="impSave">' + esc(t('st.imp.save')) + '</button><button class="btn ghost" id="btnImpCancel" data-act="impCancel">' + esc(t('st.common.cancel')) + '</button></div>';
   } else {
-    h += '<div class="row" style="margin-top:10px"><button class="btn ghost" id="btnImpCancel" data-act="impCancel">Luk</button></div>';
+    h += '<div class="row" style="margin-top:10px"><button class="btn ghost" id="btnImpCancel" data-act="impCancel">' + esc(t('st.common.close')) + '</button></div>';
   }
   return h + '</section>';
 }
@@ -1034,47 +1063,46 @@ function setParsed(text, source) {
   im.busy = false; im.error = ''; im.source = source;
   var p;
   try { p = parseSwimifyText(text); } catch (e) { p = null; }
-  if (!p || !p.events.length) { im.parsed = null; im.error = 'Fandt ingen løb i teksten. Tjek at det er en Swimify-startliste (linjer som "Løb 1, 50m Butterfly Damer Final 1 (4)").'; return; }
+  if (!p || !p.events.length) { im.parsed = null; im.error = t('st.imp.noEventsText'); return; }
   im.parsed = p;
   var m = curMeet();
-  im.name = 'Afsnit ' + ((m ? m.sessions.length : 0) + 1);
+  im.name = t('st.imp.sessionName', { n: (m ? m.sessions.length : 0) + 1 });
 }
 
 /* ---------- Afvikling ---------- */
 function viewRun() {
   var m = curMeet();
-  if (!m) return needMeet('Vælg eller opret et stævne først.');
+  if (!m) return needMeet(t('st.need.pick'));
   var s = curSession();
-  if (!s) return needMeet('Stævnet har ingen afsnit endnu. Tilføj en startliste i Opsætning.');
+  if (!s) return needMeet(t('st.need.noSessionsRun'));
   var ev = curEvent();
   var recs = liveRecs(m.id), cnt = {};
   recs.forEach(function (r) { cnt[r.eventId] = (cnt[r.eventId] || 0) + 1; });
   var h = sessionSelect('selSessionRun');
-  h += '<div class="chips" id="evChips" role="group" aria-label="Løb">' + s.events.map(function (e) {
-    return '<button class="ev-chip' + (evDone(m, e) ? ' done' : '') + (ev && e.id === ev.id ? ' act' : '') + '" data-act="selEvent" data-id="' + esc(e.id) + '" aria-label="Løb ' + e.number + (evDone(m, e) ? ' afsluttet' : '') + '">' +
-      e.number + '<small>' + (evDone(m, e) ? 'afsluttet' : 'åben') + (cnt[e.id] ? ' · ' + cnt[e.id] : '') + '</small></button>';
+  h += '<div class="chips" id="evChips" role="group" aria-label="' + esc(t('st.run.evGroup')) + '">' + s.events.map(function (e) {
+    return '<button class="ev-chip' + (evDone(m, e) ? ' done' : '') + (ev && e.id === ev.id ? ' act' : '') + '" data-act="selEvent" data-id="' + esc(e.id) + '" aria-label="' + esc(evDone(m, e) ? t('st.run.evAriaDone', { n: e.number }) : t('st.run.evAria', { n: e.number })) + '">' +
+      e.number + '<small>' + esc(evDone(m, e) ? t('st.run.done') : t('st.run.open')) + (cnt[e.id] ? ' · ' + cnt[e.id] : '') + '</small></button>';
   }).join('') + '</div>';
-  if (!ev) return h + '<div class="card empty">Ingen løb i afsnittet.</div>';
+  if (!ev) return h + '<div class="card empty">' + esc(t('st.run.noEvents')) + '</div>';
   var idx = s.events.indexOf(ev), lanes = evLanes(ev, s, m);
-  h += '<div class="card"><div class="ev-head"><button class="btn arrow" id="btnPrevEv" data-act="prevEv" aria-label="Forrige løb"' + (idx <= 0 ? ' disabled' : '') + '>&#8249;</button>' +
-    '<div class="ev-title"><h2>Løb ' + ev.number + ' · ' + esc(evLabel(ev)) + '</h2><div>heat ' + ui.heat + '/' + ev.heats + (evDone(m, ev) ? ' · <span class="pill done">afsluttet</span>' : '') + '</div></div>' +
-    '<button class="btn arrow" id="btnNextEv" data-act="nextEv" aria-label="Næste løb"' + (idx >= s.events.length - 1 ? ' disabled' : '') + '>&#8250;</button></div>';
-  h += '<div class="seg" role="group" aria-label="Heat">';
-  for (var i = 1; i <= ev.heats; i++) h += '<button data-act="selHeat" data-heat="' + i + '" aria-pressed="' + (i === ui.heat) + '">Heat ' + i + '</button>';
+  h += '<div class="card"><div class="ev-head"><button class="btn arrow" id="btnPrevEv" data-act="prevEv" aria-label="' + esc(t('st.run.prevEv')) + '"' + (idx <= 0 ? ' disabled' : '') + '>&#8249;</button>' +
+    '<div class="ev-title"><h2>' + esc(t('st.run.evNo', { n: ev.number })) + ' · ' + esc(evLabel(ev)) + '</h2><div>' + esc(t('st.run.heatOf', { h: ui.heat, n: ev.heats })) + (evDone(m, ev) ? ' · <span class="pill done">' + esc(t('st.run.done')) + '</span>' : '') + '</div></div>' +
+    '<button class="btn arrow" id="btnNextEv" data-act="nextEv" aria-label="' + esc(t('st.run.nextEv')) + '"' + (idx >= s.events.length - 1 ? ' disabled' : '') + '>&#8250;</button></div>';
+  h += '<div class="seg" role="group" aria-label="' + esc(t('st.run.heatGroup')) + '">';
+  for (var i = 1; i <= ev.heats; i++) h += '<button data-act="selHeat" data-heat="' + i + '" aria-pressed="' + (i === ui.heat) + '">' + esc(t('st.run.heatBtn', { n: i })) + '</button>';
   h += '</div>';
   h += '<div class="lanes">' + lanes.map(function (ln) {
     var en = entryAt(ev, ui.heat, ln), rs = laneRecs(ev, ui.heat, ln);
-    var badges = rs.map(function (r) { return '<span class="badge ' + r.type + '">' + esc(TYPES[r.type] ? TYPES[r.type].label : r.type) + (r.type === 'DSQ' && r.code ? ' ' + esc(r.code.replace('SW ', '')) : '') + (r.leg ? ' · ' + r.leg + '.sv' : '') + '</span>'; }).join('');
-    return '<button class="lane' + (en ? '' : ' empty') + '" data-act="openLane" data-lane="' + ln + '" aria-label="Bane ' + ln + ' ' + (en ? esc(en.name) : 'tom') + '">' +
+    var badges = rs.map(function (r) { return '<span class="badge ' + r.type + '">' + esc(typeLabel(r.type)) + (r.type === 'DSQ' && r.code ? ' ' + esc(r.code.replace('SW ', '')) : '') + (r.leg ? ' · ' + esc(t('st.leg.badge', { n: r.leg })) : '') + '</span>'; }).join('');
+    return '<button class="lane' + (en ? '' : ' empty') + '" data-act="openLane" data-lane="' + ln + '" aria-label="' + esc(t('st.run.laneAria', { lane: ln, name: en ? en.name : t('st.run.laneEmptyShort') })) + '">' +
       '<span class="lane-no">' + ln + '</span><span class="lane-body">' +
-      (en ? '<span class="lane-name">' + esc(en.name) + '</span><span class="lane-club">' + esc(en.club) + (en.birthYear ? ' · ' + en.birthYear : '') + '</span>' : '<span class="lane-name">Tom bane</span>') +
+      (en ? '<span class="lane-name">' + esc(en.name) + '</span><span class="lane-club">' + esc(en.club) + (en.birthYear ? ' · ' + en.birthYear : '') + '</span>' : '<span class="lane-name">' + esc(t('st.run.emptyLane')) + '</span>') +
       (badges ? '<span class="badges">' + badges + '</span>' : '') + '</span></button>';
   }).join('') + '</div>';
-  h += '<p class="small muted" id="laneHint" style="margin:-4px 0 12px">Tryk på en bane for at registrere DSQ eller DNS' +
-    (m.electronicTiming ? ' eller el-tid: backuptid, manglende backuptid, spot-on, under 0,1 s eller &gt;0,3 s' : ' (el-tid slås til under Opsætning)') + '.</p>';
+  h += '<p class="small muted" id="laneHint" style="margin:-4px 0 12px">' + esc(m.electronicTiming ? t('st.run.hintEl') : t('st.run.hintNoEl')) + '</p>';
   h += evDone(m, ev)
-    ? '<button class="btn" id="btnReopen" data-act="reopenEv">Genåbn løb</button>'
-    : '<button class="btn primary" id="btnFinish" data-act="finishEv" style="width:100%">Afslut løb</button>';
+    ? '<button class="btn" id="btnReopen" data-act="reopenEv">' + esc(t('st.run.reopen')) + '</button>'
+    : '<button class="btn primary" id="btnFinish" data-act="finishEv" style="width:100%">' + esc(t('st.run.finish')) + '</button>';
   return h + '</div>';
 }
 
@@ -1098,42 +1126,43 @@ function renderSheetInner() {
   if (s) s.events.forEach(function (e) { if (e.id === sh.eventId) ev = e; });
   if (!ev) { ui.sheet = null; root.innerHTML = ''; document.body.classList.remove('lock'); return; }
   var en = entryAt(ev, sh.heat, sh.lane);
-  var title = 'Bane ' + sh.lane + (en ? ' · ' + en.name : ' · tom bane');
+  var title = t('st.run.laneNo', { n: sh.lane }) + (en ? ' · ' + en.name : ' · ' + t('st.run.emptyLaneLc'));
+  var foot = '<div class="sheet-foot">' + esc(t('st.dsq.footer')) + '</div>';
   var h = '';
   if (sh.kind === 'lane') {
     var rs = laneRecs(ev, sh.heat, sh.lane), m = curMeet();
     var have = {}; rs.forEach(function (r) { have[r.type] = true; });
     h = '<div class="sheet-back" data-act="closeSheet" data-back="1"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
-      '<div class="row between"><div class="grow"><h2>' + esc(title) + '</h2><div class="small muted">Løb ' + ev.number + ' · ' + esc(evLabel(ev)) + ' · heat ' + sh.heat + (en ? ' · ' + esc(en.club) : '') + '</div></div>' +
-      '<button class="btn" id="btnSheetClose" data-act="closeSheet">Luk</button></div>';
+      '<div class="row between"><div class="grow"><h2>' + esc(title) + '</h2><div class="small muted">' + esc(t('st.run.evNo', { n: ev.number })) + ' · ' + esc(evLabel(ev)) + ' · ' + esc(t('st.run.heatLc', { n: sh.heat })) + (en ? ' · ' + esc(en.club) : '') + '</div></div>' +
+      '<button class="btn" id="btnSheetClose" data-act="closeSheet">' + esc(t('st.common.close')) + '</button></div>';
     if (sh.step === 'backup') {
-      h += '<h3 style="margin-top:14px">Årsag til backuptid</h3><div class="actions"><button class="btn" id="btnReasonPlade" data-act="backupReason" data-reason="Manglende pladetid">Manglende pladetid</button>' +
-        '<button class="btn" id="btnReasonAndet" data-act="backupReason" data-reason="Andet">Andet</button></div>' +
-        '<button class="btn ghost" id="btnBackupBack" data-act="laneMenu">Tilbage</button>';
+      h += '<h3 style="margin-top:14px">' + esc(t('st.sheet.backupReason')) + '</h3><div class="actions"><button class="btn" id="btnReasonPlade" data-act="backupReason" data-reason="Manglende pladetid">' + esc(t('st.reason.plate')) + '</button>' +
+        '<button class="btn" id="btnReasonAndet" data-act="backupReason" data-reason="Andet">' + esc(t('st.reason.other')) + '</button></div>' +
+        '<button class="btn ghost" id="btnBackupBack" data-act="laneMenu">' + esc(t('st.common.back')) + '</button>';
     } else {
-      if (!en) h += '<p class="note" id="emptyLaneNote">Tom bane – ingen svømmer på startlisten.</p>';
+      if (!en) h += '<p class="note" id="emptyLaneNote">' + esc(t('st.sheet.emptyNote')) + '</p>';
       h += '<div class="actions">';
       if (en) {
-        h += '<button class="btn danger" id="btnDsq" data-act="dsqOpen"' + (have.DSQ ? ' disabled' : '') + '>DSQ' + (have.DSQ ? ' (registreret)' : '') + '</button>' +
-          '<button class="btn" id="btnDns" data-act="laneDns"' + (have.DNS ? ' disabled' : '') + '>DNS' + (have.DNS ? ' (registreret)' : '') + '</button>';
+        h += '<button class="btn danger" id="btnDsq" data-act="dsqOpen"' + (have.DSQ ? ' disabled' : '') + '>' + esc(typeLabel('DSQ')) + (have.DSQ ? ' (' + esc(t('st.sheet.registered')) + ')' : '') + '</button>' +
+          '<button class="btn" id="btnDns" data-act="laneDns"' + (have.DNS ? ' disabled' : '') + '>' + esc(typeLabel('DNS')) + (have.DNS ? ' (' + esc(t('st.sheet.registered')) + ')' : '') + '</button>';
       }
       /* El-tidstyperne udelukker hinanden: højst én af dem pr. bane i et heat */
       var elHave = EL_TYPES.filter(function (t) { return have[t]; })[0] || '';
       if (m.electronicTiming) {
         var elBtn = function (id, act, type, label) {
           return '<button class="btn" id="' + id + '" data-act="' + act + '"' + (act === 'laneAdd' ? ' data-type="' + type + '"' : '') +
-            (elHave ? ' disabled' : '') + '>' + label + (elHave === type ? ' (registreret)' : '') + '</button>';
+            (elHave ? ' disabled' : '') + '>' + esc(label) + (elHave === type ? ' (' + esc(t('st.sheet.registered')) + ')' : '') + '</button>';
         };
-        h += elBtn('btnBackup', 'backupOpen', 'BACKUP', 'Backuptid') + elBtn('btnNoBackup', 'laneAdd', 'NOBACKUP', 'Manglende backuptid') +
-          elBtn('btnSpot', 'laneAdd', 'SPOTON', 'Spot-on') + elBtn('btnUnder01', 'laneAdd', 'UNDER01', 'Under 0,1 s') + elBtn('btnOver03', 'laneAdd', 'OVER03', '&gt;0,3 s');
+        h += elBtn('btnBackup', 'backupOpen', 'BACKUP', typeLabel('BACKUP')) + elBtn('btnNoBackup', 'laneAdd', 'NOBACKUP', typeLabel('NOBACKUP')) +
+          elBtn('btnSpot', 'laneAdd', 'SPOTON', typeLabel('SPOTON')) + elBtn('btnUnder01', 'laneAdd', 'UNDER01', typeLabel('UNDER01')) + elBtn('btnOver03', 'laneAdd', 'OVER03', typeLabel('OVER03'));
       }
       h += '</div>';
-      if (m.electronicTiming && elHave) h += '<p class="small muted" id="elExclNote">El-tidsvalgene udelukker hinanden. Slet den registrerede nedenfor for at vælge en anden.</p>';
-      h += '<h3>Registreret på banen</h3>';
-      if (!rs.length) h += '<p class="muted small">Ingen registreringer.</p>';
+      if (m.electronicTiming && elHave) h += '<p class="small muted" id="elExclNote">' + esc(t('st.sheet.elExcl')) + '</p>';
+      h += '<h3>' + esc(t('st.sheet.onLane')) + '</h3>';
+      if (!rs.length) h += '<p class="muted small">' + esc(t('st.sheet.noRecs')) + '</p>';
       else h += rs.map(function (r) {
-        return '<div class="rec-row"><span class="badge ' + r.type + '">' + esc(TYPES[r.type].label) + '</span><span class="grow small">' + esc(recText(r)) + '</span>' +
-          confirmBtn('delRec:' + r.id, 'Slet', 'delRec', 'ghost', 'data-id="' + esc(r.id) + '"') + '</div>';
+        return '<div class="rec-row"><span class="badge ' + r.type + '">' + esc(typeLabel(r.type)) + '</span><span class="grow small">' + esc(recText(r)) + '</span>' +
+          confirmBtn('delRec:' + r.id, esc(t('st.common.delete')), 'delRec', 'ghost', 'data-id="' + esc(r.id) + '"') + '</div>';
       }).join('');
     }
     h += '</div></div>';
@@ -1143,60 +1172,60 @@ function renderSheetInner() {
   }
   /* DSQ picker */
   var mm = curMeet();
-  h = '<div class="sheet-back"><div class="sheet full" role="dialog" aria-modal="true" aria-label="Vælg diskkode">' +
-    '<div class="sheet-top"><button class="btn" id="btnDqBack" data-act="' + (sh.step === 'meters' ? 'dqBack' : 'laneMenu') + '">&#8249; Tilbage</button>' +
-    '<div class="grow"><b>DSQ · ' + esc(title) + '</b><div class="small muted">Løb ' + ev.number + ' · ' + esc(evLabel(ev)) + ' · heat ' + sh.heat + '</div></div>' +
-    '<button class="btn" id="btnDqClose" data-act="closeSheet">Luk</button></div>';
+  h = '<div class="sheet-back"><div class="sheet full" role="dialog" aria-modal="true" aria-label="' + esc(t('st.dsq.pickAria')) + '">' +
+    '<div class="sheet-top"><button class="btn" id="btnDqBack" data-act="' + (sh.step === 'meters' ? 'dqBack' : 'laneMenu') + '">&#8249; ' + esc(t('st.common.back')) + '</button>' +
+    '<div class="grow"><b>' + esc(typeLabel('DSQ')) + ' · ' + esc(title) + '</b><div class="small muted">' + esc(t('st.run.evNo', { n: ev.number })) + ' · ' + esc(evLabel(ev)) + ' · ' + esc(t('st.run.heatLc', { n: sh.heat })) + '</div></div>' +
+    '<button class="btn" id="btnDqClose" data-act="closeSheet">' + esc(t('st.common.close')) + '</button></div>';
   if (sh.step === 'meters') {
     var c = DQ_BY_CODE[sh.code], pl = poolLen(mm), relay = isRelay(ev);
     var n = Math.max(1, Math.round(legDist(ev) / pl)), base = relay && sh.leg ? (sh.leg - 1) * legDist(ev) : 0;
     var meters = sh.noMeters ? null : dqMeters(sh, pl, ev);
-    h += '<div class="sheet-body"><div class="item sel"><b>' + esc(sh.code) + '</b><span class="grow">' + esc(c ? c.text : '') + '</span></div>';
+    h += '<div class="sheet-body"><div class="item sel"><b>' + esc(sh.code) + '</b><span class="grow">' + esc(dqTxt(c)) + '</span></div>';
     if (relay) {
       var legBtns = '';
       for (var g = 1; g <= ev.legs; g++) {
         legBtns += '<button data-act="dqLeg" data-leg="' + g + '" id="btnLeg' + g + '" aria-pressed="' + (sh.leg === g) + '"' + (legAllowed(sh.code, g) ? '' : ' disabled') + '>' + esc(legName(ev, g)) +
           '<span class="small" style="display:block;font-weight:400">' + ((g - 1) * legDist(ev)) + '–' + (g * legDist(ev)) + ' m</span></button>';
       }
-      h += '<h3 style="margin-top:14px">Hvilken svømmer på holdet?</h3><div class="opt">' + legBtns + '</div>' +
-        '<div class="field"><label for="dqSwimmer">Svømmerens navn <span class="muted small">(valgfrit)</span></label>' +
+      h += '<h3 style="margin-top:14px">' + esc(t('st.dsq.whichSwimmer')) + '</h3><div class="opt">' + legBtns + '</div>' +
+        '<div class="field"><label for="dqSwimmer">' + esc(t('st.dsq.swimmerName')) + ' <span class="muted small">(' + esc(t('st.dsq.optional')) + ')</span></label>' +
         '<input type="text" id="dqSwimmer" data-input="dqSwimmer" autocomplete="off" value="' + esc(sh.swimmer || '') + '"></div>';
     }
     if (sh.noMeters) {
-      h += '<div class="row" style="margin-top:12px"><button class="btn danger" id="btnDqSave" data-act="dqSave"' + (relay && !sh.leg ? ' disabled' : '') + '>Gem DSQ</button></div></div>';
-      h += '<div class="sheet-foot">Koder: World Aquatics svømmeregler + DSU Supplerende Stævnereglement (aug. 2026)</div></div></div>';
+      h += '<div class="row" style="margin-top:12px"><button class="btn danger" id="btnDqSave" data-act="dqSave"' + (relay && !sh.leg ? ' disabled' : '') + '>' + esc(t('st.dsq.save')) + '</button></div></div>';
+      h += foot + '</div></div>';
       root.innerHTML = h;
       return;
     }
     if (relay && !sh.leg) {
-      h += '<p class="muted small">Vælg svømmer for at angive meter.</p></div>';
-      h += '<div class="sheet-foot">Koder: World Aquatics svømmeregler + DSU Supplerende Stævnereglement (aug. 2026)</div></div></div>';
+      h += '<p class="muted small">' + esc(t('st.dsq.pickLegFirst')) + '</p></div>';
+      h += foot + '</div></div>';
       root.innerHTML = h;
       return;
     }
     var opts = '';
-    for (var L = 1; L <= n; L++) opts += '<button data-act="dqLen" data-len="' + L + '" aria-pressed="' + (sh.length === L) + '">' + L + '. længde (' + (base + (L - 1) * pl) + '–' + (base + L * pl) + ' m)</button>';
-    h += '<h3 style="margin-top:14px">Hvilken længde' + (relay ? ' af ' + sh.leg + '. svømmers tur' : '') + '?</h3><div class="opt">' + opts + '</div>';
+    for (var L = 1; L <= n; L++) opts += '<button data-act="dqLen" data-len="' + L + '" aria-pressed="' + (sh.length === L) + '">' + esc(t('st.dsq.lengthOpt', { n: L, a: base + (L - 1) * pl, b: base + L * pl })) + '</button>';
+    h += '<h3 style="margin-top:14px">' + esc(relay ? t('st.dsq.whichLengthLeg', { leg: sh.leg }) : t('st.dsq.whichLength')) + '</h3><div class="opt">' + opts + '</div>';
     if (sh.length) {
       var L1 = sh.length;
-      var posList = [{ k: 'start', l: L1 === 1 ? (relay && sh.leg > 1 ? 'Skifte/udspring' : 'Start/udspring') : 'Efter vending' }, { k: '5', l: '~5 m' }, { k: 'mid', l: 'Midt' }, { k: 'pre', l: 'Før vending' }, { k: 'end', l: 'Vending/mål' }];
-      h += '<h3>Hvor i længden?</h3><div class="opt">' + posList.map(function (p) {
-        return '<button data-act="dqPos" data-pos="' + p.k + '" aria-pressed="' + (sh.pos === p.k) + '">' + p.l + '</button>';
+      var posList = [{ k: 'start', l: L1 === 1 ? (relay && sh.leg > 1 ? t('st.dsq.posRelayStart') : t('st.dsq.posStart')) : t('st.dsq.posAfterTurn') }, { k: '5', l: '~5 m' }, { k: 'mid', l: t('st.dsq.posMid') }, { k: 'pre', l: t('st.dsq.posBeforeTurn') }, { k: 'end', l: t('st.dsq.posTurnFinish') }];
+      h += '<h3>' + esc(t('st.dsq.whereInLength')) + '</h3><div class="opt">' + posList.map(function (p) {
+        return '<button data-act="dqPos" data-pos="' + p.k + '" aria-pressed="' + (sh.pos === p.k) + '">' + esc(p.l) + '</button>';
       }).join('') + '</div>';
     }
-    h += (meters != null ? '<div class="meters">ca. ' + meters + ' m</div>' : '') +
-      '<div class="row"><button class="btn danger" id="btnDqSave" data-act="dqSave"' + (meters == null ? ' disabled' : '') + '>Gem DSQ</button>' +
-      '<button class="btn" id="btnDqSkip" data-act="dqSkip">Spring over meter</button></div></div>';
+    h += (meters != null ? '<div class="meters">' + esc(t('st.dsq.approxM', { m: meters })) + '</div>' : '') +
+      '<div class="row"><button class="btn danger" id="btnDqSave" data-act="dqSave"' + (meters == null ? ' disabled' : '') + '>' + esc(t('st.dsq.save')) + '</button>' +
+      '<button class="btn" id="btnDqSkip" data-act="dqSkip">' + esc(t('st.dsq.skipMeters')) + '</button></div></div>';
   } else {
     /* Søgning er et valg: på mobil fylder tastaturet det meste, og listen er ofte hurtigere */
     h += '<div class="sheet-body">' + (sh.searchOpen
-      ? '<div class="field"><label for="dqSearch">Søg kode eller tekst</label><div class="row" style="gap:8px">' +
-        '<input type="search" id="dqSearch" class="grow" data-input="dqSearch" autocomplete="off" placeholder="fx vending, tyvstart, efb, 7.4" value="' + esc(sh.q || '') + '">' +
-        '<button class="btn sm" id="btnDqSearchClose" data-act="dqSearchClose">Luk søgning</button></div></div>'
-      : '<div class="row" style="margin-bottom:8px"><button class="btn sm" id="btnDqSearch" data-act="dqSearchOpen">&#128269; Søg kode eller tekst</button></div>') +
+      ? '<div class="field"><label for="dqSearch">' + esc(t('st.dsq.searchLabel')) + '</label><div class="row" style="gap:8px">' +
+        '<input type="search" id="dqSearch" class="grow" data-input="dqSearch" autocomplete="off" placeholder="' + esc(t('st.dsq.searchPh')) + '" value="' + esc(sh.q || '') + '">' +
+        '<button class="btn sm" id="btnDqSearchClose" data-act="dqSearchClose">' + esc(t('st.dsq.closeSearch')) + '</button></div></div>'
+      : '<div class="row" style="margin-bottom:8px"><button class="btn sm" id="btnDqSearch" data-act="dqSearchOpen">&#128269; ' + esc(t('st.dsq.searchLabel')) + '</button></div>') +
       '<div id="dqList">' + dqListHtml(sh, ev) + '</div></div>';
   }
-  h += '<div class="sheet-foot">Koder: World Aquatics svømmeregler + DSU Supplerende Stævnereglement (aug. 2026)</div></div></div>';
+  h += foot + '</div></div>';
   root.innerHTML = h;
   if (sh.step !== 'meters' && sh.focusSearch) { var q = $('#dqSearch'); if (q) q.focus({ preventScroll: true }); sh.focusSearch = false; sh.focused = true; }
   else if (sh.step !== 'meters' && !sh.focused) { var g1 = root.querySelector('.grp-h'); if (g1) g1.focus({ preventScroll: true }); sh.focused = true; }   /* fokus uden tastatur */
@@ -1208,7 +1237,7 @@ function dqMeters(sh, pl, ev) {
   return base + (sh.length - 1) * pl + off;
 }
 /* ---- Holdkap: hvilken svømmer (tur) ---- */
-var MEDLEY_RELAY_ORDER = ['ryg', 'bryst', 'butterfly', 'fri'];
+var MEDLEY_RELAY_ORDER = ['back', 'breast', 'fly', 'free'];
 /* Løbets baner fra startlisten; ældre importer uden 'lanes' bruger afsnittets/stævnets baner */
 function evLanes(ev, s, m) {
   if (ev && ev.lanes && ev.lanes.length) return ev.lanes;
@@ -1217,8 +1246,9 @@ function evLanes(ev, s, m) {
 function isRelay(ev) { return !!(ev && ev.relay && ev.legs > 1); }
 function legDist(ev) { return isRelay(ev) ? ev.distance / ev.legs : ev.distance; }
 function legName(ev, i) {
-  var s = i + '. svømmer';
-  if (isRelay(ev) && /medley/i.test(ev.stroke) && ev.legs === 4) s += ' · ' + MEDLEY_RELAY_ORDER[i - 1];
+  var s = t('st.leg.name', { n: i });
+  /* i18n-dyn: st.leg.back st.leg.breast st.leg.fly st.leg.free */
+  if (isRelay(ev) && /medley/i.test(ev.stroke) && ev.legs === 4) s += ' · ' + t('st.leg.' + MEDLEY_RELAY_ORDER[i - 1]);
   return s;
 }
 function legAllowed(code, i) { return !((code === '10.4.4' || code === '10.4.5') && i === 1); }   /* skifte-koder: aldrig 1. svømmer */
@@ -1232,7 +1262,7 @@ function relayExtra(sh, ev) {
 }
 function legText(r) {
   if (!r.leg) return '';
-  return r.leg + '. svømmer' + (r.swimmer ? ' (' + r.swimmer + ')' : '');
+  return t('st.leg.name', { n: r.leg }) + (r.swimmer ? ' (' + r.swimmer + ')' : '');
 }
 function norm(s) {
   return String(s || '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a')
@@ -1249,19 +1279,19 @@ function dqListHtml(sh, ev) {
     var items = DQ_CODES.filter(function (c) {
       if (c.group !== g) return false;
       if (!searching) return true;
-      var hay = norm(c.code + ' ' + c.group + ' ' + (c.area || '') + ' ' + c.text + ' ' + (c.kw || ''));
+      var hay = norm(c.code + ' ' + c.group + ' ' + dqGrp(c.group) + ' ' + (c.area || '') + ' ' + c.text + ' ' + dqTxt(c) + ' ' + (c.kw || '') + ' ' + (SS.dqSearchText ? SS.dqSearchText(c) : ''));
       return toks.every(function (t) { return (SEARCH_SYN[t] || [t]).some(function (w) { return hay.indexOf(w) !== -1; }); });
     });
     if (!items.length) return;
     any = true;
     var isOpen = searching || (open[g] !== undefined ? open[g] : (g === sg || (ev.relay && g === 'Holdkap')));
-    h += '<div class="grp"><button class="grp-h" data-act="dqGroup" data-group="' + esc(g) + '" aria-expanded="' + isOpen + '"><span>' + esc(g) + ' <span class="muted small">(' + items.length + ')</span></span><span>' + (isOpen ? '&#9662;' : '&#9656;') + '</span></button>';
+    h += '<div class="grp"><button class="grp-h" data-act="dqGroup" data-group="' + esc(g) + '" aria-expanded="' + isOpen + '"><span>' + esc(dqGrp(g)) + ' <span class="muted small">(' + items.length + ')</span></span><span>' + (isOpen ? '&#9662;' : '&#9656;') + '</span></button>';
     if (isOpen) h += items.map(function (c) {
-      return '<button class="code" data-act="dqPick" data-code="' + esc(c.code) + '"><b>' + esc(c.code) + '</b><span>' + esc(c.text) + (c.area ? '<span class="small muted" style="display:block">' + esc(c.area) + '</span>' : '') + '</span></button>';
+      return '<button class="code" data-act="dqPick" data-code="' + esc(c.code) + '"><b>' + esc(c.code) + '</b><span>' + esc(dqTxt(c)) + (c.area ? '<span class="small muted" style="display:block">' + esc(SS.dqArea ? SS.dqArea(c.area) : c.area) + '</span>' : '') + '</span></button>';
     }).join('');
     h += '</div>';
   });
-  return any ? h : '<p class="muted">Ingen koder matcher søgningen.</p>';
+  return any ? h : '<p class="muted">' + esc(t('st.dsq.noMatch')) + '</p>';
 }
 
 /* ---------- Afstemning ---------- */
@@ -1273,9 +1303,9 @@ function eventCounts(ev, recs) {
 }
 function viewRecon() {
   var m = curMeet();
-  if (!m) return needMeet('Vælg eller opret et stævne først.');
+  if (!m) return needMeet(t('st.need.pick'));
   var s = curSession();
-  if (!s) return needMeet('Stævnet har ingen afsnit endnu.');
+  if (!s) return needMeet(t('st.need.noSessions'));
   var recs = liveRecs(m.id);
   var tot = { sw: 0, dns: 0, dsq: 0, fin: 0 }, ok = 0;
   var rows = s.events.map(function (e) {
@@ -1283,25 +1313,25 @@ function viewRecon() {
     tot.sw += c.sw; tot.dns += c.dns; tot.dsq += c.dsq; tot.fin += c.fin; if (evRecon(m, e)) ok++;
     if (evRecon(m, e) && !ui.showRecon) return '';   /* afstemte løb skjules, så man ikke skal scrolle forbi dem */
     var out = '<tr class="clk' + (c.fin < 0 ? ' bad' : '') + '" data-act="rowToggle" data-id="' + esc(e.id) + '"><td><b>' + e.number + '</b></td>' +
-      '<td class="l">' + esc(evLabel(e)) + '<br><span class="pill' + (evDone(m, e) ? ' done' : '') + '">' + (evDone(m, e) ? 'Afsluttet' : 'Åben') + '</span></td>' +
+      '<td class="l">' + esc(evLabel(e)) + '<br><span class="pill' + (evDone(m, e) ? ' done' : '') + '">' + esc(evDone(m, e) ? t('st.recon.finished') : t('st.recon.open')) + '</span></td>' +
       '<td>' + c.sw + '</td><td>' + c.dns + '</td><td>' + c.dsq + '</td><td><b>' + c.fin + '</b></td>' +
-      '<td><button class="btn sm' + (evRecon(m, e) ? ' primary' : '') + '" data-act="reconToggle" data-id="' + esc(e.id) + '" aria-pressed="' + (!!evRecon(m, e)) + '" aria-label="Afstemt løb ' + e.number + '">' + (evRecon(m, e) ? 'Afstemt &#10003;' : 'Afstem') + '</button></td></tr>';
+      '<td><button class="btn sm' + (evRecon(m, e) ? ' primary' : '') + '" data-act="reconToggle" data-id="' + esc(e.id) + '" aria-pressed="' + (!!evRecon(m, e)) + '" aria-label="' + esc(t('st.recon.reconAria', { n: e.number })) + '">' + (evRecon(m, e) ? esc(t('st.recon.reconciled')) + ' &#10003;' : esc(t('st.recon.reconcile'))) + '</button></td></tr>';
     if (ui.expandEv === e.id) {
       var rs = recs.filter(function (r) { return r.eventId === e.id; }).sort(function (a, b) { return a.heat - b.heat || a.lane - b.lane; });
       out += '<tr><td colspan="7" class="l" style="background:var(--surface2)">' +
-        (rs.length ? rs.map(function (r) { return '<div class="rec-row"><span class="badge ' + r.type + '">' + esc(TYPES[r.type].label) + '</span><span class="small grow">Heat ' + r.heat + ', bane ' + r.lane + ' · ' + esc(swimmerName(e, r.heat, r.lane)) + ' · ' + esc(recText(r)) + '</span></div>'; }).join('') : '<p class="muted small">Ingen registreringer i dette løb.</p>') +
-        '<button class="btn sm" style="margin-top:8px" data-act="gotoRun" data-id="' + esc(e.id) + '">Gå til løbet i Afvikling</button></td></tr>';
+        (rs.length ? rs.map(function (r) { return '<div class="rec-row"><span class="badge ' + r.type + '">' + esc(typeLabel(r.type)) + '</span><span class="small grow">' + esc(t('st.recon.recLine', { heat: r.heat, lane: r.lane })) + ' · ' + esc(swimmerName(e, r.heat, r.lane)) + ' · ' + esc(recText(r)) + '</span></div>'; }).join('') : '<p class="muted small">' + esc(t('st.recon.noRecs')) + '</p>') +
+        '<button class="btn sm" style="margin-top:8px" data-act="gotoRun" data-id="' + esc(e.id) + '">' + esc(t('st.recon.gotoRun')) + '</button></td></tr>';
     }
     return out;
   }).join('');
-  if (!rows && ok) rows = '<tr><td colspan="7" class="muted">Alle løb er afstemt.</td></tr>';
+  if (!rows && ok) rows = '<tr><td colspan="7" class="muted">' + esc(t('st.recon.allDone')) + '</td></tr>';
   return sessionSelect('selSessionRecon') +
-    '<div class="card"><div class="row between"><h2>Afstemning</h2><span class="muted small">' + ok + ' af ' + s.events.length + ' løb afstemt</span></div>' +
+    '<div class="card"><div class="row between"><h2>' + esc(t('st.recon.title')) + '</h2><span class="muted small">' + esc(t('st.recon.progress', { ok: ok, n: s.events.length })) + '</span></div>' +
     (ok ? '<div class="row" style="margin:4px 0 8px"><button class="btn sm" id="btnReconShow" data-act="reconShow" aria-pressed="' + !!ui.showRecon + '">' +
-      (ui.showRecon ? 'Skjul afstemte løb' : 'Vis afstemte løb (' + ok + ')') + '</button></div>' : '') +
-    '<div class="tw"><table><thead><tr><th>Løb</th><th class="l">Disciplin</th><th>Svøm.</th><th>DNS</th><th>DSQ</th><th>Gnm.</th><th>Afstemt</th></tr></thead><tbody>' + rows + '</tbody>' +
-    '<tfoot><tr><td></td><td class="l">I alt</td><td>' + tot.sw + '</td><td>' + tot.dns + '</td><td>' + tot.dsq + '</td><td>' + tot.fin + '</td><td></td></tr></tfoot></table></div>' +
-    '<p class="small muted" style="margin-top:8px">Svømmere = antal på startlisten (tomme baner tælles ikke). Gennemført = svømmere − DNS − DSQ. Tryk på en række for at se registreringerne. I alt tæller alle løb, også skjulte afstemte.</p></div>';
+      esc(ui.showRecon ? t('st.recon.hide') : t('st.recon.show', { n: ok })) + '</button></div>' : '') +
+    '<div class="tw"><table><thead><tr><th>' + esc(t('st.recon.colEv')) + '</th><th class="l">' + esc(t('st.recon.colDisc')) + '</th><th>' + esc(t('st.recon.colSw')) + '</th><th>' + esc(typeLabel('DNS')) + '</th><th>' + esc(typeLabel('DSQ')) + '</th><th>' + esc(t('st.recon.colFin')) + '</th><th>' + esc(t('st.recon.colRecon')) + '</th></tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td></td><td class="l">' + esc(t('st.recon.total')) + '</td><td>' + tot.sw + '</td><td>' + tot.dns + '</td><td>' + tot.dsq + '</td><td>' + tot.fin + '</td><td></td></tr></tfoot></table></div>' +
+    '<p class="small muted" style="margin-top:8px">' + esc(t('st.recon.note')) + '</p></div>';
 }
 
 /* ---------- Statistik ---------- */
@@ -1370,6 +1400,11 @@ function doAct(el) {
     case 'logoutGo': doLogout(); return;
     case 'logoutCancel': ui.logoutAsk = false; renderAcct(); return;
     case 'bootRetry': boot(); return;
+    case 'setLang': {
+      var nl = el.dataset.lang;
+      if (ui.screen === 'app' || ui.screen === 'profile') core.saveLang(nl); else SSI18n.setLang(nl);   /* onChange tegner om */
+      return;
+    }
     case 'loginBack': ui.login.step = 'email'; ui.login.error = ''; ui.login.devCode = ''; break;
     case 'loginResend': loginRequest(ui.login.email); return;
     case 'newMeet': ui.nm = ui.nm || newSt(); ui.imp = null; break;
@@ -1383,7 +1418,7 @@ function doAct(el) {
     case 'updClose': if (ui.upd && !ui.upd.busy) ui.upd = null; break;
     case 'nmManual': {
       ui.nm = null;
-      var nm = { id: uid(), name: 'Nyt stævne', venue: '', poolLength: 25, electronicTiming: false, laneNumbers: [], sessions: [], createdAt: now(), updatedAt: now(),
+      var nm = { id: uid(), name: t('st.meets.newName'), venue: '', poolLength: 25, electronicTiming: false, laneNumbers: [], sessions: [], createdAt: now(), updatedAt: now(),
                  ownerId: core.user.id, ownerName: core.user.name, isOwner: true, access: null, publicToken: null };
       S.meets[nm.id] = nm; S.records[nm.id] = {}; core.seqs[nm.id] = 0; touchMeet(nm);
       ui.meetId = nm.id; ui.sessionId = null; ui.imp = null; resetMeetUi(); saveUi(); break;
@@ -1397,7 +1432,7 @@ function doAct(el) {
     case 'delMeetGo': {
       var dm = S.meets[ui.delPanel];
       if (dm && dm.isOwner !== false) { var did = dm.id; dropLocalMeet(did); enqueue('x:' + did); }
-      resetMeetUi(); ui.meetId = null; ui.sessionId = null; ui.eventId = null; ui.imp = null; saveUi(); showToast('Stævnet er slettet'); break;
+      resetMeetUi(); ui.meetId = null; ui.sessionId = null; ui.eventId = null; ui.imp = null; saveUi(); showToast(t('st.toast.deleted')); break;
     }
     case 'rmAccAsk': ui.rmAccess = el.dataset.email; break;
     case 'rmAccCancel': ui.rmAccess = null; break;
@@ -1421,8 +1456,8 @@ function doAct(el) {
     case 'impParseText': { var ta = $('#impText'); if (ta) ui.imp.text = ta.value; setParsed(ui.imp.text, 'tekst'); break; }
     case 'impSave': {
       if (!m || !ui.imp || !ui.imp.parsed) return;
-      var ns = addSessionFromParsed(m, ui.imp.parsed, (ui.imp.name || '').trim() || ('Afsnit ' + (m.sessions.length + 1)), ui.imp.source || 'tekst');
-      ui.sessionId = ns.id; ui.eventId = null; ui.imp = null; saveUi(); showToast('Afsnit gemt'); break;
+      var ns = addSessionFromParsed(m, ui.imp.parsed, (ui.imp.name || '').trim() || t('st.imp.sessionName', { n: m.sessions.length + 1 }), ui.imp.source || 'tekst');
+      ui.sessionId = ns.id; ui.eventId = null; ui.imp = null; saveUi(); showToast(t('st.imp.saved')); break;
     }
     case 'delSession': {
       if (!m) return;
@@ -1478,7 +1513,7 @@ function doAct(el) {
       setEvState(m, s, e2, 'reconciled', on);
       if (on) {
         if (ui.expandEv === e2.id) ui.expandEv = null;   /* luk løbet sammen */
-        if (!ui.showRecon) showToast('Løb ' + e2.number + ' er afstemt og skjult', function () { setEvState(m, s, e2, 'reconciled', false); renderAll(); });
+        if (!ui.showRecon) showToast(t('st.recon.hiddenToast', { n: e2.number }), function () { setEvState(m, s, e2, 'reconciled', false); renderAll(); });
       }
       break;
     }
@@ -1510,11 +1545,11 @@ document.addEventListener('submit', function (e) {
   e.preventDefault();
   if (k === 'loginEmail') {
     var em = (ui.login.email || '').trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(em)) { ui.login.error = 'Skriv en gyldig e-mail.'; renderView(); return; }
+    if (!/^\S+@\S+\.\S+$/.test(em)) { ui.login.error = t('st.err.email'); renderView(); return; }
     loginRequest(em);
   } else if (k === 'loginCode') {
     var c = (ui.login.code || '').replace(/\D/g, '');
-    if (c.length !== 6) { ui.login.error = 'Koden har 6 cifre.'; renderView(); return; }
+    if (c.length !== 6) { ui.login.error = t('st.login.code6'); renderView(); return; }
     loginVerify(c);
   } else if (k === 'profile') saveProfile();
   else if (k === 'invite') inviteAccess();
@@ -1538,31 +1573,31 @@ document.addEventListener('input', function (e) {
   }
 });
 document.addEventListener('change', function (e) {
-  var t = e.target, k = t.dataset && t.dataset.chg, m = curMeet();
+  var tg = e.target, k = tg.dataset && tg.dataset.chg, m = curMeet();
   if (!k) return;
-  if (k === 'meetName' && m) { m.name = t.value.trim() || 'Nyt stævne'; touchMeet(m); }
-  else if (k === 'pool' && m) { m.poolLength = parseInt(t.value, 10); touchMeet(m); }
-  else if (k === 'el' && m) { m.electronicTiming = t.checked; touchMeet(m); }
-  else if (k === 'sessName' && m) { m.sessions.forEach(function (s) { if (s.id === t.dataset.id) s.name = t.value.trim() || s.name; }); touchMeet(m); }
-  else if (k === 'session') { ui.sessionId = t.value; ui.eventId = null; ui.heat = 1; saveUi(); }
-  else if (k === 'scope') { ui.statScope = t.value; saveUi(); }
-  else if (k === 'share') { setShare(t.checked ? 'on' : 'off'); return; }
+  if (k === 'meetName' && m) { m.name = tg.value.trim() || t('st.meets.newName'); touchMeet(m); }
+  else if (k === 'pool' && m) { m.poolLength = parseInt(tg.value, 10); touchMeet(m); }
+  else if (k === 'el' && m) { m.electronicTiming = tg.checked; touchMeet(m); }
+  else if (k === 'sessName' && m) { m.sessions.forEach(function (s) { if (s.id === tg.dataset.id) s.name = tg.value.trim() || s.name; }); touchMeet(m); }
+  else if (k === 'session') { ui.sessionId = tg.value; ui.eventId = null; ui.heat = 1; saveUi(); }
+  else if (k === 'scope') { ui.statScope = tg.value; saveUi(); }
+  else if (k === 'share') { setShare(tg.checked ? 'on' : 'off'); return; }
   else if (k === 'srcFile') {
-    var sst = t.dataset.mode === 'upd' ? ui.upd : ui.nm;
-    if (sst && !sst.busy) sst.checked[parseInt(t.dataset.i, 10)] = t.checked;
+    var sst = tg.dataset.mode === 'upd' ? ui.upd : ui.nm;
+    if (sst && !sst.busy) sst.checked[parseInt(tg.dataset.i, 10)] = tg.checked;
   }
   else if (k === 'impFile') {
-    var f = t.files && t.files[0]; if (!f) return;
+    var f = tg.files && tg.files[0]; if (!f) return;
     ui.imp.busy = true; ui.imp.error = ''; ui.imp.parsed = null; renderView();
     var fr = new FileReader();
-    fr.onerror = function () { ui.imp.busy = false; ui.imp.error = 'Kunne ikke læse filen.'; renderView(); };
+    fr.onerror = function () { ui.imp.busy = false; ui.imp.error = t('st.imp.cantRead'); renderView(); };
     fr.onload = function () {
       svm.extractPdfText(fr.result).then(function (txt) {
         ui.imp.text = txt; setParsed(txt, 'pdf');
-        if (ui.imp.error) ui.imp.error += ' Du kan også prøve at indsætte teksten fra PDF\'en nedenfor.';
+        if (ui.imp.error) ui.imp.error += ' ' + t('st.imp.tryPaste');
         renderView();
       }).catch(function (err) {
-        ui.imp.busy = false; ui.imp.error = 'PDF\'en kunne ikke læses (' + (err && err.message ? err.message : 'ukendt fejl') + '). Indsæt i stedet teksten kopieret fra PDF\'en.'; renderView();
+        ui.imp.busy = false; ui.imp.error = t('st.imp.pdfFail', { msg: err && err.message ? err.message : t('st.imp.unknown') }); renderView();
       });
     };
     fr.readAsArrayBuffer(f);
@@ -1582,6 +1617,8 @@ window.addEventListener('offline', updateChip);
 if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* ignore */ }); });
 }
+applyStatic();
+SSI18n.onChange(function () { applyStatic(); renderAll(); });
 renderAll();
 boot();
 })();

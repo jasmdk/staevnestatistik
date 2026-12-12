@@ -31,3 +31,7 @@ td.nw,th.nw{white-space:nowrap}
 .sl-line span:first-child{color:var(--muted)}
 .sl-line span:last-child{min-width:96px;text-align:right;color:var(--muted)}
 @media (max-width:620px){.start-tbl{display:none}.start-cards{display:block}}
+.lang-sw{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.lang-sw button{font:600 13px/1 Inter,sans-serif;min-height:36px;min-width:40px;padding:0 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.lang-sw button[aria-pressed=true]{background:var(--accent);color:#fff}
+.lang-sw button:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
