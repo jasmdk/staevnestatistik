@@ -5,21 +5,19 @@
 var SP = window.SP, esc = SP.esc, ui = SP.ui, docs = SP.docs, core = SP.core, RP = window.SPRaceplan, SL = window.SSStartlist, SS = window.SSSchedule, L = window.SPLive, D = window.SPDocs, FP = window.SPFocusPoints, t = window.SSI18n.t, tn = window.SSI18n.tn;
 
 /* tekster slås op i ordbogen (lang-views.js) ved visning, så sprogskift virker uden genindlæsning */
-var FT = {
-  get head() { return t('sp.plans.fp.head'); }, get help() { return t('sp.plans.fp.help'); }, get none() { return t('sp.plans.fp.none'); },
-  get evalHelp() { return t('sp.plans.fp.evalHelp'); }, get rate() { return t('sp.plans.fp.rate'); },
-  icons: { good: '👍', ok: '➖', bad: '👎' } };
+var FT = { get head() { return t('sp.plans.fp.head'); }, get oldHead() { return t('sp.hist.ptHead'); }, get times() { return t('sp.plans.times'); }, get ph() { return t('sp.plans.ph.elab'); },
+  get swimmer() { return t('sp.plans.role.swimmer'); }, get coach() { return t('sp.plans.role.coach'); },
+  get legacyHead() { return t('sp.plans.legacy.head'); }, get legacyHelp() { return t('sp.plans.legacy.help'); } };
 
 var LABELS = {
-  get targetTime() { return t('sp.plans.f.targetTime'); }, get splitsPlan() { return t('sp.plans.f.splitsPlan'); }, get tempo() { return t('sp.plans.f.tempo'); },
-  get start() { return t('sp.plans.f.start'); }, get underwater() { return t('sp.plans.f.underwater'); }, get turns() { return t('sp.plans.f.turns'); },
-  get finish() { return t('sp.plans.f.finish'); }, get notes() { return t('sp.plans.f.notes'); }, get actualTime() { return t('sp.plans.f.actualTime'); },
-  get actualSplits() { return t('sp.plans.f.actualSplits'); }, get evalStart() { return t('sp.plans.f.evalStart'); }, get evalUnderwater() { return t('sp.plans.f.evalUnderwater'); },
-  get evalTurns() { return t('sp.plans.f.evalTurns'); }, get evalFinish() { return t('sp.plans.f.evalFinish'); }, get evalTempo() { return t('sp.plans.f.evalTempo'); },
-  get evalOverall() { return t('sp.plans.f.evalOverall'); } };
-var HELP = {
-  get tempo() { return t('sp.plans.h.tempo'); }, get start() { return t('sp.plans.h.start'); }, get underwater() { return t('sp.plans.h.underwater'); },
-  get turns() { return t('sp.plans.h.turns'); }, get finish() { return t('sp.plans.h.finish'); } };
+  get targetTime() { return t('sp.plans.f.targetTime'); }, get splitsPlan() { return t('sp.plans.f.splitsPlan'); }, get actualTime() { return t('sp.plans.f.actualTime'); },
+  get actualSplits() { return t('sp.plans.f.actualSplits'); }, get wentWell() { return t('sp.plans.f.wentWell'); }, get improve() { return t('sp.plans.f.improve'); },
+  get evalOverall() { return t('sp.plans.f.evalOverall'); },
+  /* tidligere felter (kun visning) */
+  get tempo() { return t('sp.plans.f.tempo'); }, get start() { return t('sp.plans.f.start'); }, get underwater() { return t('sp.plans.f.underwater'); },
+  get turns() { return t('sp.plans.f.turns'); }, get finish() { return t('sp.plans.f.finish'); }, get evalStart() { return t('sp.plans.f.evalStart'); },
+  get evalUnderwater() { return t('sp.plans.f.evalUnderwater'); }, get evalTurns() { return t('sp.plans.f.evalTurns'); }, get evalFinish() { return t('sp.plans.f.evalFinish'); },
+  get evalTempo() { return t('sp.plans.f.evalTempo'); } };
 var TIME_GROUP = { targetTime: 'splitsPlan', actualTime: 'actualSplits' };
 
 ui.rp = null; ui.rpSw = null; ui.rpShared = null;
@@ -140,10 +138,11 @@ function ctxFrom(v) {
 }
 
 function fieldVal(f) { var r = ui.rp; return r.shared ? r.shared.v[f] : docs.val(r.mid, r.id, f, null); }
-function taField(f) {
-  var v = fieldVal(f), help = HELP[f];
-  return '<div class="field"><label for="rp-' + f + '">' + esc(LABELS[f]) + '</label>' + (help ? '<small class="muted rp-help">' + esc(help) + '</small>' : '') +
-    '<textarea id="rp-' + f + '" rows="3" maxlength="2000" data-chg="rpf" data-f="' + f + '">\n' + esc(v == null ? '' : v) + '</textarea></div>';
+/* o: { label } (synlig) eller { aria } (kun skjult label), ph = placeholder */
+function taField(f, o) {
+  var v = fieldVal(f);
+  return '<div class="field">' + (o.label ? '<label for="rp-' + f + '">' + esc(o.label) + '</label>' : '') +
+    '<textarea id="rp-' + f + '" rows="3" maxlength="2000"' + (o.label ? '' : ' aria-label="' + esc(o.aria) + '"') + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + ' data-chg="rpf" data-f="' + f + '">\n' + esc(v == null ? '' : v) + '</textarea></div>';
 }
 function timeField(f, ph) {
   var v = fieldVal(f);
@@ -163,69 +162,62 @@ function splitsBlock(g) {
   }
   return h + '</div><div class="err" id="rpe-' + g + '" role="alert" hidden></div><p class="small rp-sum" id="rp-sum-' + g + '"></p></div>';
 }
-/* ---------- standard-fokuspunkter ---------- */
+/* ---------- fokuspunkter ---------- */
 function fpContext() {
   var c = ui.rp.ctx, m = SP.curMeet();
   return { evLabel: c.evLabel, legs: c.legs, distance: c.distance, poolLength: c.poolLength || (m && m.poolLength) || 25 };
 }
-function fpChoose(v) {
-  var chosen = FP.chosenIds(v.focusPoints), pts = FP.pointsFor(fpContext()).slice();
-  chosen.forEach(function (id) { var p = FP.byId(id); if (p && !pts.some(function (x) { return x.id === id; })) pts.push(p); });   /* tidligere valgte vises altid */
-  return '<div class="fp" id="fpBlock"><div class="lbl">' + esc(FT.head) + '</div><small class="muted rp-help">' + esc(FT.help) + '</small>' +
-    FP.groupByCategory(pts).map(function (g) {
-      return '<div class="fp-cat">' + esc(g.label) + '</div><div class="fp-chips" role="group" aria-label="' + esc(g.label) + '">' + g.points.map(function (p) {
-        return '<label class="fp-chip"><input type="checkbox" data-chg="fpTog" data-id="' + esc(p.id) + '"' + (chosen.indexOf(p.id) !== -1 ? ' checked' : '') + '><span>' + esc(p.label) + '</span></label>';
-      }).join('') + '</div>';
-    }).join('') + '</div>';
-}
-function fpEvalHtml(v) {
-  var ids = FP.knownChosen(v.focusPoints), ev = FP.evalMap(v.focusEval);
-  if (!ids.length) return '<p class="small muted" id="fpNone">' + esc(FT.none) + '</p>';
-  return '<div class="lbl">' + esc(FT.head) + '</div><small class="muted rp-help">' + esc(FT.evalHelp) + '</small>' + ids.map(function (id) {
-    var lab = FP.label(id);
-    return '<div class="fp-row"><div class="fp-q">' + esc(lab) + '</div><div class="fp-rate" role="group" aria-label="' + esc(FT.rate + lab) + '">' +
-      FP.RATINGS.map(function (r) {
-        return '<button type="button" class="fp-r fp-' + r.id + '" data-act="fpRate" data-id="' + esc(id) + '" data-r="' + r.id + '" aria-pressed="' + (ev[id] === r.id) + '"><span aria-hidden="true">' + FT.icons[r.id] + '</span> ' + esc(r.label) + '</button>';
-      }).join('') + '</div></div>';
-  }).join('');
-}
-function fpRefreshEval(focusSel) {
-  var box = document.getElementById('fpEval'); if (!box || !ui.rp) return;
-  box.innerHTML = fpEvalHtml(vals(ui.rp.id));
-  if (focusSel) { var b = box.querySelector(focusSel); if (b) { try { b.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
+/* chip-række for feltet f (focusPoints / wentWellPoints / improvePoints); head = synlig overskrift */
+function fpChoose(v, f, head) {
+  var chosen = FP.chosenIds(v[f]), pts = FP.pointsFor(fpContext()).slice();
+  chosen.forEach(function (id) { var p = FP.byId(id); if (p && pts.indexOf(p) === -1) pts.push(p); });   /* tidligere valgte vises altid */
+  pts.sort(function (a, b) { return FP.POINTS.indexOf(a) - FP.POINTS.indexOf(b); });
+  return '<div class="fp" id="fpBlock-' + f + '"><div class="lbl">' + esc(head) + '</div><div class="fp-chips" role="group" aria-label="' + esc(head) + '">' + pts.map(function (p) {
+    return '<label class="fp-chip"><input type="checkbox" data-chg="fpTog" data-f="' + f + '" data-id="' + esc(p.id) + '"' + (chosen.indexOf(p.id) !== -1 ? ' checked' : '') + '><span>' + esc(p.label) + '</span></label>';
+  }).join('') + '</div></div>';
 }
 SP.chg.fpTog = function (el) {
-  var r = ui.rp; if (!r || r.shared) return;
-  var next = FP.toggled(docs.val(r.mid, r.id, 'focusPoints', null), el.dataset.id, el.checked);
-  saveField('focusPoints', next.length ? next : null);
-  fpRefreshEval();
+  var r = ui.rp, f = el.dataset.f; if (!r || r.shared || RP.POINT_FIELDS.indexOf(f) === -1) return;
+  var next = FP.toggled(docs.val(r.mid, r.id, f, null), el.dataset.id, el.checked);
+  saveField(f, next.length ? next : null);
 };
-SP.act.fpRate = function (el) {
-  var r = ui.rp; if (!r || r.shared) return;
-  var id = el.dataset.id, next = FP.rated(docs.val(r.mid, r.id, 'focusEval', null), id, el.dataset.r);
-  saveField('focusEval', Object.keys(next).length ? next : null);
-  fpRefreshEval('button[data-id="' + id.replace(/"/g, '') + '"][data-r="' + el.dataset.r + '"]');
-};
-function fpRo(v, withRating) {
-  var ids = FP.knownChosen(v.focusPoints), ev = FP.evalMap(v.focusEval);
-  if (!ids.length) return '';
-  return '<div class="rp-ro"><b>' + esc(FT.head) + '</b><ul class="fp-ro">' + ids.map(function (id) {
+/* skrivebeskyttet: valgte punkter fra felt f, evt. med overskrift og tekst */
+function fpRo(v, f, head, textField) {
+  var ids = FP.knownChosen(v[f]), text = textField && RP.isFilled(v[textField]) ? v[textField] : '';
+  if (!ids.length && !text) return '';
+  return '<div class="rp-ro">' + (head ? '<b>' + esc(head) + '</b>' : '') + (ids.length ? '<ul class="fp-ro">' + ids.map(function (id) { return '<li>' + esc(FP.label(id)) + '</li>'; }).join('') + '</ul>' : '') + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
+}
+/* tider (valgfrit): foldet sammen, men åben når der står noget */
+function timesBlock(tf, sf, hint) {
+  var open = RP.isFilled(fieldVal(tf)) || RP.isFilled(fieldVal(sf));
+  return '<details class="rp-times"' + (open ? ' open' : '') + '><summary>' + esc(FT.times) + '</summary><div class="rp-times-b">' + timeField(tf, t('sp.plans.timePh')) +
+    (hint ? '<p class="small muted rp-help2">' + esc(t('sp.plans.ownTimeHint')) + '</p>' : '') + splitsBlock(sf) + '</div></details>';
+}
+function roleHead(k) { return '<div class="rp-role">' + esc(FT[k]) + '</div>'; }
+/* tidligere felter og fokuspunkter (fra den gamle udgave): vises kun hvis de findes, aldrig til redigering */
+function legacyHtml(v) {
+  var texts = RP.legacyFilled(v), ids = FP.legacyChosen(v.focusPoints), ev = FP.evalMap(v.focusEval);
+  if (!texts.length && !ids.length) return '';
+  var b = ids.length ? '<div class="rp-ro"><b>' + esc(FT.oldHead) + '</b><ul class="fp-ro">' + ids.map(function (id) {
     var r = ev[id];
-    return '<li>' + esc(FP.label(id)) + (withRating && r ? ' <span class="fp-pill fp-' + r + '">' + esc(FP.ratingLabel(r)) + '</span>' : '') + '</li>';
-  }).join('') + '</ul></div>';
+    return '<li>' + esc(FP.label(id)) + (r ? ' <span class="fp-pill fp-' + r + '">' + esc(FP.ratingLabel(r)) + '</span>' : '') + '</li>';
+  }).join('') + '</ul></div>' : '';
+  b += texts.map(function (k) { return '<div class="rp-ro"><b>' + esc(LABELS[k]) + '</b><p>' + esc(v[k]) + '</p></div>'; }).join('');
+  return '<details class="rp-sec rp-legacy" id="rpLegacy"><summary>' + esc(FT.legacyHead) + '</summary><div class="rp-sec-b"><p class="small muted">' + esc(FT.legacyHelp) + '</p>' + b + '</div></details>';
 }
 
 function roView(v, ctx) {
-  function txt(f) { return v[f] ? '<div class="rp-ro"><b>' + esc(LABELS[f]) + '</b><p>' + esc(v[f]) + '</p></div>' : ''; }
+  function txt(f, lab) { return RP.isFilled(v[f]) ? '<div class="rp-ro">' + (lab ? '<b>' + esc(lab) + '</b>' : '') + '<p>' + esc(v[f]) + '</p></div>' : ''; }
   function spl(g) {
     var a = v[g]; if (!RP.isFilled(a)) return '';
     var cum = RP.cumulative(RP.splitValues(a)), leg = RP.legDistance(ctx.distance, ctx.legs);
     return '<div class="rp-ro"><b>' + esc(LABELS[g]) + '</b><p>' + a.map(function (tx, i) { return tx ? Math.min((i + 1) * 50, leg || 1e9) + ' m: ' + esc(tx) + (cum[i] != null ? ' (' + esc(t('sp.plans.cum', { time: RP.fmtTime(cum[i]) })) + ')' : '') : ''; }).filter(Boolean).join('<br>') + '</p></div>';
   }
-  var b = txt('targetTime') + spl('splitsPlan') + fpRo(v, false) + RP.BEFORE.slice(2).map(txt).join('');
-  var a = txt('actualTime') + spl('actualSplits') + fpRo(v, true) + RP.AFTER.slice(2).map(txt).join('');
+  function who(k, inner) { return inner ? roleHead(k) + inner : ''; }
+  var b = who('swimmer', fpRo(v, 'focusPoints', FT.head) + txt('swimmerNote')) + who('coach', txt('notes')) + txt('targetTime', LABELS.targetTime) + spl('splitsPlan');
+  var a = who('swimmer', fpRo(v, 'wentWellPoints', LABELS.wentWell, 'wentWell') + fpRo(v, 'improvePoints', LABELS.improve, 'improve')) + who('coach', txt('evalOverall', LABELS.evalOverall)) + txt('actualTime', LABELS.actualTime) + spl('actualSplits');
   return '<details class="rp-sec" open><summary>' + esc(t('sp.plans.before')) + '</summary><div class="rp-sec-b">' + (b || '<p class="muted">' + esc(t('sp.plans.noNotes')) + '</p>') + '</div></details>' +
-    '<details class="rp-sec" open><summary>' + esc(t('sp.plans.after')) + '</summary><div class="rp-sec-b">' + (a || '<p class="muted">' + esc(t('sp.plans.noNotes')) + '</p>') + '</div></details>';
+    '<details class="rp-sec" open><summary>' + esc(t('sp.plans.after')) + '</summary><div class="rp-sec-b">' + (a || '<p class="muted">' + esc(t('sp.plans.noNotes')) + '</p>') + '</div></details>' + legacyHtml(v);
 }
 function editorHtml() {
   var r = ui.rp, c = r.ctx, ro = !!r.shared, st = r.start, v = ro ? r.shared.v : vals(r.id);
@@ -241,12 +233,15 @@ function editorHtml() {
   if (ro) h += '<div class="note">' + esc(t('sp.plans.sharedNote', { name: r.shared.ownerName || t('sp.plans.otherCoach') })) + '</div>';
   if (r.orphan) h += '<div class="note" id="rpOrphan"><b>' + esc(t('sp.plans.orphanHead')) + '</b> ' + esc(t('sp.plans.orphanText')) + '</div>';
   if (ro) return h + roView(v, c) + '</div>';
-  var passedNow = passed(st), afterOpen = passedNow || RP.focusRated(v) || RP.AFTER.some(function (k) { return RP.isFilled(v[k]); });
+  var passedNow = passed(st), afterOpen = passedNow || RP.legacyEvalFilled(v) || RP.AFTER.some(function (k) { return RP.isFilled(v[k]); });
   h += '<details class="rp-sec" id="rpBefore" open><summary>' + esc(t('sp.plans.before')) + '</summary><div class="rp-sec-b">' +
-    timeField('targetTime', t('sp.plans.timePh')) + splitsBlock('splitsPlan') + fpChoose(v) + taField('tempo') + taField('start') + taField('underwater') + taField('turns') + taField('finish') + taField('notes') + '</div></details>';
+    roleHead('swimmer') + fpChoose(v, 'focusPoints', FT.head) + taField('swimmerNote', { aria: FT.swimmer + ': ' + FT.ph, ph: FT.ph }) +
+    roleHead('coach') + taField('notes', { aria: FT.coach + ': ' + FT.ph, ph: FT.ph }) + timesBlock('targetTime', 'splitsPlan', false) + '</div></details>';
   h += '<details class="rp-sec" id="rpAfter"' + (afterOpen ? ' open' : '') + '><summary>' + esc(t('sp.plans.after')) + (afterOpen ? '' : ' <small class="muted">· ' + esc(t('sp.plans.afterAuto')) + '</small>') + '</summary><div class="rp-sec-b">' +
-    '<div class="fp fp-eval" id="fpEval">' + fpEvalHtml(v) + '</div>' + timeField('actualTime', t('sp.plans.timePh')) + '<p class="small muted rp-help2">' + esc(t('sp.plans.ownTimeHint')) + '</p>' + splitsBlock('actualSplits') +
-    ['evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'].map(taField).join('') + '</div></details>';
+    roleHead('swimmer') + fpChoose(v, 'wentWellPoints', LABELS.wentWell) + taField('wentWell', { aria: LABELS.wentWell, ph: FT.ph }) +
+    fpChoose(v, 'improvePoints', LABELS.improve) + taField('improve', { aria: LABELS.improve, ph: FT.ph }) +
+    roleHead('coach') + taField('evalOverall', { label: LABELS.evalOverall }) + timesBlock('actualTime', 'actualSplits', true) + '</div></details>';
+  h += legacyHtml(v);
   h += '<div class="rp-del" id="rpDelBox">' + (docs.has(r.mid, r.id) ? '<button class="btn ghost" id="rpDelAsk" data-act="rpDelAsk">' + esc(t('sp.plans.del')) + '</button>' : '') +
     '<div class="panel danger" id="rpDelPanel" role="alertdialog" aria-label="' + esc(t('sp.plans.del')) + '" hidden><p>' + t('sp.plans.delConfirm', { name: '<b>' + esc(c.swimmerName || '') + '</b>', no: esc(c.evNumber == null ? '?' : c.evNumber) }) + ' <b>' + esc(t('sp.plans.irreversible')) + '</b></p>' +
     '<div class="row"><button class="btn danger" id="rpDelGo" data-act="rpDelGo">' + esc(t('sp.plans.del')) + '</button><button class="btn" data-act="rpDelCancel">' + esc(t('sp.plans.cancel')) + '</button></div></div></div></div>';
@@ -338,7 +333,8 @@ function groupsHtml(plans, idx, act, attr) {
   return RP.groupBySwimmer(plans, sk).map(function (g) {
     var by = null; g.plans.forEach(function (p) { if (!by && p.v.birthYear) by = p.v.birthYear; });
     return '<section class="club open rp-g"><div class="rp-gh"><span class="club-n">' + esc(g.name) + '</span><small class="muted">' + esc(g.club) + ' · ' + esc(tn('sp.plans.nPlans', g.plans.length)) + '</small>' +
-      (act === 'rpOpenId' && SP.histBtn ? SP.histBtn(g.name, g.club, by, 'rp-hist') : '') + '</div>' +
+      (act === 'rpOpenId' && SP.histBtn ? SP.histBtn(g.name, g.club, by, 'rp-hist') : '') +
+      (act === 'rpOpenId' ? '<button class="btn sm rp-b rp-hist" data-act="sumOpenSwimmer" data-k="' + esc(g.key) + '" aria-label="' + esc(t('sp.sum.btnSwAria', { name: g.name })) + '">' + esc(t('sp.sum.btnSw')) + '</button>' : '') + '</div>' +
       '<div class="rp-pls">' + g.plans.map(function (p) { return planRow(p, idx, act, attr(p)); }).join('') + '</div></section>';
   }).join('');
 }
@@ -366,7 +362,7 @@ function sharedHtml(m) {
 function viewPlans() {
   var m = SP.curMeet(), idx = startIdx();
   var list = docs.list(m.id, 'rp').filter(function (p) { return RP.hasContent(p.v); });
-  var h = '<section class="card" id="rpOverview"><h2>' + esc(t('sp.plans.title')) + '</h2>';
+  var h = '<section class="card" id="rpOverview"><div class="row between"><h2>' + esc(t('sp.plans.title')) + '</h2>' + (list.length ? '<button class="btn sm" id="sumOpen" data-act="sumOpen">' + esc(t('sp.sum.btn')) + '</button>' : '') + '</div>';
   if (!list.length) h += '<p class="muted" style="margin-top:6px" id="rpEmpty">' + esc(t('sp.plans.empty')) + '</p>';
   else {
     var n = RP.splitOrphans(list, idx).orphans.length;

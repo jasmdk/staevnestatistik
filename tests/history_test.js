@@ -1,4 +1,4 @@
-/* Test af staevneplan/js/history.js (svømmerhistorik, statistik, gentagne problemer og indlæser):  node tests/history_test.js  (opdigtede navne) */
+/* Test af staevneplan/js/history.js (svømmerhistorik, fokuspunkt-statistik, gentagne punkter, tidslinje og indlæser):  node tests/history_test.js  (opdigtede navne) */
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var fails = 0;
@@ -32,15 +32,16 @@ var mA = { id: 'mA', name: 'Efterårsstævnet', startDate: '2026-10-10', endDate
 var mB = { id: 'mB', name: 'Vinterstævnet', startDate: '2026-12-05', endDate: '2026-12-06', createdAt: 2 };
 var mC = { id: 'mC', name: 'Forårsstævnet', startDate: '2026-03-01', endDate: '2026-03-02', createdAt: 3 };
 var ida = { name: 'Ida Test', club: 'Testklubben' };
+var LONG = 'Fin race, men for langsom start. ' + new Array(40).join('Lang tekst ');
 var recs = [
-  plan('mA', mA, 12, '100m Fri Piger', ida.name, ida.club, { targetTime: '1:05,00', actualTime: '1:05,40', focusPoints: ['start.reaction', 'turn.flip', 'finish.nobreath'], focusEval: { 'start.reaction': 'bad', 'turn.flip': 'good', 'finish.nobreath': 'ok' }, evalOverall: 'Fin race, men for langsom start. ' + new Array(40).join('Lang tekst ') }),
-  plan('mA', mA, 3, '50m Fri Piger', ida.name, ida.club, { targetTime: '30,00', actualTime: '29,50', focusPoints: ['start.reaction'], focusEval: { 'start.reaction': 'bad' } }),
-  plan('mB', mB, 5, '100m Ryg Piger', ida.name, ida.club, { targetTime: '1:10,00', focusPoints: ['bk.start', 'start.reaction', 'findes.ikke'], focusEval: { 'start.reaction': 'bad', 'bk.start': 'good', 'findes.ikke': 'bad' } }),
+  plan('mA', mA, 12, '100m Fri Piger', ida.name, ida.club, { targetTime: '1:05,00', actualTime: '1:05,40', focusPoints: ['start', 'turn', 'breathing'], wentWellPoints: ['turn'], improvePoints: ['start', 'pacing'], improve: 'Startspringet var for fladt', evalOverall: LONG, wentWell: 'God vending' }),
+  plan('mA', mA, 3, '50m Fri Piger', ida.name, ida.club, { targetTime: '30,00', actualTime: '29,50', focusPoints: ['start'] }),
+  plan('mB', mB, 5, '100m Ryg Piger', ida.name, ida.club, { targetTime: '1:10,00', focusPoints: ['streamline', 'start', 'findes.ikke'], improvePoints: ['start', 'findes.ikke'], improve: 'Mere streamline efter vending' }),
   plan('mB', mB, 9, '200m Fri Piger', ida.name, ida.club, { notes: 'kun noter' }),
-  plan('mC', mC, 4, '100m Fri Piger', ida.name, ida.club, { targetTime: '1:07,00', actualTime: '1:06,00', focusPoints: ['turn.flip'], focusEval: { 'turn.flip': 'ok' } }),
-  plan('mC', mC, 6, '100m Fri Piger', 'Bo Prøve', 'Andenklub', { targetTime: '1:00,00', actualTime: '1:01,00', focusPoints: ['start.reaction'], focusEval: { 'start.reaction': 'bad' } }),
+  plan('mC', mC, 4, '100m Fri Piger', ida.name, ida.club, { targetTime: '1:07,00', actualTime: '1:06,00', focusPoints: ['turn'], wentWellPoints: ['turn', 'finish'], evalOverall: 'Godt løb' }),
+  plan('mC', mC, 6, '100m Fri Piger', 'Bo Prøve', 'Andenklub', { targetTime: '1:00,00', actualTime: '1:01,00', focusPoints: ['start'], improve: 'Bos tekst' }),
   plan('mC', mC, 7, '100m Bryst Piger', ida.name, ida.club, { focusPoints: [], focusEval: {} }),                       /* tom plan: tæller ikke */
-  plan('mC', mC, 8, '100m Fri Piger', 'ida test', 'Nyklub', { birthYear: 2012, targetTime: '1:06,00', focusPoints: ['start.reaction'], focusEval: { 'start.reaction': 'bad' } })   /* klubskifte, andet fødselsår kendt via fødselsår */
+  plan('mC', mC, 8, '100m Fri Piger', 'ida test', 'Nyklub', { birthYear: 2012, targetTime: '1:06,00', focusPoints: ['start'] })   /* klubskifte, genkendt via fødselsår */
 ];
 recs[0].v.birthYear = 2012;   /* kendt fødselsår på én post med korrekt klub, så klubskiftet kan genkendes */
 var res = H.build({ name: 'Ida Test', club: 'Testklubben' }, recs, {});
@@ -49,35 +50,37 @@ check('build: grupper pr. stævne, nyeste stævne først (arkiverede med)', res.
 check('build: løb i løbsrækkefølge inden for stævnet', res.groups[1].races.map(function (r) { return r.evNumber; }).join() === '3,12');
 var r12 = res.groups[1].races[1];
 check('løb: mål, opnået og forskel (opnået − mål = +0,40)', r12.targetText === '1:05,00' && r12.actualText === '1:05,40' && r12.diffHs === 40 && RP.fmtDiff(r12.diffHs) === '+0,40');
-check('løb: fokuspunkter med vurdering og tekst', r12.points.length === 3 && r12.points[0].id === 'start.reaction' && r12.points[0].rating === 'bad' && r12.points[0].label === 'Hurtig reaktion på startsignalet' && r12.points[2].rating === 'ok');
-check('løb: prosa-evaluering med i resultatet, og kan forkortes', r12.evals.length === 1 && r12.evals[0].key === 'evalOverall' && H.shorten(r12.evals[0].text, 60).length <= 60 && /…$/.test(H.shorten(r12.evals[0].text, 60)) && H.shorten('kort', 60) === 'kort');
+check('løb: valgte fokuspunkter med tekst i valgrækkefølge', r12.points.map(function (p) { return p.id + ':' + p.label; }).join() === 'start:Startspring,turn:Vending,breathing:Vejrtrækning' && r12.oldPoints.length === 0);
 var r5 = res.groups[0].races[0];
+check('løb: gik godt / kan forbedres-chips (ukendte ignoreres)', r12.wellPoints.map(function (p) { return p.id; }).join() === 'turn' && r12.improvePoints.map(function (p) { return p.id + ':' + p.label; }).join() === 'start:Startspring,pacing:Udlæg' && r5.improvePoints.length === 1);
+check('løb: tekster i rækkefølgen forbedres, træner, gik godt', r12.evals.map(function (e) { return e.key; }).join() === 'improve,evalOverall,wentWell' && r12.evals[0].text === 'Startspringet var for fladt');
+check('shorten kan forkorte lang tekst', H.shorten(r12.evals[1].text, 60).length <= 60 && /…$/.test(H.shorten(r12.evals[1].text, 60)) && H.shorten('kort', 60) === 'kort');
 check('løb: ukendt fokuspunkt-id ignoreres ved visning', r5.points.length === 2 && r5.points.every(function (p) { return p.id !== 'findes.ikke'; }) && r5.diffHs === null && r5.actualText === '');
 check('løb uden mål/tid: ingen forskel', res.groups[0].races.filter(function (r) { return r.diffHs !== null; }).length === 0);
 var st = res.stats;
-check('statistik: evaluerede løb', st.evaluated === 5);   /* 12, 3, 5, 4 + klubskifte-løbet i mC */
+check('statistik: evaluerede løb (12, 5 og 4)', st.evaluated === 3);
 check('statistik: gennemsnitlig afvigelse = (40 − 50 − 100)/3 hs', st.diffCount === 3 && st.avgDiffHs === Math.round((40 - 50 - 100) / 3));
-var sr = st.points.filter(function (p) { return p.id === 'start.reaction'; })[0];
-check('statistik pr. punkt: valgt 4 gange, 0 godt, 0 ok, 4 skal trænes', sr.chosen === 4 && sr.bad === 4 && sr.good === 0 && sr.ok === 0);
-var fl = st.points.filter(function (p) { return p.id === 'turn.flip'; })[0];
-check('statistik pr. punkt: rulning valgt 2 (1 godt, 1 OK)', fl.chosen === 2 && fl.good === 1 && fl.ok === 1 && fl.bad === 0);
-check('statistik: punkter sorteret efter antal valgt', st.points[0].id === 'start.reaction' && st.points[1].chosen <= st.points[0].chosen);
+var sp = function (id) { return st.points.filter(function (p) { return p.id === id; })[0]; };
+check('statistik pr. punkt: Startspring fokus 4/6 (67 %), kan forbedres 2 (33 %), gik godt 0', sp('start').focus === 4 && sp('start').focusPct === 67 && sp('start').improve === 2 && sp('start').improvePct === 33 && sp('start').well === 0 && sp('start').label === 'Startspring');
+check('statistik pr. punkt: Vending gik godt 2, Indslag gik godt 1, Udlæg kan forbedres 1', sp('turn').focus === 2 && sp('turn').well === 2 && sp('turn').wellPct === 33 && sp('finish').well === 1 && sp('finish').focus === 0 && sp('pacing').improve === 1);
+check('statistik: sorteret efter kan forbedres, så fokus, så listens rækkefølge', st.points.map(function (p) { return p.id; }).join() === 'start,pacing,turn,streamline,breathing,finish');
 check('statistik: ukendte id\'er tælles ikke', !st.points.some(function (p) { return p.id === 'findes.ikke'; }));
-check('Gentagne problemer: kun punkter med "skal trænes" i mindst 2 forskellige løb', st.repeated.length === 1 && st.repeated[0].id === 'start.reaction' && st.repeated[0].bad === 4);
+check('gentaget problem = kan forbedres i mindst 2 løb (fokus alene tæller ikke)', st.repeated.map(function (p) { return p.id; }).join() === 'start' && !sp('turn').repeated && !sp('pacing').repeated);
+check('dublet-id i samme plan tælles én gang', H.build(ida, [plan('mA', mA, 1, '100m Fri Piger', ida.name, ida.club, { focusPoints: ['kick', 'kick', 'pull'] })], {}).stats.points.filter(function (p) { return p.id === 'kick'; })[0].focus === 1);
+check('ét løb er ikke gentaget; tomt resultat', H.build(ida, [recs[1]], {}).stats.repeated.length === 0 && H.build(ida, [], {}).stats.races === 0 && H.build(ida, [], {}).races.length === 0 && H.build(ida, [], {}).stats.points.length === 0 && H.build(ida, [], {}).timeline.length === 0);
 
-/* gentagne problemer: grænsen er 2 løb, ikke 2 gange i samme løb; sortering efter antal */
-var rr = [
-  plan('mA', mA, 1, '100m Fri Piger', ida.name, ida.club, { focusPoints: ['a', 'turn.flip', 'uw.kicks'], focusEval: { 'turn.flip': 'bad', 'uw.kicks': 'bad' } }),
-  plan('mA', mA, 2, '100m Fri Piger', ida.name, ida.club, { focusPoints: ['turn.flip', 'uw.kicks', 'turn.flip'], focusEval: { 'turn.flip': 'bad', 'uw.kicks': 'ok' } }),
-  plan('mB', mB, 3, '100m Fri Piger', ida.name, ida.club, { focusPoints: ['turn.flip', 'pace.fast'], focusEval: { 'turn.flip': 'bad', 'pace.fast': 'bad' } })
-];
-var rs = H.build(ida, rr, {}).stats;
-check('Gentagne: rulning 3 løb først; uw.kicks kun 1 dårlig -> ikke med; pace.fast kun 1', rs.repeated.length === 1 && rs.repeated[0].id === 'turn.flip' && rs.repeated[0].bad === 3 && rs.repeated[0].chosen === 3);
-rr[1].v.focusEval['uw.kicks'] = 'bad';
-rs = H.build(ida, rr, {}).stats;
-check('Gentagne: to punkter, sorteret efter antal dårlige', rs.repeated.map(function (p) { return p.id + ':' + p.bad; }).join() === 'turn.flip:3,uw.kicks:2');
-check('dublet-id i samme plan tælles én gang', rs.points.filter(function (p) { return p.id === 'turn.flip'; })[0].chosen === 3);
-check('ingen gentagne når intet er vurderet dårligt', H.build(ida, [rr[2]], {}).stats.repeated.length === 0 && H.build(ida, [], {}).stats.races === 0 && H.build(ida, [], {}).races.length === 0);
+/* tidslinje: løb med tekst, nyeste stævne først, løbsrækkefølge i stævnet; med stævne og løb */
+var tl = res.timeline;
+check('tidslinje: kun løb med evaluering (5, 12, 4), nyeste stævne først', tl.map(function (e) { return e.meetId + ':' + e.race.evNumber; }).join() === 'mB:5,mA:12,mC:4' && tl[0].meet.name === 'Vinterstævnet' && tl[1].race.evLabel === '100m Fri Piger');
+check('tidslinje: løb med kun chips kommer med (tekst eller punkter)', H.build(ida, [plan('mA', mA, 30, '50m Fri Piger', ida.name, ida.club, { improvePoints: ['kick'] })], {}).timeline.length === 1);
+check('tidslinje: løbets tekster med', tl[0].race.evals.length === 1 && tl[0].race.evals[0].key === 'improve' && tl[2].race.evals[0].key === 'evalOverall' && tl[2].race.evals[0].text === 'Godt løb');
+
+/* tidligere udgave: gamle fokuspunkter og evalueringsfelter bevares og vises, men tæller ikke i den nye statistik */
+var oldRec = plan('mA', mA, 20, '100m Fri Piger', ida.name, ida.club, { focusPoints: ['start.reaction', 'start'], focusEval: { 'start.reaction': 'bad' }, evalStart: 'For sen reaktion', tempo: 'gammel plan' });
+var ro = H.build(ida, [oldRec], {}), rx = ro.races[0];
+check('tidligere: gammelt punkt med vurdering vises som oldPoints, nyt punkt som points', rx.oldPoints.length === 1 && rx.oldPoints[0].id === 'start.reaction' && rx.oldPoints[0].rating === 'bad' && rx.oldPoints[0].label === 'Hurtig reaktion på startsignalet' && rx.points.map(function (p) { return p.id; }).join() === 'start');
+check('tidligere: gammelt evalueringsfelt med i tidslinjen og tæller som evalueret; gamle punkter ikke i statistikken', rx.evals.length === 1 && rx.evals[0].key === 'evalStart' && rx.evaluated && ro.timeline.length === 1 && ro.stats.points.length === 1 && ro.stats.points[0].id === 'start');
+check('tidligere: plan med kun gamle felter tæller som plan', H.build(ida, [plan('mA', mA, 21, '50m Fri Piger', ida.name, ida.club, { tempo: 'x' })], {}).races.length === 1);
 
 /* fødselsår fra startlisten (ældre planer uden birthYear) */
 var old = [
@@ -106,7 +109,7 @@ function fields(o) { var f = {}; Object.keys(o).forEach(function (k) { f[k] = { 
 (async function () {
   var srv = fakeServer(), store = SSStorage.memory();
   var idB = RP.docIdFor(5, SL.swimmerKey(ida)), idC = RP.docIdFor(4, SL.swimmerKey(ida));
-  srv.docs.mB = {}; srv.docs.mB[idB] = fields({ evNumber: 5, evLabel: '100m Ryg Piger', swimmerName: 'Ida Test', club: 'Testklubben', focusPoints: ['bk.start'], focusEval: { 'bk.start': 'good' } });
+  srv.docs.mB = {}; srv.docs.mB[idB] = fields({ evNumber: 5, evLabel: '100m Ryg Piger', swimmerName: 'Ida Test', club: 'Testklubben', focusPoints: ['kick'], improve: 'Mere benspark' });
   srv.docs.mC = {}; srv.docs.mC[idC] = fields({ evNumber: 4, evLabel: '100m Fri Piger', swimmerName: 'Ida Test', club: 'Testklubben', targetTime: '1:07,00' });
   srv.docs.mA = {};
   var docs = SPDocs.create({ api: srv.api, storage: store, key: function (n) { return 'sp1.u.' + n; }, online: function () { return !srv.down; } });

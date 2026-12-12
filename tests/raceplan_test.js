@@ -61,8 +61,13 @@ check('normSplits fylder op til n', RP.normSplits(['31,20'], 3).join('|') === '3
 /* ---- indhold og status ---- */
 check('hasContent: tom/kun kontekst', !RP.hasContent({}) && !RP.hasContent({ evNumber: 3, swimmerName: 'Ida Test', club: 'Testklubben' }) && !RP.hasContent({ notes: '  ', splitsPlan: ['', ''] }));
 check('hasContent: felt udfyldt', RP.hasContent({ notes: 'x' }) && RP.hasContent({ splitsPlan: ['', '31,20'] }));
+check('hasContent: nye felter (svømmer-uddyb, gik godt, forbedres) og tidligere felter', RP.hasContent({ swimmerNote: 'x' }) && RP.hasContent({ wentWell: 'x' }) && RP.hasContent({ improve: 'x' }) && RP.hasContent({ evalOverall: 'x' }) && RP.hasContent({ tempo: 'x' }) && RP.hasContent({ evalStart: 'x' }) && !RP.hasContent({ improve: ' ' }));
 check('status', RP.status({}) === 'Ikke evalueret' && RP.status({ actualTime: '1:05,32' }) === 'Tid noteret' &&
-  RP.status({ evalStart: 'ok', evalTurns: 'ok' }) === 'Evaluering 2/6' && RP.status({ evalStart: 'a', evalUnderwater: 'a', evalTurns: 'a', evalFinish: 'a', evalTempo: 'a', evalOverall: 'a' }) === 'Evalueret');
+  RP.status({ improve: 'ok', evalOverall: 'ok' }) === 'Evaluering 2/3' && RP.status({ wentWell: 'a', improve: 'a', evalOverall: 'a' }) === 'Evalueret');
+check('status: tidligere evalueringsfelter tæller som evalueret', RP.status({ evalStart: 'a', evalTurns: 'a' }) === 'Evalueret' && RP.status({ tempo: 'x' }) === 'Ikke evalueret');
+check('hasContent/status: evalueringschips', RP.hasContent({ wentWellPoints: ['pull'] }) && RP.status({ improvePoints: ['kick'] }) === 'Evaluering 1/3' && RP.AFTER.indexOf('wentWellPoints') !== -1 && RP.AFTER.indexOf('improvePoints') !== -1);
+check('felter: før/efter/tidligere', RP.BEFORE.indexOf('swimmerNote') !== -1 && RP.BEFORE.indexOf('notes') !== -1 && RP.AFTER.indexOf('wentWell') !== -1 && RP.AFTER.indexOf('improve') !== -1 && RP.AFTER.indexOf('evalOverall') !== -1 && RP.EVALS.length === 3 &&
+  RP.LEGACY.indexOf('focusEval') !== -1 && RP.LEGACY.indexOf('evalTempo') !== -1 && RP.LEGACY.indexOf('start') !== -1 && RP.BEFORE.concat(RP.AFTER).every(function (k) { return RP.LEGACY.indexOf(k) === -1; }));
 
 /* ---- dokument-id ---- */
 var ida = { name: 'Ida Test', club: 'Testklubben' };

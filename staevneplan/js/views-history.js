@@ -1,27 +1,28 @@
 /* Stævneplan – "Historik for <svømmer>": alle brugerens raceplaner for en svømmer på tværs af stævner (også tidligere og arkiverede),
-   statistik pr. fokuspunkt og "Gentagne problemer". Logik og identitetsregler: history.js. Åbnes fra Svømmere, Raceplaner og raceplan-editoren.
+   statistik pr. fokuspunkt (hvor ofte valgt, gentagne) og en tidslinje med forbedringer og evalueringer. Logik og identitetsregler: history.js. Åbnes fra Svømmere, Raceplaner og raceplan-editoren.
    Andre stævners dokumenter hentes først, når historikken åbnes (kun dem der ikke allerede ligger lokalt), og gemmes i samme lager som appens øvrige dokumenter. */
 (function () {
 'use strict';
 var SP = window.SP, esc = SP.esc, ui = SP.ui, docs = SP.docs, S = SP.S, RP = window.SPRaceplan, H = window.SPHistory, FP = window.SPFocusPoints, SL = window.SSStartlist, U = window.SSUtil;
 
-/* brugersynlige tekster slås op i ordbogen (lang-views.js) ved visning; flere står i history.js (H.T) og focuspoints.js (FP.T) */
+/* brugersynlige tekster slås op i ordbogen (lang-views.js) ved visning; flere står i history.js (H.T) */
 var t = window.SSI18n.t, tn = window.SSI18n.tn;
 var HT = {
   get btn() { return t('sp.hist.btn'); }, get btnFor() { return t('sp.hist.btnFor'); }, get back() { return t('sp.hist.back'); }, get aria() { return t('sp.hist.aria'); },
   get archived() { return t('sp.hist.archived'); }, get target() { return t('sp.hist.target'); }, get actual() { return t('sp.hist.actual'); },
-  get noTimes() { return t('sp.hist.noTimes'); }, get more() { return t('sp.hist.moreEval'); }, get less() { return t('sp.hist.lessEval'); },
-  get sumHead() { return t('sp.hist.sumHead'); }, get diffHint() { return t('sp.hist.diffHint'); },
+  get noTimes() { return t('sp.hist.noTimes'); }, get sumHead() { return t('sp.hist.sumHead'); }, get diffHint() { return t('sp.hist.diffHint'); },
   diffOver: function (n) { return tn('sp.hist.diffOver', n); },
-  badIn: function (n, of) { return t('sp.hist.badIn', { n: n, of: of }); },
-  get ptHead() { return t('sp.hist.ptHead'); }, times: function (n) { return tn('sp.hist.times', n); },
+  get ptHead() { return t('sp.hist.ptHead'); }, get statFocus() { return t('sp.hist.statFocus'); }, get statWell() { return t('sp.hist.statWell'); }, get statImprove() { return t('sp.hist.statImprove'); }, get repeatedHelp() { return t('sp.hist.repeatedHelp'); }, get noPoints() { return t('sp.hist.noPoints'); },
+  countIn: function (n, of, pct) { return t('sp.hist.countIn', { n: n, of: of, pct: pct }); },
+  get evHead() { return t('sp.hist.evHead'); }, get evNone() { return t('sp.hist.evNone'); }, get legacy() { return t('sp.hist.legacy'); },
   evalLabels: {
-    get evalOverall() { return t('sp.hist.eval.overall'); }, get evalStart() { return t('sp.hist.eval.start'); }, get evalUnderwater() { return t('sp.hist.eval.underwater'); },
+    get improve() { return t('sp.hist.eval.improve'); }, get evalOverall() { return t('sp.hist.eval.coach'); }, get wentWell() { return t('sp.hist.eval.wentWell'); },
+    /* tidligere evalueringsfelter */
+    get evalStart() { return t('sp.hist.eval.start'); }, get evalUnderwater() { return t('sp.hist.eval.underwater'); },
     get evalTurns() { return t('sp.hist.eval.turns'); }, get evalFinish() { return t('sp.hist.eval.finish'); }, get evalTempo() { return t('sp.hist.eval.tempo'); }
   },
   get noRating() { return t('sp.hist.noRating'); }
 };
-var SHORT = 140;
 
 ui.hist = null;
 var prevInert = false, lockedHere = false, byIdx = null;
@@ -73,37 +74,53 @@ function ovl() {
 }
 function dates(m) { return m.startDate ? U.fmtRange(m.startDate, m.endDate) : ''; }
 function ratingPill(r) { return r ? '<span class="fp-pill fp-' + r + '">' + esc(FP.ratingLabel(r)) + '</span>' : '<span class="fp-pill fp-none">' + esc(HT.noRating) + '</span>'; }
+function chipsHtml(list) { return list.length ? '<ul class="hi-chips">' + list.map(function (p) { return '<li>' + esc(p.label) + '</li>'; }).join('') + '</ul>' : ''; }
 function raceHtml(x) {
-  var h = ui.hist, times = [];
+  var times = [];
   if (x.targetText) times.push(HT.target + ' ' + esc(x.targetText));
   if (x.actualText) times.push(HT.actual + ' ' + esc(x.actualText) + (x.diffHs != null ? ' (' + esc(RP.fmtDiff(x.diffHs)) + ')' : ''));
-  var open = !!h.open[x.docId], all = x.evals, first = all.length ? H.shorten(all[0].text, SHORT) : '';
-  var needMore = all.length > 1 || (all.length === 1 && all[0].text.replace(/\s+/g, ' ').trim().length > SHORT);
-  var ev = '';
-  if (open) ev = '<div class="hi-ev">' + all.map(function (e) { return '<p><b>' + esc(HT.evalLabels[e.key]) + ':</b> ' + esc(e.text) + '</p>'; }).join('') + '</div>';
-  else if (first) ev = '<div class="hi-ev"><p>' + esc(first) + '</p></div>';
   return '<article class="hi-race"><div class="hi-rh"><b>' + esc(t('sp.hist.race', { no: x.evNumber || '?' })) + (x.evLabel ? ' · ' + esc(x.evLabel) : '') + '</b><small>' + esc(x.status) + '</small></div>' +
     '<p class="hi-t">' + (times.length ? times.join(' · ') : '<span class="muted">' + esc(HT.noTimes) + '</span>') + '</p>' +
-    (x.points.length ? '<ul class="hi-pts">' + x.points.map(function (p) { return '<li>' + esc(p.label) + ' ' + ratingPill(p.rating) + '</li>'; }).join('') + '</ul>' : '') + ev +
-    (needMore ? '<button class="btn sm ghost hi-more" data-act="histMore" data-id="' + esc(x.docId) + '" aria-expanded="' + open + '">' + esc(open ? HT.less : HT.more) + '</button>' : '') + '</article>';
+    (x.points.length ? '<p class="small muted hi-cl">' + esc(HT.statFocus) + '</p>' + chipsHtml(x.points) : '') +
+    (x.wellPoints.length ? '<p class="small muted hi-cl">' + esc(HT.evalLabels.wentWell) + '</p>' + chipsHtml(x.wellPoints) : '') +
+    (x.improvePoints.length ? '<p class="small muted hi-cl">' + esc(HT.evalLabels.improve) + '</p>' + chipsHtml(x.improvePoints) : '') +
+    (x.oldPoints.length ? '<p class="small muted hi-old">' + esc(HT.legacy) + '</p><ul class="hi-pts">' + x.oldPoints.map(function (p) { return '<li>' + esc(p.label) + ' ' + ratingPill(p.rating) + '</li>'; }).join('') + '</ul>' : '') + '</article>';
 }
 function statsHtml(st) {
   var h = '<section class="hi-stats" id="hiStats"><h2>' + esc(HT.sumHead) + '</h2><div class="hi-sum">' +
     '<div><b>' + st.races + '</b><small>' + esc(H.T.races) + '</small></div><div><b>' + st.evaluated + '</b><small>' + esc(H.T.evaluated) + '</small></div>' +
     '<div><b>' + (st.avgDiffHs != null ? esc(RP.fmtDiff(st.avgDiffHs)) : '–') + '</b><small>' + esc(H.T.avgDiff) + (st.diffCount ? ' · ' + esc(HT.diffOver(st.diffCount)) : '') + '<br>' + esc(HT.diffHint) + '</small></div></div>';
-  h += '<h3 class="hi-h3">' + esc(H.T.repeated) + '</h3>';
-  if (st.repeated.length) {
-    h += '<ul class="hi-rep" id="hiRepeated">' + st.repeated.map(function (p) {
-      return '<li><b>' + esc(p.label) + '</b><small>' + esc(FP.catLabel(p.cat)) + ' · ' + esc(HT.badIn(p.bad, p.chosen)) + '</small></li>';
-    }).join('') + '</ul>';
-  } else h += '<p class="small muted" id="hiNoRep">' + esc(H.T.repeatedNone) + '</p>';
+  h += '<h3 class="hi-h3">' + esc(HT.ptHead) + '</h3>';
   if (st.points.length) {
-    h += '<h3 class="hi-h3">' + esc(HT.ptHead) + '</h3><div class="hi-ptl">' + st.points.map(function (p) {
-      return '<div class="hi-pr"><span class="hi-pn">' + esc(p.label) + '</span><small>' + esc(H.T.chosen + ' ' + HT.times(p.chosen)) + '</small><span class="hi-cnt">' +
-        '<span class="fp-pill fp-good">' + esc(FP.ratingLabel('good')) + ' ' + p.good + '</span><span class="fp-pill fp-ok">' + esc(FP.ratingLabel('ok')) + ' ' + p.ok + '</span><span class="fp-pill fp-bad">' + esc(FP.ratingLabel('bad')) + ' ' + p.bad + '</span></span></div>';
+    h += '<p class="small muted hi-rephelp">' + esc(HT.repeatedHelp) + '</p><div class="hi-ptl" id="hiPoints">' + st.points.map(function (p) {
+      function line(lab, n, pct) { return '<small><b>' + esc(lab) + ':</b> ' + esc(HT.countIn(n, st.races, pct)) + '</small>'; }
+      return '<div class="hi-pr' + (p.repeated ? ' rep' : '') + '"><span class="hi-pn">' + esc(p.label) + (p.repeated ? ' <span class="pill warn">' + esc(H.T.repeated) + '</span>' : '') + '</span>' +
+        line(HT.statFocus, p.focus, p.focusPct) + line(HT.statWell, p.well, p.wellPct) + line(HT.statImprove, p.improve, p.improvePct) +
+        '<span class="hi-bar" aria-hidden="true"><i style="width:' + p.improvePct + '%"></i></span></div>';
     }).join('') + '</div>';
-  }
+  } else h += '<p class="small muted" id="hiNoPoints">' + esc(HT.noPoints) + '</p>';
   return h + '</section>';
+}
+/* tekster og punkter i rækkefølgen forbedres, træner, gik godt, og til sidst tidligere evalueringsfelter */
+function timelineItems(x) {
+  var pts = { improve: x.improvePoints, wentWell: x.wellPoints }, h = '', done = {};
+  ['improve', 'evalOverall', 'wentWell'].concat(RP.LEGACY_EVAL).forEach(function (k) {
+    var e = x.evals.filter(function (z) { return z.key === k; })[0], c = pts[k] || [];
+    if (!e && !c.length) return;
+    h += '<div class="hi-ti"><b>' + esc(HT.evalLabels[k]) + (e ? ':' : '') + '</b>' + chipsHtml(c) + (e ? ' <span class="hi-tx">' + esc(e.text) + '</span>' : '') + '</div>';
+  });
+  return h;
+}
+/* forbedringer og evalueringer pr. løb (nyeste stævne først) */
+function timelineHtml(list) {
+  var h = '<section class="hi-stats" id="hiEvals"><h2>' + esc(HT.evHead) + '</h2>';
+  if (!list.length) return h + '<p class="small muted" id="hiEvNone">' + esc(HT.evNone) + '</p></section>';
+  return h + list.map(function (e) {
+    var x = e.race;
+    return '<article class="hi-tl"><div class="hi-rh"><b>' + esc(e.meet.name || '') + (e.meet.startDate ? ' · ' + esc(dates(e.meet)) : '') + '</b><small>' +
+      esc(t('sp.hist.race', { no: x.evNumber || '?' })) + (x.evLabel ? ' · ' + esc(x.evLabel) : '') + '</small></div>' +
+      timelineItems(x) + '</article>';
+  }).join('') + '</section>';
 }
 function histHtml() {
   var tg = ui.hist, res = H.build({ name: tg.name, club: tg.club, birthYear: tg.birthYear }, records(), { birthYearOf: birthYearOf }), ls = loader.state;
@@ -112,7 +129,7 @@ function histHtml() {
   if (ls.pending > 0) h += '<p class="small muted" id="hiLoading" role="status">' + esc(H.T.loading(ls.pending)) + '</p>';
   else if (ls.done && ls.missing.length) h += '<div class="note" id="hiMissing">' + esc(H.T.missing(ls.missing.length)) + '</div>';
   if (!res.races.length) return h + '<p class="muted" id="hiEmpty">' + esc(H.T.empty) + '</p></div>';
-  h += statsHtml(res.stats);
+  h += '<div class="rp-hrow"><button class="btn sm" id="hiPdf" data-act="sumOpenHist">' + esc(t('sp.sum.btnHist')) + '</button></div>' + statsHtml(res.stats) + timelineHtml(res.timeline);
   res.groups.forEach(function (g) {
     h += '<section class="hi-meet"><div class="hi-mh"><h3>' + esc(g.meet.name || '') + '</h3><small class="muted">' + esc(dates(g.meet)) + '</small>' + (g.meet.archived ? ' <span class="pill">' + esc(HT.archived) + '</span>' : '') + '</div>' +
       g.races.map(raceHtml).join('') + '</section>';
@@ -130,7 +147,7 @@ SP.act.histOpen = function (el) {
   var name = el.dataset.hn || '', club = el.dataset.hc || '';
   byIdx = birthIndex();
   var by = parseInt(el.dataset.hb, 10) || byIdx[SL.swimmerKey({ name: name, club: club })] || null;
-  ui.hist = { name: name, club: club, birthYear: by, open: {} };
+  ui.hist = { name: name, club: club, birthYear: by };
   var app = document.getElementById('app');
   if (!document.body.classList.contains('rp-lock')) { lockedHere = true; if (app) { prevInert = !!app.inert; app.inert = true; } document.body.classList.add('rp-lock'); } else lockedHere = false;
   var root = ovl(); root.setAttribute('aria-label', HT.aria); root.hidden = false; root.scrollTop = 0; paint();
@@ -146,10 +163,11 @@ function closeHist() {
 }
 SP.act.histClose = closeHist;
 window.SSI18n.onChange(function () { if (ui.hist) paint(); });
-SP.act.histMore = function (el) {
-  if (!ui.hist) return;
-  var id = el.dataset.id; ui.hist.open[id] = !ui.hist.open[id];
-  paint('button[data-act="histMore"][data-id="' + id.replace(/"/g, '') + '"]');
+/* PDF-opsamling for svømmeren på tværs af stævner (samme data som historikken) */
+SP.act.sumOpenHist = function () {
+  var tg = ui.hist; if (!tg || !SP.openSummary) return;
+  var items = H.collect({ name: tg.name, club: tg.club, birthYear: tg.birthYear }, records(), birthYearOf).filter(function (r) { return RP.hasContent(r.v); }).map(function (r) { return { meet: r.meet, id: r.id, v: r.v }; });
+  SP.openSummary({ items: items, single: { name: tg.name, club: tg.club, birthYear: tg.birthYear } });
 };
 /* Esc lukker historikken først (registreres før editorens egen Esc-lytter) */
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ui.hist) { e.stopImmediatePropagation(); closeHist(); } });

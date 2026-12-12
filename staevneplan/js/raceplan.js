@@ -5,10 +5,17 @@
 (function (root) {
 'use strict';
 
-var BEFORE = ['targetTime', 'splitsPlan', 'tempo', 'start', 'underwater', 'turns', 'finish', 'notes'];
-var AFTER = ['actualTime', 'actualSplits', 'evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'];
-var EVALS = ['evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo', 'evalOverall'];
-var FOCUS = ['focusPoints', 'focusEval'];   /* standard-fokuspunkter: valgte id'er (før) og id -> 'good'|'ok'|'bad' (efter), se focuspoints.js */
+/* Felter (hvert gemmes for sig).  Før løbet: focusPoints (valgte id'er, se focuspoints.js), swimmerNote (svømmerens uddybning), notes (trænerens uddybning), targetTime, splitsPlan.
+   Efter løbet: wentWellPoints + wentWell, improvePoints + improve (svømmeren; valgte id'er og tekst), evalOverall (trænerens evaluering), actualTime, actualSplits.
+   Et evalueringspunkt (wentWell / improve / evalOverall) er udfyldt, når enten dets fokuspunkter eller dets tekst er udfyldt.
+   LEGACY_TEXT / focusEval: felter fra den tidligere udgave – tilbydes ikke længere, men bevares og vises skrivebeskyttet. */
+var BEFORE = ['focusPoints', 'swimmerNote', 'notes', 'targetTime', 'splitsPlan'];
+var AFTER = ['wentWellPoints', 'wentWell', 'improvePoints', 'improve', 'evalOverall', 'actualTime', 'actualSplits'];
+var EVALS = ['wentWell', 'improve', 'evalOverall'];
+var EVAL_FIELDS = { wentWell: ['wentWell', 'wentWellPoints'], improve: ['improve', 'improvePoints'], evalOverall: ['evalOverall'] };
+var LEGACY_EVAL = ['evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo'];
+var LEGACY_TEXT = ['tempo', 'start', 'underwater', 'turns', 'finish'].concat(LEGACY_EVAL);
+var LEGACY = LEGACY_TEXT.concat(['focusEval']);
 var CONTEXT = ['evNumber', 'evLabel', 'swimmerName', 'club', 'sessionId', 'distance', 'legs', 'birthYear', 'poolLength'];
 var MAX_HS = 3 * 3600 * 100;
 
@@ -93,23 +100,32 @@ function isFilled(v) {
 }
 function hasContent(v) {
   v = v || {};
-  return BEFORE.concat(AFTER, FOCUS).some(function (k) { return isFilled(v[k]); });
+  return BEFORE.concat(AFTER, LEGACY).some(function (k) { return isFilled(v[k]); });
 }
-/* mindst ét fokuspunkt er vurderet efter løbet */
+/* tidligere evalueringsfelter (fra den gamle udgave) er udfyldt */
+function legacyEvalFilled(v) {
+  v = v || {};
+  return LEGACY_EVAL.some(function (k) { return isFilled(v[k]); }) || focusRated(v);
+}
+/* mindst ét fokuspunkt er vurderet efter løbet (tidligere udgave) */
 function focusRated(v) {
   var e = (v || {}).focusEval;
   return !!e && typeof e === 'object' && Object.keys(e).some(function (k) { return e[k] === 'good' || e[k] === 'ok' || e[k] === 'bad'; });
 }
-/* fokuspunkterne tæller som ét ekstra evalueringspunkt, så snart der er valgt eller vurderet nogen */
-function hasFocusItem(v) { v = v || {}; return isFilled(v.focusPoints) || focusRated(v); }
-function evalTotal(v) { return EVALS.length + (hasFocusItem(v) ? 1 : 0); }
-function evalCount(v) { v = v || {}; return EVALS.filter(function (k) { return isFilled(v[k]); }).length + (focusRated(v) ? 1 : 0); }
+/* de tidligere felter (tekst), der er udfyldt */
+function legacyFilled(v) { v = v || {}; return LEGACY_TEXT.filter(function (k) { return isFilled(v[k]); }); }
+function evalTotal() { return EVALS.length; }
+function evalFilled(v, k) { v = v || {}; return EVAL_FIELDS[k].some(function (f) { return isFilled(v[f]); }); }
+function evalCount(v) { return EVALS.filter(function (k) { return evalFilled(v, k); }).length; }
+/* der er skrevet evaluering efter løbet (nyt eller tidligere felt) */
+function evaluated(v) { return evalCount(v) > 0 || legacyEvalFilled(v); }
 /* kort status til oversigten */
 function status(v) {
   v = v || {};
-  var n = evalCount(v), tot = evalTotal(v), done = isFilled(v.actualTime) || isFilled(v.actualSplits);
+  var n = evalCount(v), tot = evalTotal(), done = isFilled(v.actualTime) || isFilled(v.actualSplits);
   if (n === tot) return t('sp.race.status.done');
   if (n > 0) return t('sp.race.status.progress', { n: n, total: tot });
+  if (legacyEvalFilled(v)) return t('sp.race.status.done');
   if (done) return t('sp.race.status.timeNoted');
   return t('sp.race.status.none');
 }
@@ -160,7 +176,9 @@ function groupBySwimmer(plans, swimmerKeyFn) {
   return out;
 }
 
-var api = { BEFORE: BEFORE, AFTER: AFTER, EVALS: EVALS, FOCUS: FOCUS, CONTEXT: CONTEXT, focusRated: focusRated, evalTotal: evalTotal, parseTime: parseTime, fmtTime: fmtTime, fmtDiff: fmtDiff,
+var POINT_FIELDS = ['focusPoints', 'wentWellPoints', 'improvePoints'];   /* felter med valgte fokuspunkt-id'er */
+var api = { POINT_FIELDS: POINT_FIELDS, BEFORE: BEFORE, AFTER: AFTER, EVALS: EVALS, EVAL_FIELDS: EVAL_FIELDS, evalFilled: evalFilled, LEGACY: LEGACY, LEGACY_TEXT: LEGACY_TEXT, LEGACY_EVAL: LEGACY_EVAL, CONTEXT: CONTEXT, focusRated: focusRated, legacyEvalFilled: legacyEvalFilled,
+            legacyFilled: legacyFilled, evaluated: evaluated, evalTotal: evalTotal, parseTime: parseTime, fmtTime: fmtTime, fmtDiff: fmtDiff,
             splitCount: splitCount, legDistance: legDistance, splitValues: splitValues, cumulative: cumulative, sumSplits: sumSplits, normSplits: normSplits,
             isFilled: isFilled, hasContent: hasContent, evalCount: evalCount, status: status, docKey: docKey, docIdFor: docIdFor, evLabel: evLabel,
             buildContext: buildContext, startIndex: startIndex, isOrphan: isOrphan, splitOrphans: splitOrphans, groupBySwimmer: groupBySwimmer };

@@ -21,11 +21,8 @@ var T = {
   get title() { return t('sp.hist.title'); },
   loading: function (n) { return tn('sp.hist.loading', n); },
   missing: function (n) { return tn('sp.hist.missing', n); },
-  get empty() { return t('sp.hist.empty'); }, get repeated() { return t('sp.hist.repeated'); }, get repeatedNone() { return t('sp.hist.repeatedNone'); },
-  get races() { return t('sp.hist.races'); }, get evaluated() { return t('sp.hist.evaluated'); }, get avgDiff() { return t('sp.hist.avgDiff'); },
-  get points() { return t('sp.hist.points'); }, get chosen() { return t('sp.hist.chosen'); },
-  get good() { return t('sp.fp.rating.good'); }, get ok() { return t('sp.fp.rating.ok'); }, get bad() { return t('sp.fp.rating.bad'); },
-  get more() { return t('sp.hist.more'); }, get less() { return t('sp.hist.less'); }
+  get empty() { return t('sp.hist.empty'); }, get repeated() { return t('sp.hist.repeated'); },
+  get races() { return t('sp.hist.races'); }, get evaluated() { return t('sp.hist.evaluated'); }, get avgDiff() { return t('sp.hist.avgDiff'); }
 };
 
 function normName(n) { return String(n == null ? '' : n).toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -55,7 +52,9 @@ function collect(target, records, birthYearOf) {
 
 function RP() { return root.SPRaceplan; }
 function FP() { return root.SPFocusPoints; }
-var PROSE = ['evalOverall', 'evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo'];
+/* tekstfelter der vises pr. løb i historikken, i rækkefølge: hvad kan forbedres, trænerens evaluering, hvad gik godt (derefter de tidligere evalueringsfelter) */
+var PROSE = ['improve', 'evalOverall', 'wentWell'];
+var REPEAT_MIN = 2;   /* "gentaget problem": punkt markeret "kan forbedres" i mindst så mange løb */
 function shorten(text, n) {
   var s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim(); n = n || 140;
   return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…';
@@ -70,30 +69,37 @@ function raceOf(r) {
     meetId: r.meetId, docId: r.id, evNumber: Number(v.evNumber) || 0, evLabel: v.evLabel || '', club: v.club || '',
     targetText: tHs != null ? th.text : '', actualText: aHs != null ? ah.text : '', targetHs: tHs, actualHs: aHs,
     diffHs: tHs != null && aHs != null ? aHs - tHs : null,
-    points: fp.knownChosen(v.focusPoints).map(function (id) { var p = fp.byId(id); return { id: id, label: p.label, cat: p.cat, rating: rating[id] || null }; }),
-    evals: PROSE.filter(function (k) { return rp.isFilled(v[k]); }).map(function (k) { return { key: k, text: String(v[k]) }; }),
-    status: rp.status(v), evaluated: rp.evalCount(v) > 0
+    points: fp.knownChosen(v.focusPoints).map(function (id) { return { id: id, label: fp.label(id) }; }),
+    wellPoints: fp.knownChosen(v.wentWellPoints).map(function (id) { return { id: id, label: fp.label(id) }; }),
+    improvePoints: fp.knownChosen(v.improvePoints).map(function (id) { return { id: id, label: fp.label(id) }; }),
+    oldPoints: fp.legacyChosen(v.focusPoints).map(function (id) { return { id: id, label: fp.label(id), rating: rating[id] || null }; }),   /* tidligere katalog – kun visning */
+    evals: PROSE.concat(rp.LEGACY_EVAL).filter(function (k) { return rp.isFilled(v[k]); }).map(function (k) { return { key: k, text: String(v[k]) }; }),
+    status: rp.status(v), evaluated: rp.evaluated(v)
   };
 }
+/* statistik pr. punkt: i hvor mange af svømmerens planer det er valgt som fokus / "gik godt" / "kan forbedres" (antal og andel af planerne).
+   Sorteret efter "kan forbedres" (flest først), så fokus, så listens rækkefølge. repeated = "kan forbedres" i mindst 2 løb. */
 function statsOf(races) {
-  var fp = FP(), by = {}, sum = 0, nd = 0, ev = 0;
+  var fp = FP(), by = {}, sum = 0, nd = 0, ev = 0, n = races.length;
+  var KINDS = [['points', 'focus'], ['wellPoints', 'well'], ['improvePoints', 'improve']];
   races.forEach(function (x) {
     if (x.evaluated) ev++;
     if (x.diffHs != null) { sum += x.diffHs; nd++; }
-    x.points.forEach(function (p) {
-      var s = by[p.id] || (by[p.id] = { id: p.id, label: p.label, cat: p.cat, chosen: 0, good: 0, ok: 0, bad: 0, unrated: 0 });
-      s.chosen++;
-      if (p.rating) s[p.rating]++; else s.unrated++;
+    KINDS.forEach(function (kd) {
+      x[kd[0]].forEach(function (p) { var s = by[p.id] || (by[p.id] = { id: p.id, label: p.label, focus: 0, well: 0, improve: 0 }); s[kd[1]]++; });
     });
   });
-  var pts = Object.keys(by).map(function (k) { return by[k]; });
-  var order = {}; fp.CATALOGUE.forEach(function (p, i) { order[p.id] = i; });
-  pts.sort(function (a, b) { return b.chosen - a.chosen || order[a.id] - order[b.id]; });
-  var rep = pts.filter(function (p) { return p.bad >= 2; }).sort(function (a, b) { return b.bad - a.bad || b.chosen - a.chosen || order[a.id] - order[b.id]; });
-  return { races: races.length, evaluated: ev, diffCount: nd, avgDiffHs: nd ? Math.round(sum / nd) : null, points: pts, repeated: rep };
+  var order = {}; fp.POINTS.forEach(function (p, i) { order[p.id] = i; });
+  var pct = function (c) { return n ? Math.round(c / n * 100) : 0; };
+  var pts = Object.keys(by).map(function (k) {
+    var s = by[k]; s.focusPct = pct(s.focus); s.wellPct = pct(s.well); s.improvePct = pct(s.improve); s.repeated = s.improve >= REPEAT_MIN; return s;
+  });
+  pts.sort(function (a, b) { return b.improve - a.improve || b.focus - a.focus || order[a.id] - order[b.id]; });
+  return { races: n, evaluated: ev, diffCount: nd, avgDiffHs: nd ? Math.round(sum / nd) : null, points: pts, repeated: pts.filter(function (p) { return p.repeated; }) };
 }
 function meetKey(m) { return (m && (m.startDate || m.endDate)) || ''; }
-/* target: { name, club, birthYear? }; opts: { birthYearOf(v, record) } -> { target, groups:[{ meetId, meet, races }], races, stats } */
+/* target: { name, club, birthYear? }; opts: { birthYearOf(v, record) } -> { target, groups:[{ meetId, meet, races }], races, timeline, stats }
+   timeline: løb med evaluering (tekst eller punkter: hvad kan forbedres / træner / hvad gik godt) som [{ meetId, meet, race }], nyeste stævne først, løbene i løbsrækkefølge */
 function build(target, records, opts) {
   opts = opts || {};
   var rp = RP(), mine = collect(target, records, opts.birthYearOf).filter(function (r) { return rp.hasContent(r.v); });
@@ -108,9 +114,12 @@ function build(target, records, opts) {
     if (ka !== kb) return ka < kb ? 1 : -1;
     return ((b.meet && b.meet.createdAt) || 0) - ((a.meet && a.meet.createdAt) || 0);
   });
-  var all = [];
-  order.forEach(function (g) { g.races.sort(function (a, b) { return a.evNumber - b.evNumber; }); all = all.concat(g.races); });
-  return { target: target, groups: order, races: all, stats: statsOf(all) };
+  var all = [], timeline = [];
+  order.forEach(function (g) {
+    g.races.sort(function (a, b) { return a.evNumber - b.evNumber; }); all = all.concat(g.races);
+    g.races.forEach(function (x) { if (x.evals.length || x.wellPoints.length || x.improvePoints.length) timeline.push({ meetId: g.meetId, meet: g.meet, race: x }); });
+  });
+  return { target: target, groups: order, races: all, timeline: timeline, stats: statsOf(all) };
 }
 
 /* ---- indlæser ----
