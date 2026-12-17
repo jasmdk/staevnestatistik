@@ -115,5 +115,16 @@ check('dato forskellig sænker score', (function () {
   var m2 = JSON.parse(JSON.stringify(meet)); m2.sessions[0].dateIso = '2026-12-13';
   return SL.matchSession(pn, m2)[0].score < ms[0].score;
 })());
+/* ---- runder i afsnit-matchning og opdatering ---- */
+var PRE = parse(['Testcup', 'Svømmeh 25m Stævne dato: 6. dec 2026 to 6. dec 2026', 'Startliste',
+  'Indledende heat 1 (1)', 'Løb 1, 50m Fri Damer', 'Bane Navn Født Klub Tilm Start: 09:00', '3 Anna Test 2012 Klub A',
+  'Indledende heat 1 (1)', 'Løb 2, 50m Fri Herrer', 'Bane Navn Født Klub Tilm Start: 09:10', '3 Frode Fake 2009 Klub A'].join('\n'));
+var FIN = parse(['Testcup', 'Svømmeh 25m Stævne dato: 6. dec 2026 to 6. dec 2026', 'Startliste',
+  'Løb 1, 50m Fri Damer Finale 1 (1)', 'Bane Navn Født Klub Tilm Start: 17:00', '3 Anna Test 2012 Klub A',
+  'Løb 2, 50m Fri Herrer Finale 1 (1)', 'Bane Navn Født Klub Tilm Start: 17:10', '3 Frode Fake 2009 Klub A'].join('\n'));
+var meetR = { sessions: [{ id: 's-pre', events: PRE.events }] };
+check('aftenens finaler matcher ikke formiddagens indledende afsnit (samme løbsnumre)', !SL.bestMatch(FIN, meetR) && !!SL.bestMatch(PRE, meetR));
+var upd = SL.applyUpdate({ id: 's-pre', events: PRE.events.map(function (e) { return Object.assign({ id: 'i' + e.number }, e); }) }, PRE);
+check('applyUpdate bevarer runde', upd.session.events[0].round === 'prelim' && upd.session.events[0].roundLabel === 'Indledende heat');
 console.log(fails ? fails + ' fejl' : 'Alle tests bestået');
 process.exit(fails ? 1 : 0);

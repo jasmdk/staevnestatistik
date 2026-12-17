@@ -179,7 +179,7 @@ var key = SL.swimmerKey({ name: 'Anders Testesen', club: 'Alfa Svømmeklub' }), 
 var idxBefore = RP.startIndex(m5, SL.swimmerKey);
 check('raceplan på deltagerlisten finder sin start (uden heat)', idxBefore[planId] && idxBefore[planId].entry.heat === null && !RP.isOrphan(planId, idxBefore));
 var sl1 = parseStart(['Testcup Vinter', 'Svømmeh 25m Stævne dato: 3. dec 2026 to 3. dec 2026', 'Startliste',
-  'Løb 1, 100m Medley Herrer Final 1 (1)', 'Bane Navn Født Klub 10:00Start:Tilm',
+  'Løb 1, 100m Medley Herrer Indledende heat 1 (1)', 'Bane Navn Født Klub 10:00Start:Tilm',
   '3 Anders Testesen 2007 Alfa Svømmeklub 53.48', '4 Bent Prøvesen 2005 Beta Svøm Klub 54.28'].join('\n'));
 sl1.events.forEach(function (e) { e.id = 'ev-start-' + e.number; });
 var slSession = { id: 'sess-start', name: 'Torsdag', kind: undefined, order: 5, events: sl1.events, sourceFile: 'Torsdag.pdf' };
@@ -228,5 +228,14 @@ if (fs.existsSync(realSched)) {
   check('rigtig tidsplan: løb 5 starter 10:31 med 3 heat; løb 34 = 4x50 medley damer 14:57', rs.sessions[0].events[4].start === '10:31' && rs.sessions[0].events[4].heats === 3 && rs.sessions[0].events[33].number === 34 && rs.sessions[0].events[33].start === '14:57' && rs.sessions[0].events[33].relay);
 }
 
+/* ---- reconcile pr. runde: formiddagens indledende startliste fjerner ikke aftenens finale i deltagerlisten ---- */
+var mR = { id: 'MR', sessions: [
+  { id: 'en1', kind: 'entries', name: 'Morgen', events: [{ id: 'x1', number: 1, round: 'prelim', roundLabel: 'Indledende heat', entries: [] }] },
+  { id: 'en2', kind: 'entries', name: 'Aften', events: [{ id: 'x2', number: 1, round: 'final', roundLabel: 'Finale', entries: [] }] },
+  { id: 'st1', name: 'Startliste', events: [{ id: 'y1', number: 1, round: 'prelim', entries: [] }] }] };
+var recR = EL.reconcile(mR);
+check('reconcile: indledende fjernes, finale af samme løb bliver i deltagerlisten', recR.events === 1 && mR.sessions.length === 2 && mR.sessions[0].id === 'en2');
+mR.sessions.push({ id: 'st2', name: 'Aften-startliste', events: [{ id: 'y2', number: 1, round: 'final', entries: [] }] });
+check('reconcile: finalens startliste fjerner finalen', EL.reconcile(mR).events === 1 && mR.sessions.length === 2);
 console.log(fails ? '\n' + fails + ' fejlede' : '\nAlle tests bestået');
 process.exit(fails ? 1 : 0);

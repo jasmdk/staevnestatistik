@@ -9,7 +9,7 @@ if (!SP.startActions) SP.startActions = function (entry, ev) { return ''; };
 
 function evLabel(ev) {
   var d = ev.legs > 1 ? ev.legs + 'x' + Math.round(ev.distance / ev.legs) + 'm' : (ev.distance || 0) + 'm';
-  return d + ' ' + (ev.stroke || '');
+  return d + ' ' + (ev.stroke || '') + (SP.roundTag ? SP.roundTag(ev) : '');
 }
 function compute(session) {
   var now = SP.now(), off = SP.offsetMin(), today = L.isToday(session, now.dateIso);

@@ -46,7 +46,7 @@ function raceOf(item, times, fmtDate) {
   var meet = item.meet || {};
   return {
     meetId: meet.id || '', meetName: meet.name || '', meetStart: meet.startDate || '', meetDates: meet.startDate ? fmtRange(meet.startDate, meet.endDate) : '',
-    no: Number(v.evNumber) || 0, label: str(v.evLabel), heat: item.heat || null, lane: item.lane != null ? item.lane : null,
+    no: Number(v.evNumber) || 0, label: str(v.evLabel) + (rp.roundTextOf(v) ? ' · ' + rp.roundTextOf(v) : ''), heat: item.heat || null, lane: item.lane != null ? item.lane : null,
     date: item.dateIso && fmtDate ? fmtDate(item.dateIso) : '', rows: rows,
     improveIds: fp.knownChosen(v.improvePoints)
   };

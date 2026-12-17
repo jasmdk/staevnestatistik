@@ -73,5 +73,44 @@ if (fs.existsSync(full)) {
   check('testdata 13674: tiderne er stigende', mono);
   check('testdata 13674: dato 2026-12-06', rf.date === '2026-12-06');
 }
+/* ---- runder: ev.round (normaliseret) + ev.roundLabel (som trykt) ---- */
+var NR = sandbox.window.SSParser.normRound;
+check('normRound: tabel', [['Indledende heat', 'prelim'], ['Semifinale', 'semi'], ['Semi-finale', 'semi'], ['Finale A', 'finalA'], ['A-finale', 'finalA'], ['Finale B', 'finalB'], ['B-finale', 'finalB'],
+  ['Finale', 'final'], ['Final', 'final'], ['Omsvømning', 'swimoff'], ['Langsomste heat', 'final'], ['Hurtigste heat', 'final'], ['Heat', ''], ['', ''], ['final', 'final'], ['prelim', 'prelim']]
+  .every(function (p) { return NR(p[0]) === p[1]; }));
+var rr = parse(['Testcup', 'Placering: Testhal', 'Svømmeh 25m Stævne dato: 3. dec 2026 to 3. dec 2026', 'Startliste',
+  'Indledende heat 1 (2)', 'Løb 1, 100m Medley Herrer', 'Bane Navn Født Klub Tilm Start: 09:30', '3 Ib Opdigtet 2005 Klub A',
+  'Løb 1, 100m Medley Herrer Indledende heat 2 (2)', 'Bane Navn Født Klub Tilm Start: 09:32', '3 Jens Opdigtet 2005 Klub A',
+  'Semifinale 1 (1)', 'Løb 2, 50m Fri Damer', 'Bane Navn Født Klub Tilm Start: 10:00', '3 Lis Opdigtet 2005 Klub A',
+  '=====PAGE=====', 'Startliste',
+  'Løb 3, 50m Fri Herrer Finale A 1 (1)', 'Bane Navn Født Klub Tilm Start: 10:10', '3 Kim Opdigtet 2005 Klub A',
+  'Løb 4, 50m Fri Herrer B-finale 1 (1)', 'Bane Navn Født Klub Tilm Start: 10:12', '3 Ole Opdigtet 2005 Klub A',
+  'Finale 1 (2)', 'Løb 5, 800m Frisvømning Damer', 'Bane Navn Født Klub Tilm Start: 10:20', '3 Pia Opdigtet 2005 Klub A',
+  'Løb 5, 800m Frisvømning Damer Finale 2 (2)', 'Bane Navn Født Klub Tilm Start: 10:40', '3 Rut Opdigtet 2005 Klub A',
+  'Løb 6, 50m Fri Damer Omsvømning 1 (1)', 'Bane Navn Født Klub Tilm Start: 11:00', '3 Siv Opdigtet 2005 Klub A',
+  'Løb 7, 50m Fri Damer', 'Bane Navn Født Klub Tilm Start: 11:10', '3 Tea Opdigtet 2005 Klub A'].join('\n'));
+function ev(n) { return rr.events.filter(function (e) { return e.number === n; })[0]; }
+check('runde-linje FØR Løb-linjen: indledende', ev(1).round === 'prelim' && ev(1).roundLabel === 'Indledende heat' && ev(1).heats === 2);
+check('runde-linje før Løb: semifinale', ev(2).round === 'semi');
+check('Finale A / B-finale / Omsvømning', ev(3).round === 'finalA' && ev(4).round === 'finalB' && ev(6).round === 'swimoff' && ev(3).roundLabel === 'Finale A');
+check('Finale 1 (2) før Løb + Finale 2 (2): final, 2 heats', ev(5).round === 'final' && ev(5).heats === 2 && ev(5).entries.length === 2 && ev(5).entries[0].heat === 1);
+check('uden rundetekst: ingen round', ev(7).round === undefined && ev(7).entries.length === 1);
+check('heats i runde-linjen forstyrrer ikke baner', ev(1).entries.length === 2 && ev(1).entries[1].heat === 2);
+var rk = sandbox.window.SSParser.roundKey;
+function M(evs) { return { sessions: [{ events: evs }] }; }
+check('roundKey: indledende/ukendt -> grundnøgle', rk({ number: 1, round: 'prelim' }, M([])) === '' && rk({ number: 1 }, M([])) === '' && rk({ number: 1, round: 'Indledende heat' }, M([])) === '');
+check('roundKey: Finale efter indledende -> final; tidsfinale alene -> grundnøgle', rk({ number: 1, round: 'final' }, M([{ number: 1, round: 'prelim' }])) === 'final' && rk({ number: 9, round: 'final' }, M([{ number: 1, round: 'prelim' }])) === '');
+check('roundKey: semi/finalA/finalB/swimoff', rk({ number: 1, round: 'semi' }, M([])) === 'semi' && rk({ number: 1, round: 'finalA' }, M([])) === 'final' && rk({ number: 1, round: 'finalB' }, M([])) === 'finalB' && rk({ number: 1, round: 'swimoff' }, M([])) === 'swimoff');
+check('roundKey: finale kun med finaler i stævnet (uden indledende) = tidsfinale; råt tidsplan-tekst tæller som indledende', rk({ number: 1, round: 'final' }, M([{ number: 1, round: 'final' }])) === '' && rk({ number: 1, round: 'final' }, M([{ number: 1, round: 'Indledende heat' }])) === 'final');
+
+/* rigtige data (gitignoreret, kun læst her): DM-startliste med indledende heats og en tidsfinale */
+var dm = path.join(__dirname, '..', 'testdata', '12490', 'Startliste_afsnit_1.txt');
+if (fs.existsSync(dm)) {
+  var rd = parse(fs.readFileSync(dm, 'utf8'));
+  var pre = rd.events.filter(function (e) { return e.number >= 1 && e.number <= 8; }), e9 = rd.events.filter(function (e) { return e.number === 9; })[0];
+  check('testdata 12490: løb 1-8 er indledende, løb 9 en finale', pre.length === 8 && pre.every(function (e) { return e.round === 'prelim'; }) && e9 && e9.round === 'final');
+  check('testdata 12490: alle løb har en runde', rd.events.every(function (e) { return !!e.round; }));
+  check('testdata 12490: løb 9 (tidsfinale, ingen indledende for 9) -> grundnøgle', rk(e9, { sessions: [{ events: rd.events }] }) === '');
+}
 console.log(fails ? fails + ' fejl' : 'Alle tests bestået');
 process.exit(fails ? 1 : 0);

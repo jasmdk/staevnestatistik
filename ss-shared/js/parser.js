@@ -30,11 +30,54 @@ function parseEventLabel(rest) {
   return { legs: legs, leg: leg, distance: leg * legs, stroke: dm[3].trim(), gender: normGender(dm[4]), relay: legs > 1, tail: dm[5] || '' };
 }
 
+/* ---- runder (indledende / semifinale / finale ...) ----
+   normRound(tekst eller kode) -> 'prelim' | 'semi' | 'finalA' | 'finalB' | 'final' | 'swimoff' | '' (ukendt).
+   Tekst som den står i heat-overskriften ("Indledende heat", "Finale A", "A-finale", "Final", "Langsomste heat" ...) eller en allerede normaliseret kode. */
+var ROUND_CODES = { prelim: 1, semi: 1, finalA: 1, finalB: 1, final: 1, swimoff: 1 };
+function normRound(text) {
+  var s = String(text == null ? '' : text).trim();
+  if (!s) return '';
+  if (ROUND_CODES[s]) return s;
+  s = s.toLowerCase();
+  if (/omsv[øo]mning|swim-?off/.test(s)) return 'swimoff';
+  if (/semi/.test(s)) return 'semi';
+  if (/indledende|forsøg|prelim|kvalifik/.test(s) && !/fin/.test(s)) return 'prelim';
+  if (/\bb[-\s]?fin|fin\w*[-\s]+b\b/.test(s)) return 'finalB';
+  if (/\ba[-\s]?fin|fin\w*[-\s]+a\b/.test(s)) return 'finalA';
+  if (/fin/.test(s) || /langsomste|hurtigste|slowest|fastest/.test(s)) return 'final';
+  return '';
+}
+/* "Indledende heat 2 (6)" -> { text:'Indledende heat', heat:2, declared:6 };  "Finale A 1 (1)" -> text 'Finale A' */
+function splitRoundText(tail) {
+  var t = String(tail || '').replace(/\s+/g, ' ').trim(), heat = null, declared = null;
+  var m = t.match(/(\d+)\s*\(\s*(\d+)\s*\)/);
+  if (m) { heat = parseInt(m[1], 10); declared = parseInt(m[2], 10); t = t.replace(m[0], ' '); }
+  else { var h = t.match(/\s(\d+)\s*$/); if (h) { heat = parseInt(h[1], 10); t = t.slice(0, h.index); } }
+  t = t.replace(/^[\s,.:\-–]+|[\s,.:\-–]+$/g, '').replace(/\s+/g, ' ');
+  return { text: t, heat: heat, declared: declared };
+}
+/* findes samme løbsnummer i en tidligere runde (indledende/semifinale) et sted i stævnet (startlister, deltagerliste/tidsplan)? */
+function hasEarlierRound(meet, number) {
+  return ((meet && meet.sessions) || []).some(function (s) {
+    return (s.events || []).some(function (e) { var r = normRound(e.round); return e.number === number && (r === 'prelim' || r === 'semi'); });
+  });
+}
+/* Runde-del af en raceplans-nøgle: '' = grundnøglen (indledende, ukendt og tidsfinale = samme runde som i dag), ellers 'semi' | 'final' | 'finalB' | 'swimoff'.
+   Almindelig "Finale" får egen nøgle kun når stævnet har en indledende runde/semifinale for samme løbsnummer; ellers er det en tidsfinale (fx 800/1500 m
+   formiddag + aften), som deler plan. */
+function roundKey(ev, meet) {
+  var r = normRound(ev && ev.round);
+  if (r === 'semi' || r === 'swimoff' || r === 'finalB') return r;
+  if (r === 'finalA') return 'final';
+  if (r === 'final') return hasEarlierRound(meet, ev.number) ? 'final' : '';
+  return '';
+}
+
 function parseSwimifyText(text) {
   var lines = String(text || '').replace(/\r/g, '').split('\n');
   var res = { meetName: '', venue: '', poolLength: null, dateText: '', date: '', laneNumbers: [], events: [] };
   var byNum = {};
-  var cur = null, curHeat = 1, inTable = false, maxLane = 0, seenEvent = false, allLanes = {};
+  var cur = null, curHeat = 1, inTable = false, maxLane = 0, seenEvent = false, allLanes = {}, pendingRound = null;
 
   function normGender(w) {
     w = String(w || '').toLowerCase();
@@ -47,6 +90,10 @@ function parseSwimifyText(text) {
     var line = lines[i].replace(/\s+/g, ' ').trim();
     if (!line) continue;
     if (/^=+\s*PAGE\s*=+$/i.test(line)) continue;
+
+    /* runde-linjen kan stå FØR "Løb n"-linjen (pdf-rækkefølge): "Indledende heat 1 (6)" */
+    var rl = line.match(/^([A-Za-zÆØÅæøå][A-Za-zÆØÅæøå\- ]*?)\s+(\d+)\s*\(\s*(\d+)\s*\)$/);
+    if (rl && normRound(rl[1])) { pendingRound = { text: rl[1].trim(), heat: parseInt(rl[2], 10), declared: parseInt(rl[3], 10) }; continue; }
 
     // ---- event / heat header ----
     var hm = line.match(/^L[øo]b\s+(\d+)\s*[,.:]?\s*(.*)$/i);
@@ -70,7 +117,10 @@ function parseSwimifyText(text) {
         stroke = dm2[3].trim();
         tail = rest.slice(rest.indexOf(dm2[3]) + dm2[3].length);
       }
-      var hh = tail.match(/(\d+)\s*\(\s*(\d+)\s*\)/);
+      var rs = splitRoundText(tail);
+      if (!rs.text && pendingRound) { rs = pendingRound; }
+      pendingRound = null;
+      var hh = tail.match(/(\d+)\s*\(\s*(\d+)\s*\)/) || (rs.heat != null && rs.declared != null ? [0, rs.heat, rs.declared] : null);
       var declared = 1;
       curHeat = 1;
       if (hh) { curHeat = parseInt(hh[1], 10); declared = parseInt(hh[2], 10); }
@@ -82,9 +132,11 @@ function parseSwimifyText(text) {
       if (!ev) {
         ev = { number: num, distance: leg * legs, legs: legs, stroke: stroke, gender: gender,
                relay: legs > 1, heats: 1, entries: [], lanes: [], heatTimes: {} };
+        if (normRound(rs.text)) { ev.round = normRound(rs.text); ev.roundLabel = rs.text; }
         byNum[num] = ev;
         res.events.push(ev);
       }
+      if (!ev.round && normRound(rs.text)) { ev.round = normRound(rs.text); ev.roundLabel = rs.text; }
       ev.heats = Math.max(ev.heats, declared, curHeat);
       cur = ev;
       inTable = true;
@@ -110,6 +162,7 @@ function parseSwimifyText(text) {
 
     // ---- table header line ----
     if (/^Bane\b.*\bNavn\b/i.test(line)) {
+      pendingRound = null;
       inTable = !!cur;
       /* planlagt starttid for heatet: "… Klub 14:47Start:Tilm" (også "14.47 Start", "9:05Start") */
       /* begge rækkefølger: "14:47Start:Tilm" og "Tilm Start: 10:00" */
@@ -121,6 +174,7 @@ function parseSwimifyText(text) {
 
     // ---- lane lines ----
     var lm = line.match(/^(\d{1,2})(?:\s+(.*))?$/);
+    if (lm) pendingRound = null;
     if (lm && inTable && cur) {
       var lane = parseInt(lm[1], 10);
       if (lane < 1 || lane > 16) continue;
@@ -175,5 +229,5 @@ function parseSwimifyText(text) {
   return res;
 }
 
-window.SSParser = { parseSwimifyText: parseSwimifyText, parseEventLabel: parseEventLabel, isoFromText: isoFromText, normGender: normGender };
+window.SSParser = { parseSwimifyText: parseSwimifyText, parseEventLabel: parseEventLabel, normRound: normRound, splitRoundText: splitRoundText, roundKey: roundKey, hasEarlierRound: hasEarlierRound, isoFromText: isoFromText, normGender: normGender };
 })();

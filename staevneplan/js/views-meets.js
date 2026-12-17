@@ -22,7 +22,7 @@ function addSessionFromParsed(m, parsed, name, source) {
             importedFrom: source, laneNumbers: parsed.laneNumbers.slice(), events: [] };
   parsed.events.forEach(function (e) {
     s.events.push({ id: U.uid(), number: e.number, distance: e.distance, legs: e.legs, stroke: e.stroke, gender: e.gender,
-                    relay: e.relay, heats: e.heats, lanes: (e.lanes || []).slice(), heatTimes: Object.assign({}, e.heatTimes || {}),
+                    relay: e.relay, round: e.round || undefined, roundLabel: e.roundLabel || undefined, heats: e.heats, lanes: (e.lanes || []).slice(), heatTimes: Object.assign({}, e.heatTimes || {}),
                     entries: e.entries.map(function (x) { return Object.assign({}, x); }) });
   });
   if (parsed.date) s.dateIso = parsed.date;

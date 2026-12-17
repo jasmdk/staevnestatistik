@@ -31,10 +31,15 @@ function jaccard(a, b) {
 }
 
 /* Score 0..1 for hvor meget den indlæste liste ligner afsnittet: løbsnumre (0,5), løbsbeskrivelser (0,3), dato (0,2, kun hvis begge kendes) */
+/* løbsnummer + runde-klasse: samme nummer i indledende og finale er forskellige løb (forskellige afsnit) */
+function numTok(e) {
+  var P = window.SSParser, r = P ? P.normRound(e.round) : '';
+  return String(e.number) + (r === 'semi' || r === 'final' || r === 'finalA' || r === 'finalB' || r === 'swimoff' ? '~' + (r === 'finalA' ? 'final' : r) : '');
+}
 function scoreSession(parsed, s) {
   var pe = parsed.events || [], se = s.events || [];
   if (!pe.length || !se.length) return 0;
-  var num = jaccard(pe.map(function (e) { return String(e.number); }), se.map(function (e) { return String(e.number); }));
+  var num = jaccard(pe.map(numTok), se.map(numTok));
   var des = jaccard(pe.map(descriptor), se.map(descriptor));
   var w = 0.8, sum = 0.5 * num + 0.3 * des;
   var sd = s.dateIso || s.isoDate || '';
@@ -107,7 +112,7 @@ function applyUpdate(oldS, parsed) {
   s.events = (parsed.events || []).map(function (e) {
     var oe = oldBy[e.number];
     return { id: oe ? oe.id : uid(), number: e.number, distance: e.distance, legs: e.legs, stroke: e.stroke, gender: e.gender,
-             relay: e.relay, heats: e.heats, lanes: (e.lanes || []).slice(), heatTimes: clone(e.heatTimes || {}),
+             relay: e.relay, round: e.round || undefined, roundLabel: e.roundLabel || undefined, heats: e.heats, lanes: (e.lanes || []).slice(), heatTimes: clone(e.heatTimes || {}),
              entries: (e.entries || []).map(function (x) { return Object.assign({}, x); }) };
   });
   if (parsed.dateText) s.date = parsed.dateText;

@@ -16,7 +16,7 @@ var EVAL_FIELDS = { wentWell: ['wentWell', 'wentWellPoints'], improve: ['improve
 var LEGACY_EVAL = ['evalStart', 'evalUnderwater', 'evalTurns', 'evalFinish', 'evalTempo'];
 var LEGACY_TEXT = ['tempo', 'start', 'underwater', 'turns', 'finish'].concat(LEGACY_EVAL);
 var LEGACY = LEGACY_TEXT.concat(['focusEval']);
-var CONTEXT = ['evNumber', 'evLabel', 'swimmerName', 'club', 'sessionId', 'distance', 'legs', 'birthYear', 'poolLength'];
+var CONTEXT = ['evNumber', 'evLabel', 'swimmerName', 'club', 'sessionId', 'distance', 'legs', 'birthYear', 'poolLength', 'round', 'roundLabel'];
 var MAX_HS = 3 * 3600 * 100;
 
 /* tekster slås op i ordbogen (lang-views.js) ved brug */
@@ -131,14 +131,38 @@ function status(v) {
 }
 
 /* ---- id'er og start-indeks ---- */
-function docKey(evNumber, swimmerKey) { return evNumber + '|' + swimmerKey; }
-function docIdFor(evNumber, swimmerKey) { return root.SPDocs.docId('rp', docKey(evNumber, swimmerKey)); }
+/* round = runde-nøglen fra roundKey(): '' (grundnøglen, som alle ældre planer bruger) eller 'semi' | 'final' | 'finalB' | 'swimoff' -> "<løb>~<runde>|<svømmer>" */
+function docKey(evNumber, swimmerKey, round) { return evNumber + (round ? '~' + round : '') + '|' + swimmerKey; }
+function docIdFor(evNumber, swimmerKey, round) { return root.SPDocs.docId('rp', docKey(evNumber, swimmerKey, round)); }
+function PR() { return root.SSParser; }
+/* hvilken raceplan-runde et løb hører til i dette stævne (se SSParser.roundKey) */
+function roundKey(ev, meet) { return PR() ? PR().roundKey(ev, meet) : ''; }
+var ROUND_LABEL_KEY = { prelim: 'sp.round.prelim', semi: 'sp.round.semi', final: 'sp.round.final', finalA: 'sp.round.finalA', finalB: 'sp.round.finalB', swimoff: 'sp.round.swimoff' };
+/* runde-kode der vises for et løb: ukendt/tidsfinale -> ''; indledende kun når samme løbsnummer også har en senere runde i stævnet */
+function roundCode(ev, meet) {
+  var P = PR(); if (!P) return '';
+  var r = P.normRound(ev && ev.round), k = P.roundKey(ev, meet);
+  if (k) return k === 'final' && r === 'finalA' ? 'finalA' : k;
+  if (r === 'prelim' && laterRound(meet, ev.number)) return 'prelim';
+  return '';
+}
+function laterRound(meet, number) {
+  var P = PR();
+  return !!P && ((meet && meet.sessions) || []).some(function (s) {
+    return (s.events || []).some(function (e) { var r = P.normRound(e.round); return e.number === number && (r === 'semi' || r === 'final' || r === 'finalA' || r === 'finalB' || r === 'swimoff'); });
+  });
+}
+function roundName(code) { return code && ROUND_LABEL_KEY[code] ? t(ROUND_LABEL_KEY[code]) : ''; }
+function roundText(ev, meet) { return roundName(roundCode(ev, meet)); }
+/* runde-tekst ud fra det en plan har gemt (når startlisten ikke findes) */
+function roundTextOf(v) { v = v || {}; return v.round ? roundName(v.round) || v.roundLabel || '' : ''; }
 function evLabel(ev) {
   var d = ev.legs > 1 ? ev.legs + 'x' + Math.round(ev.distance / ev.legs) + 'm' : (ev.distance || 0) + 'm';
   return (d + ' ' + (ev.stroke || '') + ' ' + (ev.gender || '')).replace(/\s+/g, ' ').trim();
 }
-function buildContext(ev, entry, sessionId, poolLength) {
-  return { evNumber: ev.number, evLabel: evLabel(ev), swimmerName: entry.name || '', club: entry.club || '', sessionId: sessionId || null,
+function buildContext(ev, entry, sessionId, poolLength, meet) {
+  var code = roundCode(ev, meet);
+  return { round: code || null, roundLabel: code && ev.roundLabel ? ev.roundLabel : null, evNumber: ev.number, evLabel: evLabel(ev), swimmerName: entry.name || '', club: entry.club || '', sessionId: sessionId || null,
            distance: ev.distance || 0, legs: ev.legs > 1 ? ev.legs : 1, birthYear: entry.birthYear || null, poolLength: poolLength || null };
 }
 /* alle starter i et stævne: doc-id -> { ev, entry, sessionId, heat } (den første start pr. løb+svømmer) */
@@ -147,7 +171,7 @@ function startIndex(meet, swimmerKeyFn) {
   ((meet && meet.sessions) || []).forEach(function (s) {
     (s.events || []).forEach(function (ev) {
       (ev.entries || []).forEach(function (e) {
-        var id = docIdFor(ev.number, swimmerKeyFn(e));
+        var id = docIdFor(ev.number, swimmerKeyFn(e), roundKey(ev, meet));
         if (!idx[id]) idx[id] = { ev: ev, entry: e, sessionId: s.id, session: s, heat: e.heat };
       });
     });
@@ -172,15 +196,42 @@ function groupBySwimmer(plans, swimmerKeyFn) {
   });
   var out = Object.keys(by).map(function (k) { return by[k]; });
   out.sort(function (a, b) { return a.name.localeCompare(b.name, loc()) || a.club.localeCompare(b.club, loc()); });
-  out.forEach(function (g) { g.plans.sort(function (a, b) { return (Number(a.v.evNumber) || 0) - (Number(b.v.evNumber) || 0); }); });
+  out.forEach(function (g) { g.plans.sort(function (a, b) { return (Number(a.v.evNumber) || 0) - (Number(b.v.evNumber) || 0) || roundOrder(a.v.round) - roundOrder(b.v.round); }); });
   return out;
+}
+
+var ROUND_ORDER = { '': 0, prelim: 0, semi: 1, final: 2, finalA: 2, finalB: 2, swimoff: 3 };
+function roundOrder(r) { return ROUND_ORDER[r || ''] || 0; }
+
+/* ---- kopiér fra tidligere runde ----
+   Felter der kopieres til en ny, tom plan for semifinale/finale: planlægningen før løbet (ikke evalueringen). */
+var COPY_FIELDS = ['focusPoints', 'swimmerNote', 'notes', 'targetTime', 'splitsPlan'];
+/* tidligere runder (nøgler) i rækkefølge, nærmeste først, som en plan med nøgle `key` kan kopiere fra */
+function earlierKeys(key) {
+  return key === 'final' || key === 'finalB' ? ['semi', ''] : key === 'semi' ? [''] : key === 'swimoff' ? ['final', 'semi', ''] : [];
+}
+/* nærmeste tidligere runde (med indhold) for samme løb og svømmer: { id, key } eller null.  getVals(id) -> feltværdier */
+function copySource(evNumber, swimmerKey, key, getVals) {
+  var ks = earlierKeys(key);
+  for (var i = 0; i < ks.length; i++) {
+    var id = docIdFor(evNumber, swimmerKey, ks[i]);
+    if (COPY_FIELDS.some(function (f) { return isFilled((getVals(id) || {})[f]); })) return { id: id, key: ks[i] };
+  }
+  return null;
+}
+/* felter at kopiere: kun udfyldte; deep-kopi af lister */
+function copyFields(src) {
+  var o = {};
+  COPY_FIELDS.forEach(function (f) { if (isFilled((src || {})[f])) o[f] = JSON.parse(JSON.stringify(src[f])); });
+  return o;
 }
 
 var POINT_FIELDS = ['focusPoints', 'wentWellPoints', 'improvePoints'];   /* felter med valgte fokuspunkt-id'er */
 var api = { POINT_FIELDS: POINT_FIELDS, BEFORE: BEFORE, AFTER: AFTER, EVALS: EVALS, EVAL_FIELDS: EVAL_FIELDS, evalFilled: evalFilled, LEGACY: LEGACY, LEGACY_TEXT: LEGACY_TEXT, LEGACY_EVAL: LEGACY_EVAL, CONTEXT: CONTEXT, focusRated: focusRated, legacyEvalFilled: legacyEvalFilled,
             legacyFilled: legacyFilled, evaluated: evaluated, evalTotal: evalTotal, parseTime: parseTime, fmtTime: fmtTime, fmtDiff: fmtDiff,
             splitCount: splitCount, legDistance: legDistance, splitValues: splitValues, cumulative: cumulative, sumSplits: sumSplits, normSplits: normSplits,
-            isFilled: isFilled, hasContent: hasContent, evalCount: evalCount, status: status, docKey: docKey, docIdFor: docIdFor, evLabel: evLabel,
+            isFilled: isFilled, hasContent: hasContent, evalCount: evalCount, status: status, docKey: docKey, docIdFor: docIdFor, roundKey: roundKey, roundCode: roundCode, roundText: roundText, roundTextOf: roundTextOf, roundName: roundName, laterRound: laterRound, roundOrder: roundOrder,
+            COPY_FIELDS: COPY_FIELDS, earlierKeys: earlierKeys, copySource: copySource, copyFields: copyFields, evLabel: evLabel,
             buildContext: buildContext, startIndex: startIndex, isOrphan: isOrphan, splitOrphans: splitOrphans, groupBySwimmer: groupBySwimmer };
 root.SPRaceplan = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -8,7 +8,7 @@ function b64u(s) { return Buffer.from(s, 'utf8').toString('base64').split('=').j
 var sb = { console: console };
 sb.window = sb;
 vm.createContext(sb);
-['ss-shared/js/i18n.js', 'ss-shared/js/lang-shared.js', 'staevneplan/js/lang-views.js', 'ss-shared/js/util.js', 'ss-shared/js/startlist.js', 'staevneplan/js/docs.js', 'staevneplan/js/raceplan.js'].forEach(function (rel) {
+['ss-shared/js/i18n.js', 'ss-shared/js/lang-shared.js', 'staevneplan/js/lang-views.js', 'ss-shared/js/util.js', 'ss-shared/js/parser.js', 'ss-shared/js/startlist.js', 'staevneplan/js/docs.js', 'staevneplan/js/raceplan.js'].forEach(function (rel) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'), sb, { filename: rel });
 });
 var RP = sb.SPRaceplan, SL = sb.SSStartlist;
@@ -106,5 +106,37 @@ var g = RP.groupBySwimmer(plans.concat([{ id: 'rp:x', v: { evNumber: 5, swimmerN
 check('groupBySwimmer: A–Å og samlet pr. svømmer', g.map(function (x) { return x.name; }).join() === 'Ida Test,Mads Væk,Zoe Alm' && g[0].plans.length === 3);
 check('groupBySwimmer: planer sorteret efter løbsnummer', g[0].plans.map(function (p) { return p.v.evNumber; }).join() === '2,12,99');
 
+/* ---- runder: nøgle, id'er, kontekst, kopiér fra indledende ---- */
+function mkEv(n, round, entries) { return { id: 'e' + n + (round || ''), number: n, distance: 100, legs: 1, stroke: 'Medley', gender: 'Herrer', round: round, entries: entries || [{ heat: 1, lane: 3, name: 'Ida Test', club: 'Klub A', birthYear: 2010 }] }; }
+var kk = SL.swimmerKey({ name: 'Ida Test', club: 'Klub A' });
+check('docIdFor uden/med tom runde = uændret id (bagudkompatibelt)', RP.docIdFor(1, kk) === 'rp:' + b64u('1|' + kk) && RP.docIdFor(1, kk, '') === RP.docIdFor(1, kk) && RP.docKey(1, kk, 'final') === '1~final|' + kk);
+check('docIdFor: finale og indledende får hver sit id', RP.docIdFor(1, kk, 'final') !== RP.docIdFor(1, kk, '') && RP.docIdFor(1, kk, 'semi') !== RP.docIdFor(1, kk, 'final'));
+var mPF = { sessions: [{ id: 'm', events: [mkEv(1, 'prelim'), mkEv(9, 'final')] }, { id: 'a', events: [mkEv(1, 'final'), mkEv(9, 'final')] }] };
+check('roundKey: indledende + finale af samme løb -> "" og "final"', RP.roundKey(mPF.sessions[0].events[0], mPF) === '' && RP.roundKey(mPF.sessions[1].events[0], mPF) === 'final');
+check('roundKey: tidsfinale (800 m formiddag + aften) deler grundnøgle', RP.roundKey(mPF.sessions[0].events[1], mPF) === '' && RP.roundKey(mPF.sessions[1].events[1], mPF) === '');
+check('roundKey: finale importeret før/uden indledende, men tidsplanen (deltagerliste) har "Indledende heat"', RP.roundKey(mkEv(1, 'final'), { sessions: [{ id: 'x', kind: 'entries', events: [mkEv(1, 'prelim')] }, { id: 'y', events: [mkEv(1, 'final')] }] }) === 'final');
+check('roundKey: stævne uden runder (ældre) -> altid grundnøgle', RP.roundKey(mkEv(1, undefined), { sessions: [{ events: [mkEv(1, undefined)] }] }) === '');
+var idxPF = RP.startIndex(mPF, SL.swimmerKey);
+check('startIndex: indledende og finale er to forskellige planer', idxPF[RP.docIdFor(1, kk, '')].sessionId === 'm' && idxPF[RP.docIdFor(1, kk, 'final')].sessionId === 'a' && idxPF[RP.docIdFor(9, kk, '')] && !idxPF[RP.docIdFor(9, kk, 'final')]);
+check('ældre plan (uden runde) finder indledende start, når finalelisten kommer', !RP.isOrphan(RP.docIdFor(1, kk), idxPF));
+check('buildContext: runde gemmes (final) / udelades (tidsfinale)', RP.buildContext(mPF.sessions[1].events[0], { name: 'Ida Test', club: 'Klub A' }, 'a', 25, mPF).round === 'final' && RP.buildContext(mPF.sessions[1].events[1], { name: 'Ida Test', club: 'Klub A' }, 'a', 25, mPF).round === null);
+check('roundText: indledende vises kun når løbet har en senere runde', RP.roundText(mPF.sessions[0].events[0], mPF) === 'Indledende' && RP.roundText(mPF.sessions[1].events[0], mPF) === 'Finale' && RP.roundText(mPF.sessions[0].events[1], mPF) === '' && RP.roundText(mkEv(3, 'prelim'), { sessions: [{ events: [mkEv(3, 'prelim')] }] }) === '');
+check('roundText: Finale A / B', RP.roundText(mkEv(1, 'finalA'), mPF) === 'Finale A' && RP.roundText(mkEv(1, 'finalB'), mPF) === 'Finale B' && RP.roundText(mkEv(1, 'semi'), mPF) === 'Semifinale');
+sb.SSI18n.setLang('en');
+check('roundText EN', RP.roundText(mPF.sessions[1].events[0], mPF) === 'Final' && RP.roundText(mPF.sessions[0].events[0], mPF) === 'Heats');
+sb.SSI18n.setLang('da');
+var grp = RP.groupBySwimmer([{ id: 'b', v: { swimmerName: 'Ida Test', club: 'Klub A', evNumber: 1, round: 'final' } }, { id: 'a', v: { swimmerName: 'Ida Test', club: 'Klub A', evNumber: 1 } }], SL.swimmerKey);
+check('groupBySwimmer: indledende før finale i samme løb', grp[0].plans[0].id === 'a');
+/* kopiér fra indledende */
+var store = {};
+store[RP.docIdFor(1, kk, '')] = { focusPoints: ['a', 'b'], swimmerNote: 'Rolig start', notes: 'Husk vendinger', targetTime: '1:05,00', splitsPlan: ['31,00', '34,00'], wentWell: 'God', actualTime: '1:06,00', evalOverall: 'Fint' };
+var gv = function (id) { return store[id] || {}; };
+var src = RP.copySource(1, kk, 'final', gv);
+check('copySource: finale finder indledende plan', src && src.id === RP.docIdFor(1, kk, '') && src.key === '');
+check('copySource: ingen kilde for indledende selv, eller uden indhold', RP.copySource(1, kk, '', gv) === null && RP.copySource(2, kk, 'final', gv) === null);
+store[RP.docIdFor(1, kk, 'semi')] = { notes: 'Semi-note' };
+check('copySource: finale foretrækker semifinalen', RP.copySource(1, kk, 'final', gv).key === 'semi' && RP.copySource(1, kk, 'semi', gv).key === '');
+var cf = RP.copyFields(store[RP.docIdFor(1, kk, '')]);
+check('copyFields: planlægning kopieres, evaluering ikke', JSON.stringify(Object.keys(cf).sort()) === JSON.stringify(['focusPoints', 'notes', 'splitsPlan', 'swimmerNote', 'targetTime']) && cf.splitsPlan !== store[RP.docIdFor(1, kk, '')].splitsPlan && cf.targetTime === '1:05,00');
 console.log(fails ? '\n' + fails + ' FEJL' : '\nAlle tests bestod');
 process.exit(fails ? 1 : 0);

@@ -204,6 +204,13 @@ function tick(ms) { return new Promise(function (r) { setTimeout(r, ms || 20); }
   var r4 = await c4.saveLang('en');
   check('sprog: saveLang sluger netværksfejl', r4.saved === false && le4.win.SSI18n.getLang() === 'en');
 
+  var pk = { id: 's1', name: 'X', events: [{ id: 'e1', number: 1, round: 'final', roundLabel: 'Finale', entries: [{ heat: 1, lane: 3, name: 'Ida Test', birthYear: 2010, club: 'Klub A', entryTime: '' }] },
+    { id: 'e2', number: 2, entries: [] }] };
+  var pk2 = core.unpackSessionDoc(JSON.parse(JSON.stringify(core.packSessionDoc(pk))));
+  check('runde bevares gennem pakning af afsnit (og ældre løb uden runde klarer sig)', pk2.events[0].round === 'final' && pk2.events[0].roundLabel === 'Finale' && pk2.events[1].round === undefined && pk2.events[0].entries[0].club === 'Klub A');
+  var pm = core.unpackMeet(JSON.parse(JSON.stringify(core.packMeet({ id: 'm', sessions: [pk] }))));
+  check('runde bevares i lokal lagring af stævner', pm.sessions[0].events[0].round === 'final' && pm.sessions[0].events[1].round === undefined);
+
   console.log(fails ? fails + ' FEJL' : 'Alle tests bestået');
   process.exit(fails ? 1 : 0);
 })().catch(function (err) { console.log('FAIL  uventet fejl: ' + (err && err.stack || err)); process.exit(1); });

@@ -164,7 +164,7 @@ function eventOf(e, id, extra) {
   var o = { id: id || uid(), number: e.number, distance: e.distance, legs: e.legs, stroke: e.stroke, gender: e.gender, relay: e.relay,
             heats: e.heats || 0, lanes: [], heatTimes: {},
             entries: (e.entries || []).map(function (x) { return { heat: null, lane: null, name: x.name, birthYear: x.birthYear == null ? null : x.birthYear, club: x.club || '', entryTime: x.entryTime || '' }; }) };
-  if (extra) { if (extra.start) o.start = extra.start; if (extra.round) o.round = extra.round; if (extra.heats) o.heats = extra.heats; }
+  if (extra) { if (extra.start) o.start = extra.start; if (extra.round) { var nr = P().normRound(extra.round); if (nr) o.round = nr; o.roundLabel = extra.round; } if (extra.heats) o.heats = extra.heats; }
   return o;
 }
 /* pool -> grupper efter tidsplanen; løb uden for tidsplanen havner i "Deltagerliste" */
@@ -259,12 +259,14 @@ function applySchedule(meet, sc, o) {
 /* Løb i entries-afsnit, der nu findes i en startliste, fjernes (efter løbsnummer); tomme afsnit fjernes. Returnerer { events, sessions } = antal fjernet. */
 function reconcile(meet) {
   var nums = {}, removedEv = 0, removedSess = 0;
-  (meet.sessions || []).forEach(function (s) { if (!isEntries(s)) (s.events || []).forEach(function (e) { nums[e.number] = 1; }); });
+  /* nøgle = løbsnummer + runde: en finale i aftenens deltagerliste forsvinder ikke, fordi formiddagens indledende heats er læst ind */
+  function rk(e) { return e.number + '|' + P().roundKey(e, meet); }
+  (meet.sessions || []).forEach(function (s) { if (!isEntries(s)) (s.events || []).forEach(function (e) { nums[rk(e)] = 1; }); });
   var keep = [];
   (meet.sessions || []).forEach(function (s) {
     if (!isEntries(s)) { keep.push(s); return; }
     var before = (s.events || []).length;
-    s.events = (s.events || []).filter(function (e) { return !nums[e.number]; });
+    s.events = (s.events || []).filter(function (e) { return !nums[rk(e)]; });
     removedEv += before - s.events.length;
     if (!s.events.length) { removedSess++; purge(meet, s.id); return; }
     var ids = {}; s.events.forEach(function (e) { ids[e.id] = 1; });

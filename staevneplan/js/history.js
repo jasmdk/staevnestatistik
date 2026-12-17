@@ -66,7 +66,7 @@ function raceOf(r) {
   var tHs = th.ok && !th.empty ? th.hs : null, aHs = ah.ok && !ah.empty ? ah.hs : null;
   var rating = fp.evalMap(v.focusEval);
   return {
-    meetId: r.meetId, docId: r.id, evNumber: Number(v.evNumber) || 0, evLabel: v.evLabel || '', club: v.club || '',
+    meetId: r.meetId, docId: r.id, evNumber: Number(v.evNumber) || 0, evLabel: (v.evLabel || '') + (rp.roundTextOf(v) ? ' · ' + rp.roundTextOf(v) : ''), round: v.round || '', club: v.club || '',
     targetText: tHs != null ? th.text : '', actualText: aHs != null ? ah.text : '', targetHs: tHs, actualHs: aHs,
     diffHs: tHs != null && aHs != null ? aHs - tHs : null,
     points: fp.knownChosen(v.focusPoints).map(function (id) { return { id: id, label: fp.label(id) }; }),

@@ -26,7 +26,9 @@ var saveTimer = null, prevInert = false;
 
 function mid() { var m = SP.curMeet(); return m ? m.id : null; }
 function sk(e) { return SL.swimmerKey(e); }
-function planId(ev, entry) { return RP.docIdFor(ev.number, sk(entry)); }
+function planId(ev, entry) { return RP.docIdFor(ev.number, sk(entry), RP.roundKey(ev, SP.curMeet())); }
+/* " · Finale" efter løbsbeskrivelsen (tomt når runden er ukendt/ikke nødvendig) */
+SP.roundTag = function (ev) { var r = RP.roundText(ev, SP.curMeet()); return r ? ' · ' + r : ''; };
 function vals(id) { var m = mid(); return m ? docs.get(m, id) : {}; }
 function hasPlan(id) { return RP.hasContent(vals(id)); }
 function startIdx() { return RP.startIndex(SP.curMeet(), sk); }
@@ -70,7 +72,7 @@ SP.swimmerPlansList = function (key, entry) {
   ((s && s.events) || []).forEach(function (ev) {
     (ev.entries || []).forEach(function (e) {
       if (sk(e) !== key) return;
-      rows += '<div class="rp-sl"><span class="grow">' + esc(t('sp.plans.race', { no: ev.number })) + ' · ' + esc(RP.evLabel(ev)) + (e.heat ? '<small> ' + esc(t('sp.plans.heat', { n: e.heat })) + (e.lane != null ? ' · ' + esc(t('sp.plans.lane', { n: e.lane })) : '') + '</small>' : '') + '</span>' + startBtn(e, ev, '') + '</div>';
+      rows += '<div class="rp-sl"><span class="grow">' + esc(t('sp.plans.race', { no: ev.number })) + ' · ' + esc(RP.evLabel(ev)) + esc(SP.roundTag(ev)) + (e.heat ? '<small> ' + esc(t('sp.plans.heat', { n: e.heat })) + (e.lane != null ? ' · ' + esc(t('sp.plans.lane', { n: e.lane })) : '') + '</small>' : '') + '</span>' + startBtn(e, ev, '') + '</div>';
     });
   });
   var hist = entry && SP.histBtn ? '<div class="rp-sl">' + SP.histBtn(entry.name, entry.club, entry.birthYear, '') + '</div>' : '';
@@ -130,7 +132,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ui
 SP.act.rpOpen = function (el) {
   var st = findStart(el.dataset.ev, el.dataset.sk); if (!st) return;
   if (!marked(st.entry) && !hasPlan(planId(st.ev, st.entry))) { SP.toast(t('sp.plans.onlyMarked')); return; }
-  openEditor({ id: planId(st.ev, st.entry), ctx: RP.buildContext(st.ev, st.entry, st.sessionId, (SP.curMeet() || {}).poolLength), start: st });
+  openEditor({ id: planId(st.ev, st.entry), ctx: RP.buildContext(st.ev, st.entry, st.sessionId, (SP.curMeet() || {}).poolLength, SP.curMeet()), start: st });
 };
 SP.act.rpOpenId = function (el) {
   var id = el.dataset.id, v = vals(id), idx = startIdx(), st = idx[id] || null;
@@ -252,10 +254,32 @@ function noteBox(c) {
     '<textarea id="rp-sn" rows="2" maxlength="' + SN.MAX_LEN + '" placeholder="' + esc(t('sp.note.ph')) + '" data-chg="snf">\n' + esc(v) + '</textarea></div>';
 }
 SP.chg.snf = function (el) { var r = ui.rp; if (!r || r.shared) return; if (SP.saveNote(r.ctx, el.value)) { r.saved = true; updateSave(); } };
+/* ny, tom plan for semifinale/finale: tilbyd at kopiere planlægningen fra svømmerens plan for en tidligere runde af samme løb */
+function copyInfo(v) {
+  var r = ui.rp, st = r && r.start;
+  if (!r || r.shared || !st || !st.ev || !st.entry || RP.hasContent(v)) return null;
+  var key = RP.roundKey(st.ev, SP.curMeet());
+  return RP.copySource(st.ev.number, sk(st.entry), key, vals);
+}
+function copyBox(v) {
+  var src = copyInfo(v); if (!src) return '';
+  return '<div class="note rp-copy" id="rpCopy"><button class="btn" data-act="rpCopyHeats">' + esc(t('sp.plans.copy.' + (src.key || 'prelim'))) + '</button></div>';
+}
+SP.act.rpCopyHeats = function () {
+  var r = ui.rp; if (!r || r.shared) return;
+  var src = copyInfo(vals(r.id)); if (!src) return;
+  var o = RP.copyFields(vals(src.id));
+  RP.CONTEXT.forEach(function (k) { if (r.ctx[k] != null) o[k] = r.ctx[k]; });
+  docs.setMany(r.mid, r.id, o);
+  r.saved = true;
+  var root = ovl(); root.innerHTML = editorHtml(); updateSave();
+  SP.toast(t('sp.plans.copied'));
+};
 function editorHtml() {
   var r = ui.rp, c = r.ctx, ro = !!r.shared, st = r.start, v = ro ? r.shared.v : vals(r.id);
   var meta = [];
-  meta.push(esc(t('sp.plans.race', { no: c.evNumber == null ? '?' : c.evNumber })) + (c.evLabel ? ' · ' + esc(c.evLabel) : ''));
+  var rt = st && st.ev ? RP.roundText(st.ev, SP.curMeet()) : RP.roundTextOf(c);
+  meta.push(esc(t('sp.plans.race', { no: c.evNumber == null ? '?' : c.evNumber })) + (c.evLabel ? ' · ' + esc(c.evLabel) : '') + (rt ? ' · ' + esc(rt) : ''));
   if (c.club) meta.push(esc(c.club));
   var when = [];
   if (st && st.entry) { if (st.heat) when.push(esc(t('sp.plans.heat', { n: st.heat }))); if (st.entry.lane != null) when.push(esc(t('sp.plans.lane', { n: st.entry.lane }))); var tm = expText(st); if (tm) when.push(esc(t('sp.plans.atTime', { time: tm }))); }
@@ -266,7 +290,7 @@ function editorHtml() {
   if (ro) h += '<div class="note">' + esc(t('sp.plans.sharedNote', { name: r.shared.ownerName || t('sp.plans.otherCoach') })) + '</div>';
   if (r.orphan) h += '<div class="note" id="rpOrphan"><b>' + esc(t('sp.plans.orphanHead')) + '</b> ' + esc(t('sp.plans.orphanText')) + '</div>';
   if (ro) return h + (r.shared.note ? '<div class="rp-ro rp-sn" id="rpSnRo"><b>' + esc(t('sp.note.head')) + '</b><p>' + esc(r.shared.note) + '</p></div>' : '') + roView(v, c) + '</div>';
-  h += noteBox(c);
+  h += copyBox(v) + noteBox(c);
   var passedNow = passed(st), afterOpen = passedNow || RP.legacyEvalFilled(v) || RP.AFTER.some(function (k) { return RP.isFilled(v[k]); });
   h += '<details class="rp-sec" id="rpBefore" open><summary>' + esc(t('sp.plans.before')) + '</summary><div class="rp-sec-b">' +
     roleHead('swimmer') + fpChoose(v, 'focusPoints', FT.head) + taField('swimmerNote', { aria: FT.swimmer + ': ' + FT.ph, ph: FT.ph }) +
@@ -359,8 +383,8 @@ function summaryLine(v) {
   return p.join(' · ');
 }
 function planRow(p, idx, act, extra) {
-  var o = RP.isOrphan(p.id, idx);
-  return '<button class="rp-pl' + (o ? ' orph' : '') + '" data-act="' + act + '" ' + extra + '><span class="rp-pl-t">' + esc(t('sp.plans.race', { no: p.v.evNumber == null ? '?' : p.v.evNumber })) + (p.v.evLabel ? ' · ' + esc(p.v.evLabel) : '') +
+  var o = RP.isOrphan(p.id, idx), rt = idx[p.id] ? RP.roundText(idx[p.id].ev, SP.curMeet()) : RP.roundTextOf(p.v);
+  return '<button class="rp-pl' + (o ? ' orph' : '') + '" data-act="' + act + '" ' + extra + '><span class="rp-pl-t">' + esc(t('sp.plans.race', { no: p.v.evNumber == null ? '?' : p.v.evNumber })) + (p.v.evLabel ? ' · ' + esc(p.v.evLabel) : '') + (rt ? ' · ' + esc(rt) : '') +
     (o ? ' <span class="pill warn">' + esc(t('sp.plans.noStart')) + '</span>' : '') + '</span><small>' + summaryLine(p.v) + '</small></button>';
 }
 /* swimmer-note under gruppens overskrift (kort, med redigér-knap for egne) */

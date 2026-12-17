@@ -33,7 +33,7 @@ function state(session) {
 function fmt(min) { return SS.fmtHM(min); }
 function evLabel(ev) {
   var d = ev.legs > 1 ? ev.legs + 'x' + Math.round(ev.distance / ev.legs) + 'm' : (ev.distance || 0) + 'm';
-  return d + ' ' + (ev.stroke || '') + ' ' + (ev.gender || '');
+  return d + ' ' + (ev.stroke || '') + ' ' + (ev.gender || '') + (SP.roundTag ? SP.roundTag(ev) : '');
 }
 function nHeats(ev) { return Math.max(1, ev.heats || 1); }
 function hasFocus(item) { return L.heatEntries(item).some(function (e) { return SP.focusOf(e).on; }); }
