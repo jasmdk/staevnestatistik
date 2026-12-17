@@ -118,6 +118,22 @@ $session = ['id' => $sid, 'name' => 'Afsnit 1', 'date' => '2026-03-14', 'updated
 [$s, $j, $raw] = call($A, 'PUT', "meets/$mid/sessions/$sid", ['data' => $session]);
 check('PUT session', $s === 200, "status $s: $raw");
 
+// --- Deltagerliste-afsnit (kind entries): heat og bane er null ---
+$sidE = 's' . substr($sid, 1) . 'e';
+$sidE = substr(preg_replace('/[^A-Za-z0-9_-]/', '', $sidE), 0, 40);
+$entries = ['id' => $sidE, 'name' => 'Deltagerliste', 'kind' => 'entries', 'date' => '2026-03-14', 'dateIso' => '2026-03-14', 'updatedAt' => $now,
+    'events' => [['id' => 'ev9', 'number' => 9, 'name' => '50 m Ryg', 'gender' => 'Damer', 'heats' => 0, 'start' => '10:31', 'entries' => [[null, null, 'Svømmer Test', 2010, 0, '31.24']]]], 'clubs' => ['Testklubben']];
+[$s, $j, $raw] = call($A, 'PUT', "meets/$mid/sessions/$sidE", ['data' => $entries]);
+check('PUT entries-afsnit med null heat/bane', $s === 200, "status $s: $raw");
+[$s, $j, $raw] = call($A, 'GET', "meets/$mid/full");
+$eS = null;
+foreach (($j['sessions'] ?? []) as $x) { if (($x['id'] ?? '') === $sidE) { $eS = $x; } }
+check('full: entries-afsnit kommer tilbage med kind, null heat/bane og starttid', $eS !== null && ($eS['kind'] ?? '') === 'entries' && array_key_exists(0, $eS['events'][0]['entries'][0] ?? []) && $eS['events'][0]['entries'][0][0] === null && $eS['events'][0]['entries'][0][1] === null && ($eS['events'][0]['start'] ?? '') === '10:31', substr($raw, 0, 400));
+[$s] = call($A, 'DELETE', "meets/$mid/sessions/$sidE");
+check('DELETE entries-afsnit (opgradering til startliste)', $s === 200, "status $s");
+[$s, $j, $raw] = call($A, 'GET', "meets/$mid/full");
+check('full: efter sletning kun det første afsnit', $s === 200 && count($j['sessions'] ?? []) === 1, substr($raw, 0, 300));
+
 // --- Meet full / changes uden registreringer ---
 [$s, $j, $raw] = call($A, 'GET', "meets/$mid/full");
 check('full: meta + 1 afsnit', $s === 200 && ($j['meta']['id'] ?? '') === $mid && count($j['sessions'] ?? []) === 1, substr($raw, 0, 300));
@@ -205,6 +221,27 @@ check('plans: slettet plan vises ikke', $s === 200 && ($j['plans'] ?? null) === 
 call($A, 'PUT', "meets/$mid/mine/$rpId", ['deleted' => false, 't' => 7000]);
 [$s, $j] = call($B, 'GET', "meets/$mid/plans");
 check('plans: gendannet plan vises igen', $s === 200 && count($j['plans'] ?? []) === 1, json_encode($j));
+// --- Svømmernote (sn) deles sammen med raceplanerne ---
+$snId = 'sn:' . $run;
+[$s, $j, $raw] = call($A, 'PUT', "meets/$mid/mine/$snId", ['fields' => ['note' => ['v' => 'lige kommet over en skulderskade', 't' => 8000], 'swimmerName' => ['v' => 'Svømmer Test', 't' => 8000], 'club' => ['v' => 'Testklubben', 't' => 8000], 'birthYear' => ['v' => 2010, 't' => 8000]]]);
+check('PUT mine/sn (svømmernote) accepteres', $s === 200 && ($j['doc']['kind'] ?? '') === 'sn' && ($j['doc']['fields']['note']['v'] ?? '') === 'lige kommet over en skulderskade', $raw);
+[$s, $j, $raw] = call($A, 'PUT', "meets/$mid/mine/$snId", ['fields' => ['note' => ['v' => 'gammel', 't' => 100], 'extra' => ['v' => 1, 't' => 8100]]]);
+check('sn: felt for felt (ældre note ignoreres, nyt felt tilføjes)', $s === 200 && ($j['doc']['fields']['note']['v'] ?? '') === 'lige kommet over en skulderskade' && ($j['doc']['fields']['extra']['v'] ?? 0) === 1, $raw);
+[$s, $j, $raw] = call($B, 'GET', "meets/$mid/plans");
+$kinds = [];
+foreach (($j['plans'] ?? []) as $p) { $kinds[] = strtok((string)$p['id'], ':'); }
+sort($kinds);
+check('plans: sn-dokumentet følger med raceplanen til bruger 2 (samme regel)', $s === 200 && $kinds === ['rp', 'sn'], $raw);
+check('plans: sn-dokumentet har ejerens navn, felter og ingen e-mail', str_contains($raw, 'lige kommet over en skulderskade') && !str_contains($raw, $email1), $raw);
+[$s, $j] = call($A, 'GET', "meets/$mid/plans");
+check('plans: man ser ikke sine egne noter', $s === 200 && ($j['plans'] ?? null) === [], json_encode($j));
+call($A, 'PUT', "meets/$mid/mine/prefs", ['fields' => ['sharePlans' => ['v' => false, 't' => 9000]]]);
+[$s, $j] = call($B, 'GET', "meets/$mid/plans");
+check('plans: uden sharePlans deles noten heller ikke', $s === 200 && ($j['plans'] ?? null) === [], json_encode($j));
+call($A, 'PUT', "meets/$mid/mine/prefs", ['fields' => ['sharePlans' => ['v' => true, 't' => 9100]]]);
+call($A, 'PUT', "meets/$mid/mine/$snId", ['deleted' => true, 't' => 9200]);
+[$s, $j] = call($B, 'GET', "meets/$mid/plans");
+check('plans: slettet note vises ikke', $s === 200 && count($j['plans'] ?? []) === 1 && strtok((string)$j['plans'][0]['id'], ':') === 'rp', json_encode($j));
 call($A, 'DELETE', "meets/$mid/access?email=" . urlencode($email2));
 [$s] = call($B, 'GET', "meets/$mid/plans");
 check('plans: fjernet adgang giver 403', $s === 403, "status $s");

@@ -89,7 +89,7 @@ function statsOf(races) {
       x[kd[0]].forEach(function (p) { var s = by[p.id] || (by[p.id] = { id: p.id, label: p.label, focus: 0, well: 0, improve: 0 }); s[kd[1]]++; });
     });
   });
-  var order = {}; fp.POINTS.forEach(function (p, i) { order[p.id] = i; });
+  var order = {}; fp.ALL.forEach(function (p, i) { order[p.id] = i; });
   var pct = function (c) { return n ? Math.round(c / n * 100) : 0; };
   var pts = Object.keys(by).map(function (k) {
     var s = by[k]; s.focusPct = pct(s.focus); s.wellPct = pct(s.well); s.improvePct = pct(s.improve); s.repeated = s.improve >= REPEAT_MIN; return s;
@@ -108,6 +108,13 @@ function build(target, records, opts) {
     var g = by[r.meetId];
     if (!g) { g = by[r.meetId] = { meetId: r.meetId, meet: r.meet || { id: r.meetId, name: '' }, races: [] }; order.push(g); }
     g.races.push(raceOf(r));
+  });
+  /* trænerens noter pr. stævne (opts.notes: som records, dokumenter af slagsen 'sn'); et stævne med note men uden planer får en gruppe uden løb */
+  collect(target, opts.notes || [], opts.birthYearOf).forEach(function (r) {
+    var txt = r.v && r.v.note != null ? String(r.v.note).trim() : ''; if (!txt) return;
+    var g = by[r.meetId];
+    if (!g) { g = by[r.meetId] = { meetId: r.meetId, meet: r.meet || { id: r.meetId, name: '' }, races: [] }; order.push(g); }
+    g.note = g.note && g.note !== txt ? g.note + '\n' + txt : txt;
   });
   order.sort(function (a, b) {
     var ka = meetKey(a.meet), kb = meetKey(b.meet);

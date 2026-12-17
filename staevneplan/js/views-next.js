@@ -26,9 +26,29 @@ function row(r, today) {
     '<span class="st-when">' + (tm ? '<b>' + esc(t('sp.next.atTime', { time: tm })) + '</b>' : '<b>' + esc(t('sp.next.unknownTime')) + '</b>') + (rel ? ' <span class="st-rel' + (isNow ? ' now' : '') + '">' + esc(rel) + '</span>' : '') + '</span></button>' +
     '<div class="st-act" data-start-actions>' + (SP.startActions(e, ev) || '') + '</div></li>';
 }
+/* deltagerliste-afsnit: ingen heat/bane/tider pr. svømmer – løbene i rækkefølge, med løbets forventede start når tidsplanen kendes */
+function entryRow(r) {
+  var e = r.entry, ev = r.ev, relay = !!ev.relay || e.birthYear == null, tm = r.start == null ? '' : SS.fmtHM(r.start);
+  return '<li class="st' + (r.over ? ' over' : '') + '" data-ev="' + esc(ev.id) + '"><div class="st-main">' +
+    '<span class="st-who"><span class="st-name ' + SP.hl(e) + '">' + esc(e.name || '') + '</span>' + (relay ? ' <span class="pill">' + esc(t('sp.next.team')) + '</span>' : '') + ' <small>' + esc(e.club || '') + '</small></span>' +
+    '<span class="st-what">' + esc(t('sp.next.entryWhat', { no: ev.number, label: evLabel(ev) })) + (e.entryTime ? ' · ' + esc(t('sp.next.entryTime', { time: e.entryTime })) : '') + '</span>' +
+    '<span class="st-when"><b>' + esc(tm ? t('sp.next.approxAt', { time: tm }) : t('sp.next.unknownTime')) + '</b></span></div>' +
+    '<div class="st-act" data-start-actions>' + (SP.startActions(e, ev) || '') + '</div></li>';
+}
+function renderEntries(s) {
+  var now = SP.now(), off = SP.offsetMin(), today = L.isToday(s, now.dateIso);
+  var rows = L.entryStarts(s, function (e) { return SP.focusOf(e).on; }, now.min, off, today);
+  var h = '<div class="note" id="nextEntriesNote">' + esc(t('sp.next.entriesNote')) + '</div>';
+  if (!rows.length) {
+    return h + '<section class="card empty" id="nextEmpty"><h2>' + esc(t('sp.next.noneMarked')) + '</h2><p class="muted" style="margin:6px 0 12px">' + esc(SP.collectSwimmers(s).length ? t('sp.next.markHint') : t('sp.next.noEntrants')) +
+      '</p><button class="btn primary" id="btnToSwimmers" data-act="tab" data-tab="swimmers">' + esc(t('sp.next.toSwimmers')) + '</button></section>';
+  }
+  return h + '<ul class="stl" id="nextList">' + rows.map(entryRow).join('') + '</ul>';
+}
 function render() {
   var s = SP.curSession();
   if (!s) return '<section class="card empty"><p>' + esc(t('sp.next.noSession')) + '</p><button class="btn primary" data-act="tab" data-tab="meets">' + esc(t('sp.next.toMeets')) + '</button></section>';
+  if (s.kind === 'entries') return renderEntries(s);
   var c = compute(s);
   if (!c.rows.length) {
     return '<section class="card empty" id="nextEmpty"><h2>' + esc(t('sp.next.noneMarked')) + '</h2><p class="muted" style="margin:6px 0 12px">' +

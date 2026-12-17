@@ -90,5 +90,12 @@ check('løbsblokke deles ikke mellem sider når de passer på en side', okBlocks
 var lng = PDF.render(SM.build([it(mA, 1, '100m Fri', 'Ida Test', 'Testklubben', { improve: LONG })], { swimmerKey: sk }), Stub);
 check('en blok længere end en side brydes mellem linjer (flere sider, alt indhold med)', lng.getNumberOfPages() >= 2 && all(lng).filter(function (x) { return /lang tekst/.test(x.s); }).length > 20 && all(lng).every(function (x) { return x.y <= 297; }));
 
+/* ---- trænerens note ---- */
+var nd = PDF.render(SM.build([Object.assign(it(mA, 1, '100m Fri', 'Ida Test', 'Testklubben', { improve: 'x' }), { note: 'Lige kommet over en skulderskade' })], { swimmerKey: sk }), Stub);
+var ndAll = all(nd);
+var iName = ndAll.filter(function (x) { return x.s === 'Ida Test'; })[0], iNote = ndAll.filter(function (x) { return x.s === 'Note for stævnet'; })[0], iBody = ndAll.filter(function (x) { return /skulderskade/.test(x.s); })[0], iRace = ndAll.filter(function (x) { return /^Løb 1/.test(x.s); })[0];
+check('pdf: noten står under svømmerens navn og før første løb', iName && iNote && iBody && iRace && iNote.y > iName.y && iBody.y > iNote.y && iRace.y > iBody.y);
+check('pdf: uden note ingen note-linje', all(PDF.render(SM.build([it(mA, 1, '100m Fri', 'Ida Test', 'Testklubben', { improve: 'x' })], { swimmerKey: sk }), Stub)).every(function (x) { return x.s !== 'Note for stævnet'; }));
+
 console.log(fails ? '\n' + fails + ' FEJL' : '\nAlle tests bestod');
 process.exit(fails ? 1 : 0);

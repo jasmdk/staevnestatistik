@@ -15,7 +15,9 @@ var FB = {
   'sp.update.l.times.one': 'Starttider opdateret for {n} løb', 'sp.update.l.times.other': 'Starttider opdateret for {n} løb',
   'sp.update.orphans.one': '{n} raceplan er nu uden start (de er gemt og slettes ikke)', 'sp.update.orphans.other': '{n} raceplaner er nu uden start (de er gemt og slettes ikke)',
   'sp.update.news.added.one': 'Ny startliste: {names}', 'sp.update.news.added.other': '{n} nye startlister: {names}',
-  'sp.update.news.changed.one': 'Startlisten «{names}» er ændret', 'sp.update.news.changed.other': '{n} startlister er ændret: {names}'
+  'sp.update.news.changed.one': 'Startlisten «{names}» er ændret', 'sp.update.news.changed.other': '{n} startlister er ændret: {names}',
+  'sp.update.news.other.one': 'Deltagerlisten/tidsplanen «{names}» er ændret', 'sp.update.news.other.other': '{n} deltagerlister/tidsplaner er ændret: {names}',
+  'sp.update.pos.none': 'heat og bane kendes ikke endnu'
 };
 function t(k, v) {
   var i = root.SSI18n;
@@ -45,9 +47,47 @@ function sortStartlists(a) {
   });
 }
 /* Startlister på kilden. Nye først; med withHave følger allerede hentede (_have) efter og kan hentes igen som opdatering. */
-function startlistCands(d, m, withHave) {
+var KIND = { Startliste: 'startlist', Deltagerliste: 'entries', Tidsplan: 'schedule' };
+function kindOfFile(f) { return (f && Object.prototype.hasOwnProperty.call(KIND, f.type)) ? KIND[f.type] : null; }
+function haveKeys(m) {
   var have = {};
-  if (m) m.sessions.forEach(function (s) { if (s.sourceFile) have[s.sourceFile] = 1; });
+  if (m) (m.sessions || []).forEach(function (s) { if (s.sourceFile) have[s.sourceFile] = 1; if (s.schedFile) have[s.schedFile] = 1; });
+  return have;
+}
+function newestIdx(list) {
+  var best = -1;
+  list.forEach(function (f, i) { if (best < 0 || String(f.date || '') >= String(list[best].date || '')) best = i; });
+  return best;
+}
+/* Alle importérbare filer (startlister, deltagerlister, tidsplaner) med _kind; nye først, derefter allerede hentede (_have) når withHave. */
+function fileCands(d, m, withHave) {
+  var have = haveKeys(m), out = [];
+  ['startlist', 'entries', 'schedule'].forEach(function (k) {
+    var all = (d.files || []).filter(function (f) { return kindOfFile(f) === k; });
+    all = k === 'startlist' ? sortStartlists(all) : all.slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    all.forEach(function (f) { out.push(Object.assign({}, f, { _kind: k, _have: !!have[fileKey(f)] })); });
+  });
+  var fresh = out.filter(function (f) { return !f._have; }), had = out.filter(function (f) { return f._have; });
+  if (!withHave) return fresh;
+  return fresh.concat(had);
+}
+/* Hvilke filer er forvalgt?  Startlister: nye/ændrede.  Deltagerliste/tidsplan: kun når der ingen startlister findes (den nyeste), eller når en hentet er ændret. */
+function defaultChecks(cands, m) {
+  var anyStart = cands.some(function (f) { return f._kind === 'startlist'; });
+  var startSess = !!m && (m.sessions || []).some(function (s) { return s.kind !== 'entries'; });
+  var entrySess = !!m && (m.sessions || []).some(function (s) { return s.kind === 'entries'; });
+  var ents = cands.filter(function (f) { return f._kind === 'entries'; }), scs = cands.filter(function (f) { return f._kind === 'schedule'; });
+  var newE = ents[newestIdx(ents)] || null, newS = scs[newestIdx(scs)] || null;
+  var wantE = !!newE && !newE._have && !anyStart && !startSess;
+  return cands.map(function (f) {
+    if (f._kind === 'startlist') return !f._have || !!f._changed;
+    if (f._have) return !!f._changed;
+    if (f._kind === 'entries') return f === newE && wantE;
+    return f === newS && !anyStart && (wantE || entrySess);
+  });
+}
+function startlistCands(d, m, withHave) {
+  var have = haveKeys(m);
   var all = sortStartlists((d.files || []).filter(function (f) { return f.type === 'Startliste'; }));
   var fresh = all.filter(function (f) { return !have[fileKey(f)]; });
   if (!withHave) return fresh;
@@ -64,6 +104,11 @@ function applySource(m, d, keepName) {
 }
 function sourceSig(m) { return JSON.stringify([m.source, m.startDate, m.endDate, m.organizer, m.localOrganizer, m.venueInfo, m.venue, m.files]); }
 /* Startlister på en filliste som { filnøgle: {name, date} } */
+function otherMap(files) {
+  var o = {};
+  (files || []).forEach(function (f) { if (f && (f.type === 'Deltagerliste' || f.type === 'Tidsplan')) o[fileKey(f)] = { name: f.name, date: f.date || null }; });
+  return o;
+}
 function startlistMap(files) {
   var o = {};
   (files || []).forEach(function (f) { if (f && f.type === 'Startliste') o[fileKey(f)] = { name: f.name, date: f.date || null }; });
@@ -74,22 +119,26 @@ function startlistMap(files) {
    Ændringer i arrangør, sted o.l. giver ingen besked. Returnerer null eller { added:[navne], changed:[navne], sig }. (ændrer ikke stævnet) */
 function newsOf(meet, d) {
   if (!meet || !d) return null;
-  var cur = startlistMap(d.files), old = startlistMap(meet.files), have = {}, added = [], changed = [];
-  (meet.sessions || []).forEach(function (s) { if (s.sourceFile) have[s.sourceFile] = 1; });
+  var cur = startlistMap(d.files), old = startlistMap(meet.files), have = haveKeys(meet), added = [], changed = [], other = [];
+  var oc = otherMap(d.files), oo = otherMap(meet.files);
   Object.keys(cur).sort().forEach(function (k) {
     var c = cur[k], o = old[k];
     if (!o && !have[k]) added.push(c.name);
     else if (o && c.date && o.date && c.date !== o.date) changed.push(c.name);
   });
-  if (!added.length && !changed.length) return null;
-  var sig = JSON.stringify(Object.keys(cur).sort().map(function (k) { return [k, cur[k].date]; }));
-  return { added: added, changed: changed, sig: sig };
+  /* deltagerliste og tidsplan: kun beskeden når en hentet fil har fået ny dato */
+  Object.keys(oc).sort().forEach(function (k) { if (have[k] && oo[k] && oc[k].date && oo[k].date && oc[k].date !== oo[k].date) other.push(oc[k].name); });
+  if (!added.length && !changed.length && !other.length) return null;
+  var sig = JSON.stringify(Object.keys(cur).sort().map(function (k) { return [k, cur[k].date]; }).concat(other.length ? [['other', other.join('|')]] : []));
+  return { added: added, changed: changed, other: other, sig: sig };
 }
 function hasNews(meet, d) { return !!newsOf(meet, d); }
 /* Filnøgler for startlister, der har fået ny dato på kilden i forhold til oldFiles */
 function changedKeys(oldFiles, d) {
-  var cur = startlistMap(d && d.files), old = startlistMap(oldFiles), out = {};
-  Object.keys(cur).forEach(function (k) { if (old[k] && cur[k].date && old[k].date && cur[k].date !== old[k].date) out[k] = 1; });
+  var out = {};
+  [[startlistMap(d && d.files), startlistMap(oldFiles)], [otherMap(d && d.files), otherMap(oldFiles)]].forEach(function (pr) {
+    Object.keys(pr[0]).forEach(function (k) { var c = pr[0][k], o = pr[1][k]; if (o && c.date && o.date && c.date !== o.date) out[k] = 1; });
+  });
   return out;
 }
 function newsText(n) {
@@ -97,6 +146,7 @@ function newsText(n) {
   var parts = [];
   if (n.added.length) parts.push(tn('sp.update.news.added', n.added.length, { names: n.added.join(', ') }));
   if (n.changed.length) parts.push(tn('sp.update.news.changed', n.changed.length, { names: n.changed.join(', ') }));
+  if (n.other && n.other.length) parts.push(tn('sp.update.news.other', n.other.length, { names: n.other.join(', ') }));
   return parts.join('. ') + ' (svømmetider.dk)';
 }
 /* Højst én kontrol pr. stævne pr. 30 min. */
@@ -127,7 +177,7 @@ function entryByKey(sessions, key) {
   });
   return hit;
 }
-function pos(p) { return t('sp.update.pos', { heat: p.heat, lane: p.lane }); }
+function pos(p) { return p.heat == null ? t('sp.update.pos.none') : t('sp.update.pos', { heat: p.heat, lane: p.lane }); }
 /* changes = diffSession(gammelt, parsed, focusKeys). Returnerer { focus:[{kind,key,name,club,text}], lines:[…], orphans:n, empty:bool } */
 function buildReport(changes, opts) {
   opts = opts || {};
@@ -162,7 +212,7 @@ function buildReport(changes, opts) {
            empty: !focus.length && !lines.length && !orphans };
 }
 
-var api = { CHECK_EVERY_MS: CHECK_EVERY_MS, fileKey: fileKey, sortStartlists: sortStartlists, startlistCands: startlistCands, applySource: applySource,
+var api = { CHECK_EVERY_MS: CHECK_EVERY_MS, fileKey: fileKey, sortStartlists: sortStartlists, startlistCands: startlistCands, fileCands: fileCands, defaultChecks: defaultChecks, kindOfFile: kindOfFile, applySource: applySource,
             sourceSig: sourceSig, hasNews: hasNews, newsOf: newsOf, newsText: newsText, changedKeys: changedKeys, startlistMap: startlistMap, shouldCheck: shouldCheck, orphanIds: orphanIds, newOrphans: newOrphans, buildReport: buildReport };
 root.SPUpdate = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;

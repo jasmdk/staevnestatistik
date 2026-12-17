@@ -72,6 +72,8 @@ eq('decode af skrald giver tomt', ud_decode('ikke json'), []);
 eq('kind fc', ud_kind('fc:abc-123'), 'fc');
 eq('kind fs', ud_kind('fs:x'), 'fs');
 eq('kind rp', ud_kind('rp:2026-03-14.1'), 'rp');
+eq('kind sn (svømmernote)', ud_kind('sn:aWRhfHRlc3Q'), 'sn');
+eq('kind snx afvises', ud_kind('snx:1'), null);
 eq('kind prefs (uden kolon)', ud_kind('prefs'), 'prefs');
 eq('kind prefs med kolon', ud_kind('prefs:me'), 'prefs');
 eq('ukendt slags afvises', ud_kind('zz:1'), null);

@@ -14,12 +14,25 @@ function t(key, vars) { var I = root.SSI18n; return I ? I.t(key, vars) : key; }
 var POINTS = ['warmup', 'prerace', 'start', 'streamline', 'breathing', 'pull', 'kick', 'frequency', 'power', 'turn', 'splits', 'pacing', 'backend', 'finish'].map(function (id) {
   return { id: id, turn: id === 'turn', get label() { return t('sp.fp.' + id); } };
 });
+/* individuel medley: de generelle punkter vises som én række, resten pr. disciplin (butterfly, ryg, bryst, fri) med id'er "<disciplin>:<punkt>", fx "fly:pull".
+   "turn" pr. disciplin = vendingen/skiftet i slutningen af strækket: altid for fly/ryg/bryst, for fri kun hvis strækket (distance/4) er længere end bassinet. */
+var STROKES = ['fly', 'back', 'breast', 'free'];
+var GENERAL = ['warmup', 'prerace', 'start', 'splits', 'pacing', 'backend', 'finish'];
+var STROKE_POINTS = ['streamline', 'breathing', 'pull', 'kick', 'frequency', 'power', 'turn'];
+/* i18n-dyn: sp.fp.stroke.fly sp.fp.stroke.back sp.fp.stroke.breast sp.fp.stroke.free */
+var STROKE_PTS = [];
+STROKES.forEach(function (s) {
+  STROKE_POINTS.forEach(function (b) {
+    STROKE_PTS.push({ id: s + ':' + b, stroke: s, base: b, turn: b === 'turn', get short() { return t('sp.fp.' + b); }, get label() { return t('sp.fp.stroke.' + s) + ': ' + t('sp.fp.' + b); } });
+  });
+});
+var ALL = POINTS.concat(STROKE_PTS);   /* fast rækkefølge til sortering */
 /* de 31 id'er fra det tidligere katalog (kun til visning af gamle planer) */
 var LEGACY = ['start.reaction', 'start.dive', 'bk.start', 'uw.kicks', 'uw.turn', 'br.pullout', 'turn.approach', 'turn.flip', 'turn.open', 'bk.turn',
   'pace.fast', 'pace.even', 'pace.plan', 'pace.last', 'fri.catch', 'fri.breathing', 'bk.body', 'br.timing', 'br.kick', 'fly.rhythm', 'fly.breathing',
   'medley.transition', 'finish.nobreath', 'finish.bk', 'relay.exchange', 'relay.takeoff', 'relay.order', 'relay.cheer', 'relay.team'];
 var BY_ID = {};
-POINTS.forEach(function (p) { BY_ID[p.id] = p; });
+ALL.forEach(function (p) { BY_ID[p.id] = p; });
 var LEGACY_SET = {};
 LEGACY.forEach(function (id) { LEGACY_SET[id] = 1; });
 function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -58,8 +71,29 @@ function hasTurn(context) {
   var pool = Number(context.poolLength) > 0 ? Number(context.poolLength) : 25;
   return !(dc.legDistance > 0 && dc.legDistance <= pool);
 }
-/* de punkter der tilbydes for løbet, i fast rækkefølge */
+/* individuel medley (ikke stafet/holdmedley)?  Samme felter som hasTurn. */
+function isMedley(context) {
+  context = context || {};
+  var s = String(context.evLabel == null ? '' : context.evLabel), dc = discipline(s, context.legs);
+  if (dc.relay || /holdmedley|holdkap|\bhold\b|\brelay\b/i.test(s)) return false;
+  return /medley|\bim\b/i.test(s);
+}
+/* medley: { general: [punkt], strokes: [{ id, label, points: [punkt] }] } ellers null.  Skjuler fri-vending, når fri-strækket ikke er længere end bassinet. */
+function medleyLayout(context) {
+  if (!isMedley(context)) return null;
+  var dc = discipline(context.evLabel, context.legs), total = Number(context.distance) > 0 ? Number(context.distance) : dc.distance;
+  var pool = Number(context.poolLength) > 0 ? Number(context.poolLength) : 25, freeTurn = !(total > 0 && total / 4 <= pool);
+  return {
+    general: GENERAL.map(byId),
+    strokes: STROKES.map(function (s) {
+      return { id: s, get label() { return t('sp.fp.stroke.' + s); }, points: STROKE_PTS.filter(function (p) { return p.stroke === s && (!p.turn || s !== 'free' || freeTurn); }) };
+    })
+  };
+}
+/* de punkter der tilbydes for løbet, i fast rækkefølge (medley: generelle + pr. disciplin) */
 function pointsFor(context) {
+  var lay = medleyLayout(context);
+  if (lay) return lay.strokes.reduce(function (a, s) { return a.concat(s.points); }, lay.general.slice());
   var turn = hasTurn(context);
   return POINTS.filter(function (p) { return !p.turn || turn; });
 }
@@ -91,7 +125,7 @@ function toggled(v, id, on) {
   return ids;
 }
 
-var api = { POINTS: POINTS, LEGACY: LEGACY, byId: byId, isLegacy: isLegacy, label: label, discipline: discipline, hasTurn: hasTurn, pointsFor: pointsFor,
+var api = { POINTS: POINTS, ALL: ALL, STROKES: STROKES, GENERAL: GENERAL, STROKE_POINTS: STROKE_POINTS, isMedley: isMedley, medleyLayout: medleyLayout, LEGACY: LEGACY, byId: byId, isLegacy: isLegacy, label: label, discipline: discipline, hasTurn: hasTurn, pointsFor: pointsFor,
             isRating: isRating, ratingLabel: ratingLabel, chosenIds: chosenIds, knownChosen: knownChosen, legacyChosen: legacyChosen, evalMap: evalMap, toggled: toggled };
 root.SPFocusPoints = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;

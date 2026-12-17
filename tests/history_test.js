@@ -75,6 +75,17 @@ check('tidslinje: kun løb med evaluering (5, 12, 4), nyeste stævne først', tl
 check('tidslinje: løb med kun chips kommer med (tekst eller punkter)', H.build(ida, [plan('mA', mA, 30, '50m Fri Piger', ida.name, ida.club, { improvePoints: ['kick'] })], {}).timeline.length === 1);
 check('tidslinje: løbets tekster med', tl[0].race.evals.length === 1 && tl[0].race.evals[0].key === 'improve' && tl[2].race.evals[0].key === 'evalOverall' && tl[2].race.evals[0].text === 'Godt løb');
 
+/* medley: namespacede id'er er egne poster i statistikken (ikke slået sammen med det almindelige punkt) */
+var medRecs = [
+  plan('mA', mA, 30, '200m Medley Piger', ida.name, ida.club, { focusPoints: ['fly:pull', 'pull'], improvePoints: ['fly:pull', 'free:turn'] }),
+  plan('mB', mB, 31, '200m Medley Piger', ida.name, ida.club, { focusPoints: ['fly:pull'], improvePoints: ['fly:pull'], wentWellPoints: ['back:kick'] })
+];
+var ms = H.build(ida, medRecs, {}).stats;
+var mp = function (id) { return ms.points.filter(function (p) { return p.id === id; })[0]; };
+check('medley-statistik: Butterfly: Armtag som eget punkt (fokus 2, kan forbedres 2 = gentaget), almindeligt Armtag for sig', mp('fly:pull').label === 'Butterfly: Armtag' && mp('fly:pull').focus === 2 && mp('fly:pull').improve === 2 && mp('fly:pull').repeated && mp('pull').focus === 1 && mp('pull').improve === 0 && !mp('pull').repeated);
+check('medley-statistik: sortering uændret (kan forbedres, så fokus), øvrige punkter', ms.points.map(function (p) { return p.id; }).join() === 'fly:pull,free:turn,pull,back:kick' && mp('back:kick').well === 1 && mp('free:turn').improve === 1);
+check('medley: løbets punkter har fulde tekster', H.build(ida, medRecs, {}).races.filter(function (r) { return r.evNumber === 30; })[0].points.map(function (p) { return p.label; }).join() === 'Butterfly: Armtag,Armtag');
+
 /* tidligere udgave: gamle fokuspunkter og evalueringsfelter bevares og vises, men tæller ikke i den nye statistik */
 var oldRec = plan('mA', mA, 20, '100m Fri Piger', ida.name, ida.club, { focusPoints: ['start.reaction', 'start'], focusEval: { 'start.reaction': 'bad' }, evalStart: 'For sen reaktion', tempo: 'gammel plan' });
 var ro = H.build(ida, [oldRec], {}), rx = ro.races[0];
@@ -91,6 +102,16 @@ check('uden fødselsår matches kun på navn+klub', H.build(ida, old, {}).races.
 var by = function (v) { return 2012; };
 check('birthYearOf fra startlisten forbinder klubskifte', H.build({ name: 'Ida Test', club: 'Testklubben', birthYear: 2012 }, old, { birthYearOf: by }).races.length === 2 && H.build(ida, old, { birthYearOf: by }).races.length === 2);
 check('forkert fødselsår på målet matcher ikke klubskifte', H.build({ name: 'Ida Test', club: 'Testklubben', birthYear: 2011 }, old, { birthYearOf: by }).races.length === 1);
+
+/* ---- trænerens note pr. stævne ---- */
+function noteRec(mid, meet, name, club, text, by) { return { meetId: mid, meet: meet, id: sb.SPDocs.docId('sn', SL.swimmerKey({ name: name, club: club })), v: { note: text, swimmerName: name, club: club, birthYear: by || null } }; }
+var nres = H.build(ida, recs, { notes: [noteRec('mA', mA, ida.name, ida.club, 'Lige kommet over en skulderskade'), noteRec('mB', mB, ida.name, ida.club, '  '), noteRec('mA', mA, 'Bo Prøve', 'Andenklub', 'andens note')] });
+check('historik: note pr. stævne på stævnets gruppe', nres.groups.filter(function (g) { return g.meetId === 'mA'; })[0].note === 'Lige kommet over en skulderskade');
+check('historik: tom note og andres noter ignoreres', !nres.groups.filter(function (g) { return g.meetId === 'mB'; })[0].note && nres.groups.every(function (g) { return g.note !== 'andens note'; }));
+var nOnly = H.build(ida, [], { notes: [noteRec('mC', mC, ida.name, ida.club, 'fokus på det sociale')] });
+check('historik: stævne med note men uden planer får en gruppe uden løb', nOnly.groups.length === 1 && nOnly.groups[0].races.length === 0 && nOnly.groups[0].note === 'fokus på det sociale' && nOnly.races.length === 0 && nOnly.stats.races === 0);
+check('historik: note følger klubskifte via fødselsår', H.build({ name: 'Ida Test', club: 'Nyklub', birthYear: 2012 }, [], { notes: [noteRec('mA', mA, 'Ida Test', 'Testklubben', 'x', 2012)] }).groups.length === 1);
+check('historik uden notes er uændret', H.build(ida, recs, {}).groups.every(function (g) { return g.note === undefined; }));
 
 /* ---- indlæser: kun manglende stævner, offline-tilpasset, cache pr. session ---- */
 function fakeServer() {

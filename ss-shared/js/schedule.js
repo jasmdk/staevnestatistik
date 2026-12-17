@@ -55,6 +55,7 @@ function fillExpected(tl) {
 
 function heatTimeline(session) {
   var tl = [];
+  if (session && session.kind === 'entries') return tl;   /* deltagerliste: ingen heat – se SPLive.entryStarts */
   ((session && session.events) || []).forEach(function (ev, evIndex) {
     var n = Math.max(1, ev.heats || 1), ht = ev.heatTimes || {};
     for (var h = 1; h <= n; h++) tl.push({ ev: ev, evIndex: evIndex, heat: h, planned: parseHM(ht[h]), expected: null });

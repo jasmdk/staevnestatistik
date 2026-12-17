@@ -1,7 +1,8 @@
 # Lokal konfiguration med databaseadgang og hemmeligheder
-ss-shared/config.php
-staevnestatistik/config.php
-staevneplan/config.php
+# config.php må aldrig i git, uanset mappe (en gammel app/config.php kom med ved en fejl)
+config.php
+**/config.php
+app/
 # Logfiler (fx login-koder i udviklingstilstand)
 ss-shared/var/
 */var/

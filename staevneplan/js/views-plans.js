@@ -4,6 +4,7 @@
 'use strict';
 var SP = window.SP, esc = SP.esc, ui = SP.ui, docs = SP.docs, core = SP.core, RP = window.SPRaceplan, SL = window.SSStartlist, SS = window.SSSchedule, L = window.SPLive, D = window.SPDocs, FP = window.SPFocusPoints, t = window.SSI18n.t, tn = window.SSI18n.tn;
 
+var SN = window.SPNotes;
 /* tekster slås op i ordbogen (lang-views.js) ved visning, så sprogskift virker uden genindlæsning */
 var FT = { get head() { return t('sp.plans.fp.head'); }, get oldHead() { return t('sp.hist.ptHead'); }, get times() { return t('sp.plans.times'); }, get ph() { return t('sp.plans.ph.elab'); },
   get swimmer() { return t('sp.plans.role.swimmer'); }, get coach() { return t('sp.plans.role.coach'); },
@@ -42,9 +43,16 @@ function findStart(evId, key) {
 }
 
 /* ---------- knapper andre faner bruger ---------- */
+/* nye raceplaner kun for svømmere, der er markeret under Svømmere; en eksisterende plan kan altid åbnes */
+function marked(entry) { return !!(SP.focusOf && SP.focusOf(entry).on); }
+function swimmerHasPlan(key) {
+  var s = SP.curSession();
+  return ((s && s.events) || []).some(function (ev) { return (ev.entries || []).some(function (e) { return sk(e) === key && hasPlan(planId(ev, e)); }); });
+}
 function startBtn(entry, ev, cls) {
   if (!SP.isCoach()) return '';
   var has = hasPlan(planId(ev, entry));
+  if (!has && !marked(entry)) return '';
   return '<button class="btn sm rp-b' + (cls ? ' ' + cls : '') + (has ? ' has' : '') + '" data-act="rpOpen" data-ev="' + esc(ev.id) + '" data-sk="' + esc(sk(entry)) + '" aria-label="' + esc(has ? t('sp.plans.startAriaHas', { name: entry.name || '', no: ev.number }) : t('sp.plans.startAria', { name: entry.name || '', no: ev.number })) + '">' +
     esc(has ? t('sp.plans.btnHas') : t('sp.plans.btn')) + '</button>';
 }
@@ -52,8 +60,8 @@ SP.startActions = function (entry, ev) { return startBtn(entry, ev, ''); };
 SP.laneActions = function (entry, ev) { return startBtn(entry, ev, 'rp-ln'); };
 
 /* Svømmere: knap i rækken + liste over svømmerens starter i afsnittet */
-SP.swimmerPlansBtn = function (key, name) {
-  if (!SP.isCoach()) return '';
+SP.swimmerPlansBtn = function (key, name, on) {
+  if (!SP.isCoach() || (!on && !swimmerHasPlan(key))) return '';
   return '<button class="btn sm rp-b rp-sw" data-act="rpSwToggle" data-sk="' + esc(key) + '" aria-expanded="' + (ui.rpSw === key) + '" aria-label="' + esc(t('sp.plans.swAria', { name: name })) + '">' + esc(t('sp.plans.swBtn')) + '</button>';
 };
 SP.swimmerPlansList = function (key, entry) {
@@ -83,12 +91,14 @@ function passed(start) {
   if (!start || !start.session) return false;
   var s = start.session, now = SP.now();
   if (s.dateIso && now.dateIso) { if (s.dateIso < now.dateIso) return true; if (s.dateIso > now.dateIso) return false; }
+  if (s.kind === 'entries') { var es = window.SSEntryList.eventStart(start.ev); return es != null && es + SP.offsetMin() + L.OVER_GRACE < now.min; }
   var tl = SS.heatTimeline(s), i = L.indexOfHeat(tl, start.ev.id, start.heat || 1);
   if (i < 0 || tl[i].expected == null) return false;
   return tl[i].expected + SP.offsetMin() + L.OVER_GRACE < now.min;
 }
 function expText(start) {
   if (!start || !start.session) return '';
+  if (start.session.kind === 'entries') { var es = window.SSEntryList.eventStart(start.ev); return es == null ? '' : 'ca. ' + SS.fmtHM(es + SP.offsetMin()); }
   var tl = SS.heatTimeline(start.session), i = L.indexOfHeat(tl, start.ev.id, start.heat || 1);
   return i >= 0 && tl[i].expected != null ? SS.fmtHM(tl[i].expected + SP.offsetMin()) : '';
 }
@@ -119,6 +129,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ui
 
 SP.act.rpOpen = function (el) {
   var st = findStart(el.dataset.ev, el.dataset.sk); if (!st) return;
+  if (!marked(st.entry) && !hasPlan(planId(st.ev, st.entry))) { SP.toast(t('sp.plans.onlyMarked')); return; }
   openEditor({ id: planId(st.ev, st.entry), ctx: RP.buildContext(st.ev, st.entry, st.sessionId, (SP.curMeet() || {}).poolLength), start: st });
 };
 SP.act.rpOpenId = function (el) {
@@ -130,7 +141,9 @@ SP.act.rpOpenShared = function (el) {
   var sh = ui.rpShared, p = sh && sh.plans && sh.plans[parseInt(el.dataset.i, 10)]; if (!p) return;
   var v = D.values(p.fields), idx = startIdx(), st = idx[p.id] || null;
   if (st) st = { ev: st.ev, entry: st.entry, session: st.session, sessionId: st.sessionId, heat: st.heat };
-  openEditor({ id: p.id, ctx: ctxFrom(v), start: st, orphan: !st, shared: { ownerName: p.ownerName, v: v } });
+  var sn = null, nk = SN.docId(sk({ name: v.swimmerName || '', club: v.club || '' }));
+  (sh.plans || []).forEach(function (q) { if (q.id === nk && q.userId === p.userId) sn = SN.text(D.values(q.fields)) || sn; });
+  openEditor({ id: p.id, ctx: ctxFrom(v), start: st, orphan: !st, shared: { ownerName: p.ownerName, v: v, note: sn } });
 };
 function ctxFrom(v) {
   var c = {}; RP.CONTEXT.forEach(function (k) { c[k] = v[k] == null ? null : v[k]; });
@@ -169,12 +182,25 @@ function fpContext() {
 }
 /* chip-række for feltet f (focusPoints / wentWellPoints / improvePoints); head = synlig overskrift */
 function fpChoose(v, f, head) {
-  var chosen = FP.chosenIds(v[f]), pts = FP.pointsFor(fpContext()).slice();
-  chosen.forEach(function (id) { var p = FP.byId(id); if (p && pts.indexOf(p) === -1) pts.push(p); });   /* tidligere valgte vises altid */
-  pts.sort(function (a, b) { return FP.POINTS.indexOf(a) - FP.POINTS.indexOf(b); });
-  return '<div class="fp" id="fpBlock-' + f + '"><div class="lbl">' + esc(head) + '</div><div class="fp-chips" role="group" aria-label="' + esc(head) + '">' + pts.map(function (p) {
-    return '<label class="fp-chip"><input type="checkbox" data-chg="fpTog" data-f="' + f + '" data-id="' + esc(p.id) + '"' + (chosen.indexOf(p.id) !== -1 ? ' checked' : '') + '><span>' + esc(p.label) + '</span></label>';
-  }).join('') + '</div></div>';
+  var chosen = FP.chosenIds(v[f]), ctx = fpContext(), lay = FP.medleyLayout(ctx), id = 'fpBlock-' + f;
+  function chip(p, short) {
+    return '<label class="fp-chip"><input type="checkbox" data-chg="fpTog" data-f="' + f + '" data-id="' + esc(p.id) + '"' + (chosen.indexOf(p.id) !== -1 ? ' checked' : '') + '><span>' + esc(short ? p.short : p.label) + '</span></label>';
+  }
+  function order(list) { return list.slice().sort(function (a, b) { return FP.ALL.indexOf(a) - FP.ALL.indexOf(b); }); }
+  /* tidligere valgte punkter vises altid, også hvis de ikke længere tilbydes */
+  function withChosen(list, ok) { var l = list.slice(); chosen.forEach(function (c) { var p = FP.byId(c); if (p && ok(p) && l.indexOf(p) === -1) l.push(p); }); return order(l); }
+  if (!lay) {
+    var pts = withChosen(FP.pointsFor(ctx), function () { return true; });
+    return '<div class="fp" id="' + id + '"><div class="lbl">' + esc(head) + '</div><div class="fp-chips" role="group" aria-label="' + esc(head) + '">' + pts.map(function (p) { return chip(p, false); }).join('') + '</div></div>';
+  }
+  var inStroke = {}; lay.strokes.forEach(function (s) { s.points.forEach(function (p) { inStroke[p.id] = 1; }); });
+  var gen = withChosen(lay.general, function (p) { return !p.stroke; });
+  var h = '<div class="fp" id="' + id + '"><div class="lbl">' + esc(head) + '</div><div class="fp-chips" role="group" aria-label="' + esc(head) + '">' + gen.map(function (p) { return chip(p, false); }).join('') + '</div>';
+  lay.strokes.forEach(function (s) {
+    var list = withChosen(s.points, function (p) { return p.stroke === s.id; });
+    h += '<div class="fp-sub"><div class="fp-subl">' + esc(s.label) + '</div><div class="fp-chips" role="group" aria-label="' + esc(head + ' – ' + s.label) + '">' + list.map(function (p) { return chip(p, true); }).join('') + '</div></div>';
+  });
+  return h + '</div>';
 }
 SP.chg.fpTog = function (el) {
   var r = ui.rp, f = el.dataset.f; if (!r || r.shared || RP.POINT_FIELDS.indexOf(f) === -1) return;
@@ -219,6 +245,13 @@ function roView(v, ctx) {
   return '<details class="rp-sec" open><summary>' + esc(t('sp.plans.before')) + '</summary><div class="rp-sec-b">' + (b || '<p class="muted">' + esc(t('sp.plans.noNotes')) + '</p>') + '</div></details>' +
     '<details class="rp-sec" open><summary>' + esc(t('sp.plans.after')) + '</summary><div class="rp-sec-b">' + (a || '<p class="muted">' + esc(t('sp.plans.noNotes')) + '</p>') + '</div></details>' + legacyHtml(v);
 }
+/* trænerens note for svømmeren i hele stævnet (dokument 'sn', deles af svømmerens løb) */
+function noteBox(c) {
+  var v = SP.noteText ? SP.noteText(c) : '';
+  return '<div class="field rp-sn" id="rpSn"><label for="rp-sn">' + esc(t('sp.note.head')) + '</label><p class="small muted">' + esc(t('sp.note.help')) + '</p>' +
+    '<textarea id="rp-sn" rows="2" maxlength="' + SN.MAX_LEN + '" placeholder="' + esc(t('sp.note.ph')) + '" data-chg="snf">\n' + esc(v) + '</textarea></div>';
+}
+SP.chg.snf = function (el) { var r = ui.rp; if (!r || r.shared) return; if (SP.saveNote(r.ctx, el.value)) { r.saved = true; updateSave(); } };
 function editorHtml() {
   var r = ui.rp, c = r.ctx, ro = !!r.shared, st = r.start, v = ro ? r.shared.v : vals(r.id);
   var meta = [];
@@ -232,7 +265,8 @@ function editorHtml() {
   if (SP.histBtn && c.swimmerName) h += '<div class="rp-hrow">' + SP.histBtn(c.swimmerName, c.club, c.birthYear || (st && st.entry && st.entry.birthYear), '') + '</div>';
   if (ro) h += '<div class="note">' + esc(t('sp.plans.sharedNote', { name: r.shared.ownerName || t('sp.plans.otherCoach') })) + '</div>';
   if (r.orphan) h += '<div class="note" id="rpOrphan"><b>' + esc(t('sp.plans.orphanHead')) + '</b> ' + esc(t('sp.plans.orphanText')) + '</div>';
-  if (ro) return h + roView(v, c) + '</div>';
+  if (ro) return h + (r.shared.note ? '<div class="rp-ro rp-sn" id="rpSnRo"><b>' + esc(t('sp.note.head')) + '</b><p>' + esc(r.shared.note) + '</p></div>' : '') + roView(v, c) + '</div>';
+  h += noteBox(c);
   var passedNow = passed(st), afterOpen = passedNow || RP.legacyEvalFilled(v) || RP.AFTER.some(function (k) { return RP.isFilled(v[k]); });
   h += '<details class="rp-sec" id="rpBefore" open><summary>' + esc(t('sp.plans.before')) + '</summary><div class="rp-sec-b">' +
     roleHead('swimmer') + fpChoose(v, 'focusPoints', FT.head) + taField('swimmerNote', { aria: FT.swimmer + ': ' + FT.ph, ph: FT.ph }) +
@@ -329,12 +363,25 @@ function planRow(p, idx, act, extra) {
   return '<button class="rp-pl' + (o ? ' orph' : '') + '" data-act="' + act + '" ' + extra + '><span class="rp-pl-t">' + esc(t('sp.plans.race', { no: p.v.evNumber == null ? '?' : p.v.evNumber })) + (p.v.evLabel ? ' · ' + esc(p.v.evLabel) : '') +
     (o ? ' <span class="pill warn">' + esc(t('sp.plans.noStart')) + '</span>' : '') + '</span><small>' + summaryLine(p.v) + '</small></button>';
 }
-function groupsHtml(plans, idx, act, attr) {
-  return RP.groupBySwimmer(plans, sk).map(function (g) {
+/* swimmer-note under gruppens overskrift (kort, med redigér-knap for egne) */
+function noteRow(g, by, notes, edit) {
+  var n = notes && notes[g.key];
+  if (!n && !edit) return '';
+  return '<div class="rp-gn">' + (n ? '<span class="rp-gn-t" title="' + esc(n.text) + '"><b>' + esc(t('sp.note.short')) + '</b> ' + esc(SN.short(n.text, 90)) + '</span>' : '') +
+    (edit && SP.noteBtn ? SP.noteBtn({ swimmerName: g.name, club: g.club, birthYear: by }, '') : '') + '</div>';
+}
+function groupsHtml(plans, idx, act, attr, notes) {
+  var groups = RP.groupBySwimmer(plans, sk), have = {}, edit = act === 'rpOpenId';
+  groups.forEach(function (g) { have[g.key] = 1; });
+  var only = Object.keys(notes || {}).filter(function (k) { return !have[k]; }).map(function (k) { return notes[k]; });
+  only.sort(function (a, b) { return a.name.localeCompare(b.name, window.SSI18n.locale()); });
+  return only.map(function (n) {
+    return '<section class="club open rp-g rp-gonly"><div class="rp-gh"><span class="club-n">' + esc(n.name) + '</span><small class="muted">' + esc(n.club) + '</small></div>' + noteRow({ key: n.key, name: n.name, club: n.club }, n.birthYear, notes, edit) + '</section>';
+  }).join('') + groups.map(function (g) {
     var by = null; g.plans.forEach(function (p) { if (!by && p.v.birthYear) by = p.v.birthYear; });
     return '<section class="club open rp-g"><div class="rp-gh"><span class="club-n">' + esc(g.name) + '</span><small class="muted">' + esc(g.club) + ' · ' + esc(tn('sp.plans.nPlans', g.plans.length)) + '</small>' +
       (act === 'rpOpenId' && SP.histBtn ? SP.histBtn(g.name, g.club, by, 'rp-hist') : '') +
-      (act === 'rpOpenId' ? '<button class="btn sm rp-b rp-hist" data-act="sumOpenSwimmer" data-k="' + esc(g.key) + '" aria-label="' + esc(t('sp.sum.btnSwAria', { name: g.name })) + '">' + esc(t('sp.sum.btnSw')) + '</button>' : '') + '</div>' +
+      (act === 'rpOpenId' ? '<button class="btn sm rp-b rp-hist" data-act="sumOpenSwimmer" data-k="' + esc(g.key) + '" aria-label="' + esc(t('sp.sum.btnSwAria', { name: g.name })) + '">' + esc(t('sp.sum.btnSw')) + '</button>' : '') + '</div>' + noteRow(g, by, notes, edit) +
       '<div class="rp-pls">' + g.plans.map(function (p) { return planRow(p, idx, act, attr(p)); }).join('') + '</div></section>';
   }).join('');
 }
@@ -345,15 +392,19 @@ function sharedHtml(m) {
   if (!sh || (sh.busy && !sh.plans)) h += '<p class="muted">' + esc(t('sp.plans.loading')) + '</p>';
   else if (sh.err && !sh.plans) h += '<div class="err">' + esc(sh.err) + '</div>';
   else {
-    var idx = startIdx(), ps = (sh.plans || []).map(function (p, i) { return { id: p.id, v: D.values(p.fields), owner: p.ownerName, i: i }; }).filter(function (p) { return RP.hasContent(p.v); });
+    var idx = startIdx(), ps = (sh.plans || []).map(function (p, i) { return { id: p.id, v: D.values(p.fields), owner: p.ownerName, i: i }; }).filter(function (p) { return D.kindOf(p.id) === 'rp' && RP.hasContent(p.v); });
+    var sns = {}, anyNote = false;
+    (sh.plans || []).forEach(function (p) { if (D.kindOf(p.id) !== 'sn') return; var o = p.ownerName || ''; (sns[o] = sns[o] || []).push({ id: p.id, v: D.values(p.fields) }); });
+    Object.keys(sns).forEach(function (o) { sns[o] = SN.byKey(sns[o], sk); if (Object.keys(sns[o]).length) anyNote = true; });
     if (sh.err) h += '<div class="err">' + esc(sh.err) + '</div>';
-    if (!ps.length) h += '<p class="muted" id="rpSharedEmpty">' + esc(t('sp.plans.sharedEmpty')) + '</p>';
+    if (!ps.length && !anyNote) h += '<p class="muted" id="rpSharedEmpty">' + esc(t('sp.plans.sharedEmpty')) + '</p>';
     else {
       var owners = {}, order = [];
       ps.forEach(function (p) { var k = p.owner || ''; if (!owners[k]) { owners[k] = []; order.push(k); } owners[k].push(p); });
+      Object.keys(sns).forEach(function (o) { if (Object.keys(sns[o]).length && !owners[o]) { owners[o] = []; order.push(o); } });
       order.sort(function (a, b) { return a.localeCompare(b, window.SSI18n.locale()); });
       order.forEach(function (o) {
-        h += '<h3 class="rp-owner">' + esc(t('sp.plans.sharedByHead', { name: o || t('sp.plans.unknownOwner') })) + '</h3>' + groupsHtml(owners[o], idx, 'rpOpenShared', function (p) { return 'data-i="' + p.i + '"'; });
+        h += '<h3 class="rp-owner">' + esc(t('sp.plans.sharedByHead', { name: o || t('sp.plans.unknownOwner') })) + '</h3>' + groupsHtml(owners[o], idx, 'rpOpenShared', function (p) { return 'data-i="' + p.i + '"'; }, sns[o]);
       });
     }
   }
@@ -361,13 +412,13 @@ function sharedHtml(m) {
 }
 function viewPlans() {
   var m = SP.curMeet(), idx = startIdx();
-  var list = docs.list(m.id, 'rp').filter(function (p) { return RP.hasContent(p.v); });
+  var list = docs.list(m.id, 'rp').filter(function (p) { return RP.hasContent(p.v); }), notes = SN.byKey(docs.list(m.id, 'sn'), sk), noteN = Object.keys(notes).length;
   var h = '<section class="card" id="rpOverview"><div class="row between"><h2>' + esc(t('sp.plans.title')) + '</h2>' + (list.length ? '<button class="btn sm" id="sumOpen" data-act="sumOpen">' + esc(t('sp.sum.btn')) + '</button>' : '') + '</div>';
-  if (!list.length) h += '<p class="muted" style="margin-top:6px" id="rpEmpty">' + esc(t('sp.plans.empty')) + '</p>';
+  if (!list.length && !noteN) h += '<p class="muted" style="margin-top:6px" id="rpEmpty">' + esc(t('sp.plans.empty')) + '</p>';
   else {
     var n = RP.splitOrphans(list, idx).orphans.length;
     h += '<p class="small muted" style="margin:4px 0 8px">' + esc(tn('sp.plans.count', list.length)) + (n ? ' · ' + esc(t('sp.plans.orphans', { n: n })) : '') + '</p>' +
-      groupsHtml(list, idx, 'rpOpenId', function (p) { return 'data-id="' + esc(p.id) + '"'; });
+      groupsHtml(list, idx, 'rpOpenId', function (p) { return 'data-id="' + esc(p.id) + '"'; }, notes);
   }
   h += '</section>';
   return h + sharedHtml(m);

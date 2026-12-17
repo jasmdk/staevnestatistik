@@ -58,6 +58,22 @@ function nextStarts(tl, isFocus, nowMin, offsetMin, today) {
   return rows;
 }
 
+/* Deltagerliste-afsnit (kind 'entries'): de markerede svømmeres løb i løbsrækkefølge. Rækker { entry, ev, start (min el. null), evIndex, over }.
+   Starttid er løbets forventede start (ev.start fra tidsplanen); der er intet heat/bane. off: forskydning i minutter. */
+function entryStarts(session, isFocus, nowMin, off, today) {
+  var rows = [];
+  ((session && session.events) || []).forEach(function (ev, i) {
+    var m = /^(\d{1,2}):(\d\d)$/.exec(ev.start || ''), st = m ? +m[1] * 60 + +m[2] : null;
+    (ev.entries || []).forEach(function (e) {
+      if (!isFocus(e)) return;
+      var exp = st == null ? null : st + (off || 0);
+      rows.push({ entry: e, ev: ev, evIndex: i, start: exp, over: exp != null && !!today && exp + OVER_GRACE < nowMin });
+    });
+  });
+  rows.sort(function (a, b) { return (a.ev.number - b.ev.number) || a.evIndex - b.evIndex; });
+  return rows;
+}
+
 /* tekster slås op i ordbogen (lang-views.js) ved brug */
 function t(key, vars) { var I = root.SSI18n; return I ? I.t(key, vars) : key; }
 /* "om 12 min" / "nu" / "for 4 min siden" ('' når der ikke kan sammenlignes) */
@@ -84,7 +100,7 @@ function clock(search, realNow, loadMs, parseHM) {
 }
 
 var api = { OVER_GRACE: OVER_GRACE, isToday: isToday, autoFollow: autoFollow, indexOfHeat: indexOfHeat, lanesFor: lanesFor, heatEntries: heatEntries,
-            nextStarts: nextStarts, relText: relText, clock: clock };
+            nextStarts: nextStarts, entryStarts: entryStarts, relText: relText, clock: clock };
 root.SPLive = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

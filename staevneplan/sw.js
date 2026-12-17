@@ -1,9 +1,9 @@
 /* Stævneplan service worker: offline app-shell. Cacher aldrig noget under api/. */
-var VERSION = 'sp-v13';
+var VERSION = 'sp-v16';
 var CACHE = 'staevneplan-' + VERSION;
 var SCOPE = self.registration.scope;
 var API_PATH = new URL('api/', SCOPE).pathname;
-var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', '../ss-shared/css/base.css', 'css/plan.css', '../ss-shared/js/i18n.js', '../ss-shared/js/lang-shared.js', 'js/lang.js', 'js/lang-views.js', '../ss-shared/js/util.js', '../ss-shared/js/schedule.js', '../ss-shared/js/startlist.js', '../ss-shared/js/storage.js', '../ss-shared/js/parser.js', '../ss-shared/js/core.js', '../ss-shared/js/sources.js', 'js/docs.js', 'js/archive.js', 'js/focuspoints.js', 'js/history.js', 'js/focus.js', 'js/plan.js', 'js/planupdate.js', 'js/views-meets.js', 'js/views-swimmers.js', 'js/live-logic.js', 'js/views-live.js', 'js/views-next.js', 'js/raceplan.js', 'js/summary.js', 'js/summary-pdf.js', 'js/views-history.js', 'js/views-summary.js', 'js/views-plans.js', 'js/views-stubs.js', 'js/start.js'];
+var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', '../ss-shared/css/base.css', 'css/plan.css', '../ss-shared/js/i18n.js', '../ss-shared/js/lang-shared.js', 'js/lang.js', 'js/lang-views.js', '../ss-shared/js/util.js', '../ss-shared/js/schedule.js', '../ss-shared/js/startlist.js', '../ss-shared/js/storage.js', '../ss-shared/js/parser.js', '../ss-shared/js/entrylist.js', '../ss-shared/js/core.js', '../ss-shared/js/sources.js', 'js/docs.js', 'js/archive.js', 'js/focuspoints.js', 'js/history.js', 'js/focus.js', 'js/plan.js', 'js/planupdate.js', 'js/views-meets.js', 'js/views-swimmers.js', 'js/live-logic.js', 'js/views-live.js', 'js/views-next.js', 'js/raceplan.js', 'js/notes.js', 'js/summary.js', 'js/summary-pdf.js', 'js/views-history.js', 'js/views-summary.js', 'js/views-plans.js', 'js/views-notes.js', 'js/views-stubs.js', 'js/start.js'];
 var CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',

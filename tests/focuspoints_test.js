@@ -25,9 +25,29 @@ check('byId/label: kendt, tidligere og ukendt', FP.byId('kick').id === 'kick' &&
 /* ---- vending ---- */
 var fri100 = { evLabel: '100m Fri Piger', legs: 1, distance: 100, poolLength: 25 };
 check('alle 14 for 100 m i 25 m-bassin', ids(fri100).join() === ALL);
-check('samme liste for alle discipliner', ['100m Ryg Piger', '100m Bryst Piger', '200m Butterfly Piger', '200m Medley Piger', '400m Fri Piger'].every(function (l) {
+check('samme liste for alle discipliner', ['100m Ryg Piger', '100m Bryst Piger', '200m Butterfly Piger', '400m Fri Piger'].every(function (l) {
   return ids({ evLabel: l, legs: 1, poolLength: 25 }).join() === ALL;
-}));
+}) && ids({ evLabel: '4x100m Medley Mix', legs: 4, distance: 400, poolLength: 25 }).join() === ALL);
+
+/* ---- individuel medley: punkter pr. disciplin ---- */
+check('isMedley: individuel medley (også "IM") men ikke stafet/holdmedley', FP.isMedley({ evLabel: '200m Medley Herrer', legs: 1 }) && FP.isMedley({ evLabel: '100m Medley Piger' }) && FP.isMedley({ evLabel: '200m Individuel Medley Damer' }) && FP.isMedley({ evLabel: '200m IM Damer' }) &&
+  !FP.isMedley({ evLabel: '4x50m Holdmedley Mix' }) && !FP.isMedley({ evLabel: '4x50m Medley Mix', legs: 4 }) && !FP.isMedley({ evLabel: '200m Medley Mix', legs: 4, distance: 200 }) && !FP.isMedley({ evLabel: 'Holdkap Medley' }) && !FP.isMedley({ evLabel: '100m Fri Piger' }) && !FP.isMedley(null));
+var med200 = { evLabel: '200m Medley Herrer', legs: 1, distance: 200, poolLength: 25 }, med100 = { evLabel: '100m Medley Piger', legs: 1, distance: 100, poolLength: 25 };
+var lay = FP.medleyLayout(med200);
+check('medley: generelle punkter som én række', lay.general.map(function (p) { return p.id; }).join() === 'warmup,prerace,start,splits,pacing,backend,finish' && FP.medleyLayout({ evLabel: '100m Fri' }) === null);
+check('medley: fire discipliner i rækkefølge fly, ryg, bryst, fri med danske navne', lay.strokes.map(function (s) { return s.id + ':' + s.label; }).join() === 'fly:Butterfly,back:Ryg,breast:Bryst,free:Fri');
+check('medley: punkter pr. disciplin (200 m i 25 m: fri-vending vises)', lay.strokes.every(function (s) { return s.points.map(function (p) { return p.base; }).join() === 'streamline,breathing,pull,kick,frequency,power,turn'; }) && lay.strokes[0].points[2].id === 'fly:pull' && lay.strokes[3].points[6].id === 'free:turn');
+var l100 = FP.medleyLayout(med100);
+check('medley: 100 m i 25 m-bassin: fri-strækket er 25 m -> ingen fri-vending, de øvrige har vending', l100.strokes[3].points.map(function (p) { return p.base; }).indexOf('turn') === -1 && l100.strokes.slice(0, 3).every(function (s) { return s.points.some(function (p) { return p.base === 'turn'; }); }));
+check('medley: 200 m i 50 m-bassin: fri-strækket 50 m -> ingen fri-vending; ukendt distance viser den', FP.medleyLayout({ evLabel: '200m Medley Piger', distance: 200, poolLength: 50 }).strokes[3].points.length === 6 && FP.medleyLayout({ evLabel: 'Medley', poolLength: 25 }).strokes[3].points.length === 7);
+check('medley: pointsFor giver generelle + pr. disciplin (7 + 28; 6 uden fri-vending)', ids(med200).length === 35 && ids(med100).length === 34 && ids(med200)[7] === 'fly:streamline' && ids(med100).indexOf('free:turn') === -1 && ids(med200).indexOf('turn') === -1);
+check('namespacede id\'er: label "Butterfly: Armtag", ukendt/ikke-medley tæller ikke', FP.label('fly:pull') === 'Butterfly: Armtag' && FP.label('free:kick') === 'Fri: Benspark' && FP.byId('fly:pull').short === 'Armtag' && FP.byId('fly:pull').stroke === 'fly' && FP.byId('fly:nope') === null && FP.byId('swim:pull') === null);
+check('namespacede id\'er: toggled/knownChosen bevarer alt, gamle ikke-namespacede punkter er stadig gyldige', FP.toggled(['pull'], 'fly:pull', true).join() === 'pull,fly:pull' && FP.knownChosen(['pull', 'fly:pull', 'back:xx', 'free:turn']).join() === 'pull,fly:pull,free:turn' && FP.toggled(['fly:pull'], 'fly:pull', false).length === 0);
+check('rækkefølge (ALL): generelle, derefter butterfly...fri', FP.ALL.length === 14 + 28 && FP.ALL.indexOf(FP.byId('fly:pull')) < FP.ALL.indexOf(FP.byId('back:streamline')) && FP.ALL.indexOf(FP.byId('free:turn')) === FP.ALL.length - 1);
+sb.SSI18n.setLang('en');
+check('engelske disciplinnavne', FP.label('back:pull') === 'Backstroke: Arm stroke' && FP.label('breast:turn') === 'Breaststroke: Turn' && FP.medleyLayout(med200).strokes.map(function (s) { return s.label; }).join() === 'Butterfly,Backstroke,Breaststroke,Freestyle');
+sb.SSI18n.setLang('da');
+
 check('ingen vending når distancen <= bassinlængden (25 m i 25 m, 50 m i 50 m)', ids({ evLabel: '25m Fri Piger', legs: 1, distance: 25, poolLength: 25 }).join() === NOTURN &&
   ids({ evLabel: '50m Fri Piger', legs: 1, distance: 50, poolLength: 50 }).indexOf('turn') === -1);
 check('vending når distancen > bassinlængden', ids({ evLabel: '50m Fri Piger', legs: 1, distance: 50, poolLength: 25 }).indexOf('turn') !== -1 && ids({ evLabel: '100m Fri Piger', legs: 1, distance: 100, poolLength: 50 }).indexOf('turn') !== -1);

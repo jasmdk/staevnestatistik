@@ -78,6 +78,7 @@ function previewCard(st) {
 function render() {
   var s = SP.curSession(), m = SP.curMeet();
   if (!s) return '<section class="card empty"><p>' + esc(t('sp.live.noSession')) + '</p><button class="btn primary" data-act="tab" data-tab="meets">' + esc(t('sp.live.toMeets')) + '</button></section>';
+  if (s.kind === 'entries') return '<section class="card empty" id="liveEntries"><h2>' + esc(t('sp.live.entriesHead')) + '</h2><p class="muted" style="margin-top:6px">' + esc(t('sp.live.entriesText')) + '</p><button class="btn primary" id="btnToNext" data-act="tab" data-tab="next">' + esc(t('sp.live.entriesGo')) + '</button></section>';
   var st = state(s);
   if (!st.tl.length) return '<section class="card empty"><p>' + esc(t('sp.live.noEvents')) + '</p></section>';
   var it = st.tl[st.idx], tm = expText(it, st.off), last = st.idx >= st.tl.length - 1, first = st.idx <= 0;

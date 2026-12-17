@@ -22,9 +22,10 @@ function buildOpts(s) {
 function meetItems() {
   var m = SP.curMeet(); if (!m) return [];
   var idx = RP.startIndex(m, sk), meta = { id: m.id, name: m.name, startDate: m.startDate || '', endDate: m.endDate || '' };
+  var notes = window.SPNotes.byKey(docs.list(m.id, 'sn'), sk);
   return docs.list(m.id, 'rp').filter(function (p) { return RP.hasContent(p.v); }).map(function (p) {
-    var st = idx[p.id];
-    return { meet: meta, id: p.id, v: p.v, heat: st ? st.heat : null, lane: st && st.entry && st.entry.lane != null ? st.entry.lane : null, dateIso: st && st.session ? st.session.dateIso : null };
+    var st = idx[p.id], nt = notes[sk({ name: p.v.swimmerName || '', club: p.v.club || '' })];
+    return { meet: meta, id: p.id, v: p.v, note: nt ? nt.text : '', heat: st ? st.heat : null, lane: st && st.entry && st.entry.lane != null ? st.entry.lane : null, dateIso: st && st.session ? st.session.dateIso : null };
   });
 }
 
@@ -43,6 +44,7 @@ function reportHtml(sum) {
   sum.swimmers.forEach(function (s) {
     var st = SM.swimmerTitle(s);
     h += '<section class="sm-sw"><h2>' + esc(st.name) + '</h2>' + (st.meta ? '<p class="sm-meta">' + esc(st.meta) + '</p>' : '');
+    SM.noteLines(s, sum.multi).forEach(function (l) { h += '<p class="sm-note"><b>' + esc(t('sp.note.head')) + (l.meetName ? ' (' + esc(l.meetName) + ')' : '') + ':</b> ' + esc(l.text) + '</p>'; });
     s.races.forEach(function (r) {
       var m = SM.raceMeta(r, sum.multi);
       h += '<article class="sm-race"><h3>' + esc(SM.raceTitle(r)) + '</h3>' + (m.length ? '<p class="sm-meta">' + esc(m.join(' · ')) + '</p>' : '');

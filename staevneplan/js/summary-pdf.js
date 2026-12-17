@@ -81,6 +81,9 @@ function render(sum, JsPDF) {
     var st = sm.swimmerTitle(s);
     draw([item(st.name, 'bold', 15, 0, 3)].concat(st.meta ? [item(st.meta, 'normal', 10, 0, 0.5)] : []));
     rule();
+    sm.noteLines(s, sum.multi).forEach(function (n) {
+      draw([item(t('sp.note.head') + (n.meetName ? ' (' + n.meetName + ')' : ''), 'bold', 9.5, 0, 1.6), item(n.text, 'normal', 9.5, 3, 0.3)]);
+    });
     s.races.forEach(function (r) {
       var meta = sm.raceMeta(r, sum.multi), block = [item(sm.raceTitle(r), 'bold', 11, 0, 3)];
       if (meta.length) block.push(item(meta.join(' · '), 'normal', 9, 0, 0.3));

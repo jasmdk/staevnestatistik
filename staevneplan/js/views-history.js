@@ -50,6 +50,15 @@ function records() {
   });
   return out;
 }
+/* trænerens noter (dokumenter 'sn') på samme form */
+function noteRecords() {
+  var out = [];
+  SP.liveMeets().forEach(function (m) {
+    var meta = { id: m.id, name: m.name, startDate: m.startDate || '', endDate: m.endDate || '', createdAt: m.createdAt || 0, archived: SP.isArchived(m) };
+    docs.list(m.id, 'sn').forEach(function (p) { out.push({ meetId: m.id, meet: meta, id: p.id, v: p.v }); });
+  });
+  return out;
+}
 /* fødselsår fra stævnernes startlister (for planer uden birthYear): svømmernøgle -> år */
 function birthIndex() {
   var idx = {};
@@ -123,15 +132,16 @@ function timelineHtml(list) {
   }).join('') + '</section>';
 }
 function histHtml() {
-  var tg = ui.hist, res = H.build({ name: tg.name, club: tg.club, birthYear: tg.birthYear }, records(), { birthYearOf: birthYearOf }), ls = loader.state;
+  var tg = ui.hist, res = H.build({ name: tg.name, club: tg.club, birthYear: tg.birthYear }, records(), { birthYearOf: birthYearOf, notes: noteRecords() }), ls = loader.state;
   var h = '<div class="rp-top"><button class="btn" id="hiBack" data-act="histClose" aria-label="' + esc(t('sp.hist.backAria')) + '">' + esc(HT.back) + '</button>' +
     '<div class="rp-ttl"><b>' + esc(H.T.title + tg.name) + '</b><small>' + esc(tg.club || '') + '</small></div></div><div class="rp-body">';
   if (ls.pending > 0) h += '<p class="small muted" id="hiLoading" role="status">' + esc(H.T.loading(ls.pending)) + '</p>';
   else if (ls.done && ls.missing.length) h += '<div class="note" id="hiMissing">' + esc(H.T.missing(ls.missing.length)) + '</div>';
-  if (!res.races.length) return h + '<p class="muted" id="hiEmpty">' + esc(H.T.empty) + '</p></div>';
-  h += '<div class="rp-hrow"><button class="btn sm" id="hiPdf" data-act="sumOpenHist">' + esc(t('sp.sum.btnHist')) + '</button></div>' + statsHtml(res.stats) + timelineHtml(res.timeline);
+  if (!res.groups.length) return h + '<p class="muted" id="hiEmpty">' + esc(H.T.empty) + '</p></div>';
+  if (res.races.length) h += '<div class="rp-hrow"><button class="btn sm" id="hiPdf" data-act="sumOpenHist">' + esc(t('sp.sum.btnHist')) + '</button></div>' + statsHtml(res.stats) + timelineHtml(res.timeline);
   res.groups.forEach(function (g) {
     h += '<section class="hi-meet"><div class="hi-mh"><h3>' + esc(g.meet.name || '') + '</h3><small class="muted">' + esc(dates(g.meet)) + '</small>' + (g.meet.archived ? ' <span class="pill">' + esc(HT.archived) + '</span>' : '') + '</div>' +
+      (g.note ? '<div class="hi-note"><b>' + esc(t('sp.note.head')) + '</b><p>' + esc(g.note) + '</p></div>' : '') +
       g.races.map(raceHtml).join('') + '</section>';
   });
   return h + '</div>';
@@ -167,6 +177,8 @@ window.SSI18n.onChange(function () { if (ui.hist) paint(); });
 SP.act.sumOpenHist = function () {
   var tg = ui.hist; if (!tg || !SP.openSummary) return;
   var items = H.collect({ name: tg.name, club: tg.club, birthYear: tg.birthYear }, records(), birthYearOf).filter(function (r) { return RP.hasContent(r.v); }).map(function (r) { return { meet: r.meet, id: r.id, v: r.v }; });
+  var nb = {}; H.build({ name: tg.name, club: tg.club, birthYear: tg.birthYear }, [], { birthYearOf: birthYearOf, notes: noteRecords() }).groups.forEach(function (g) { if (g.note) nb[g.meetId] = g.note; });
+  items.forEach(function (it) { if (nb[it.meet.id]) it.note = nb[it.meet.id]; });
   SP.openSummary({ items: items, single: { name: tg.name, club: tg.club, birthYear: tg.birthYear } });
 };
 /* Esc lukker historikken først (registreres før editorens egen Esc-lytter) */

@@ -39,15 +39,56 @@ function addSessionFromParsed(m, parsed, name, source) {
 var applySource = SPUpdate.applySource;
 
 /* ---------- svømmetider.dk ---------- */
-var fileKey = SPUpdate.fileKey, startlistCands = SPUpdate.startlistCands;
+var fileKey = SPUpdate.fileKey, EL = window.SSEntryList;
 async function srcLookup(st, input) {
   st.busy = true; st.stage = 'lookup'; st.error = ''; st.data = null; refreshSt(st);
   try { return await svm.lookup(input); }
   catch (e) { st.error = errMsg(e); return null; }
   finally { st.busy = false; st.stage = ''; }
 }
-async function importStartlists(mid, files, st) {
-  var made = 0; st.errs = [];
+/* deltagerliste (+ tidsplan) ind i stævnet som afsnit af slagsen 'entries'. En tidsplan alene importeres ikke, men opdaterer eksisterende deltagerliste-afsnit. */
+async function importEntryFiles(mid, ents, scs, st) {
+  var made = 0, sc = null, scFile = null, i, m;
+  for (i = 0; i < scs.length && !sc; i++) {
+    st.progress = t('sp.meets.fetching', { i: i + 1, n: scs.length, name: scs[i].name }); refreshSt(st);
+    try {
+      var tx = await svm.extractPdfText(await svm.fetchFile(S.meets[mid].source.id, scs[i])), ps = EL.parseSchedule(tx);
+      if (EL.scheduleOk(ps)) { sc = ps; scFile = scs[i]; } else (st.notes = st.notes || []).push(t('sp.meets.scheduleUnreadable', { name: scs[i].name }));
+    } catch (e) { (st.notes = st.notes || []).push(t('sp.meets.scheduleUnreadable', { name: scs[i].name })); }
+  }
+  for (i = 0; i < ents.length; i++) {
+    var f = ents[i]; m = S.meets[mid];
+    if (!m || m.deleted) break;
+    st.progress = t('sp.meets.fetching', { i: i + 1, n: ents.length, name: f.name }); refreshSt(st);
+    try {
+      var p = EL.parseEntryList(await svm.extractPdfText(await svm.fetchFile(m.source.id, f)));
+      if (!p.events.length) throw new Error(t('sp.meets.noEvents'));
+      m = S.meets[mid]; if (!m || m.deleted) break;
+      var res = EL.importEntries(m, p, sc, { sourceFile: fileKey(f), scheduleFile: scFile ? fileKey(scFile) : null, focusKeys: focusKeysOf([{ events: p.events }].concat(EL.entriesSessions(m))) });
+      if (!m.venue) m.venue = p.venue || '';
+      if (!m.sessions.length && p.poolLength) m.poolLength = p.poolLength;
+      core.touchMeet(m);
+      if (!res.sessions.length) (st.notes = st.notes || []).push(t('sp.meets.entriesCovered'));
+      else {
+        made++;
+        if (res.hadOld) {
+          var rep = SPUpdate.buildReport(res.changes, { newSession: { events: p.events }, oldSession: null });
+          rep.name = EL.ENTRY_NAME; (st.reports = st.reports || []).push(rep);
+        }
+      }
+    } catch (e) { st.errs.push(f.name + ': ' + errMsg(e)); }
+  }
+  if (!ents.length && sc) {
+    m = S.meets[mid];
+    var ar = m && EL.applySchedule(m, sc, { scheduleFile: fileKey(scFile) });
+    if (ar) { core.touchMeet(m); made++; } else (st.notes = st.notes || []).push(t('sp.meets.scheduleAlone'));
+  }
+  return made;
+}
+async function importStartlists(mid, allFiles, st) {
+  var made = 0; st.errs = []; st.notes = [];
+  var files = allFiles.filter(function (f) { return !f._kind || f._kind === 'startlist'; });
+  var m0 = S.meets[mid], entN = m0 ? EL.entriesSessions(m0).reduce(function (n, s) { return n + s.events.length; }, 0) : 0;
   for (var i = 0; i < files.length; i++) {
     var f = files[i], m = S.meets[mid];
     if (!m || m.deleted) break;
@@ -68,6 +109,16 @@ async function importStartlists(mid, files, st) {
       s.sourceFile = fileKey(f); core.touchMeet(m); made++;
     } catch (e) { st.errs.push(f.name + ': ' + errMsg(e)); }
   }
+  var mm = S.meets[mid];
+  if (mm && !mm.deleted) {
+    made += await importEntryFiles(mid, allFiles.filter(function (f) { return f._kind === 'entries'; }), allFiles.filter(function (f) { return f._kind === 'schedule'; }), st);
+    mm = S.meets[mid];
+    /* opgradering: løb der nu står i en startliste forsvinder fra deltagerlisten */
+    if (mm && !mm.deleted && entN) {
+      var rec = EL.reconcile(mm);
+      if (rec.events) { core.touchMeet(mm); st.notes.push(tn('sp.meets.entriesUpgraded', rec.events)); }
+    }
+  }
   st.progress = ''; st.made = made;
   return made;
 }
@@ -79,7 +130,7 @@ function focusKeysOf(sessions) {
 }
 function planDocs(mid) { return SP.docs.list(mid, 'rp').filter(function (p) { return SPRaceplan.hasContent(p.v); }); }
 function askUpdate(st, mid, p, f) {
-  var m = S.meets[mid], best = m && SSStartlist.bestMatch(p, m);
+  var m = S.meets[mid], best = m && SSStartlist.bestMatch(p, { sessions: m.sessions.filter(function (x) { return !EL.isEntries(x); }) });
   if (!best || st !== ui.upd) return Promise.resolve(null);
   var rep = SPUpdate.buildReport(SSStartlist.diffSession(best.session, p, focusKeysOf([best.session, { events: p.events }])), { oldSession: best.session });
   return new Promise(function (resolve) {
@@ -111,7 +162,7 @@ async function nmFetch() {
   var u = (st.url || '').trim();
   if (!u) { st.error = t('sp.meets.needLink'); SP.renderView(); return; }
   var d = await srcLookup(st, u);
-  if (d) { st.data = d; st.cands = startlistCands(d, null); st.checked = st.cands.map(function () { return true; }); }
+  if (d) { st.data = d; st.cands = SPUpdate.fileCands(d, null); st.checked = SPUpdate.defaultChecks(st.cands, null); }
   refreshSt(st);
 }
 async function nmCreate() {
@@ -125,7 +176,7 @@ async function nmCreate() {
   st.busy = true; st.stage = 'create'; st.error = ''; refreshSt(st);
   var n = files.length ? await importStartlists(m.id, files, st) : 0;
   st.busy = false; st.stage = ''; st.done = true;
-  if (!st.errs.length) { ui.nm = null; SP.toast(n ? tn('sp.meets.createdWith', n) : t('sp.meets.created')); }
+  if (!st.errs.length) { ui.nm = null; SP.toast((n ? tn('sp.meets.createdWith', n) : t('sp.meets.created')) + ((st.notes || []).length ? ' ' + st.notes.join(' ') : '')); }
   SP.renderAll();
 }
 async function updOpen() {
@@ -137,8 +188,8 @@ async function updOpen() {
     var sig = SPUpdate.sourceSig(mm), chg = SPUpdate.changedKeys(mm.files, d);
     applySource(mm, d, true);
     if (SPUpdate.sourceSig(mm) !== sig) core.touchMeet(mm);
-    st.data = d; st.cands = startlistCands(d, mm, true).map(function (f) { return chg[fileKey(f)] ? Object.assign({}, f, { _changed: true }) : f; });
-    st.checked = st.cands.map(function (f) { return !f._have || !!f._changed; });
+    st.data = d; st.cands = SPUpdate.fileCands(d, mm, true).map(function (f) { return chg[fileKey(f)] ? Object.assign({}, f, { _changed: true }) : f; });
+    st.checked = SPUpdate.defaultChecks(st.cands, mm);
     /* Listen er set: beskeden forsvinder, og den samme kilde giver ikke ny besked */
     ui.news[mm.id] = null;
   }
@@ -152,7 +203,7 @@ async function updRun() {
   var n = await importStartlists(st.mid, files, st);
   st.busy = false; st.stage = ''; st.done = true;
   ui.news[st.mid] = null;
-  if (!st.errs.length && !(st.reports && st.reports.length)) { if (ui.upd === st) ui.upd = null; SP.toast(tn('sp.meets.added', n)); }
+  if (!st.errs.length && !(st.reports && st.reports.length) && !(st.notes && st.notes.length)) { if (ui.upd === st) ui.upd = null; SP.toast(tn('sp.meets.added', n)); }
   SP.renderAll();
 }
 
@@ -188,6 +239,7 @@ function srcStatusHtml(st) {
   if (st.progress) h += '<p class="muted" style="margin-top:8px">' + esc(st.progress) + '</p>';
   if (st.error) h += '<div class="err">' + esc(st.error) + '</div>';
   st.errs.forEach(function (e) { h += '<div class="err">' + esc(e) + '</div>'; });
+  (st.notes || []).forEach(function (n) { h += '<p class="small muted srcNote">' + esc(n) + '</p>'; });
   return h;
 }
 function placeText(v) { return v ? [v.name, v.address, [v.postcode, v.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') : ''; }
@@ -205,7 +257,7 @@ function srcFilesHtml(st, mode) {
     st.cands.map(function (f, i) {
       var id = 'srcF-' + mode + '-' + i;
       return '<label class="switch" for="' + id + '"><input type="checkbox" id="' + id + '" data-chg="srcFile" data-mode="' + mode + '" data-i="' + i + '"' + (st.checked[i] ? ' checked' : '') + (st.busy ? ' disabled' : '') + '>' +
-        '<span>' + esc(f.name) + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· ' + (f._changed ? t('sp.meets.changedSince') : esc(t('sp.meets.haveIt'))) + '</span>' : '') + '</span></label>';
+        '<span>' + esc(f.name) + (f._kind === 'entries' ? ' <span class="small muted">· ' + esc(t('sp.meets.kind.entries')) + '</span>' : f._kind === 'schedule' ? ' <span class="small muted">· ' + esc(t('sp.meets.kind.schedule')) + '</span>' : '') + (f.date ? ' <span class="small muted">· ' + esc(fmtIso(f.date)) + '</span>' : '') + (f._have ? ' <span class="small muted">· ' + (f._changed ? t('sp.meets.changedSince') : esc(t('sp.meets.haveIt'))) + '</span>' : '') + '</span></label>';
     }).join('') + '</div>';
 }
 function viewNewMeet() {
@@ -290,7 +342,7 @@ function viewUpd(st) {
 }
 function sessionStats(s) {
   var sw = {}, hs = 0;
-  s.events.forEach(function (e) { hs += e.heats; e.entries.forEach(function (x) { sw[SSStartlist.swimmerKey(x)] = 1; }); });
+  s.events.forEach(function (e) { hs += e.heats || 0; e.entries.forEach(function (x) { sw[SSStartlist.swimmerKey(x)] = 1; }); });
   return { events: s.events.length, heats: hs, swimmers: Object.keys(sw).length };
 }
 /* ---------- arkiv (pr. bruger, se archive.js) ---------- */
@@ -362,7 +414,7 @@ function meetDetailHtml(m) {
   if (!m.sessions.length) h += '<p class="muted">' + esc(t('sp.meets.noSessions')) + '</p>';
   else h += '<div class="list" style="margin-top:6px">' + m.sessions.map(function (s) {
     var st = sessionStats(s);
-    return '<div class="item"><div class="grow"><span class="t" style="display:block">' + esc(s.name) + '</span><span class="small muted">' + esc(s.date || '') + (s.date ? ' · ' : '') + esc(tn('sp.meets.nEvents', st.events) + ' · ' + tn('sp.meets.nHeats', st.heats) + ' · ' + tn('sp.meets.nSwimmers', st.swimmers)) + '</span></div></div>';
+    return '<div class="item"><div class="grow"><span class="t" style="display:block">' + esc(s.name) + '</span><span class="small muted">' + esc(s.date || '') + (s.date ? ' · ' : '') + esc(tn('sp.meets.nEvents', st.events) + ' · ' + (s.kind === 'entries' ? t('sp.meets.noHeatsYet') : tn('sp.meets.nHeats', st.heats)) + ' · ' + tn('sp.meets.nSwimmers', st.swimmers)) + '</span></div></div>';
   }).join('') + '</div>';
   if (ui.delPanel === m.id) {
     h += '<div class="panel danger" id="delPanel" role="alertdialog" aria-label="' + esc(t('sp.meets.delAria')) + '"><h3>' + t('sp.meets.delTitle', { name: esc(m.name) }) + '</h3>' +

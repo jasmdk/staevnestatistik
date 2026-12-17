@@ -8,7 +8,7 @@ declare(strict_types=1);
  * Sletning = feltet "_deleted" med v:true (og et t); stævnets dokument bliver stående som gravsten.
  */
 
-const UD_KINDS = ['fc', 'fs', 'prefs', 'rp'];
+const UD_KINDS = ['fc', 'fs', 'prefs', 'rp', 'sn'];
 const UD_MAX_DATA = 65536;     // maks. størrelse på ét dokuments JSON
 const UD_MAX_FIELDS = 200;
 const UD_MAX_DOCS = 2000;      // pr. bruger pr. stævne
@@ -223,7 +223,7 @@ function h_mine_put(string $mid, string $docId): never
 }
 
 /**
- * GET meets/{mid}/plans → løbsplaner ('rp:') fra ANDRE brugere med adgang til stævnet, hvis prefs-dokument
+ * GET meets/{mid}/plans → løbsplaner ('rp:') og svømmernoter ('sn:') fra ANDRE brugere med adgang til stævnet, hvis prefs-dokument
  * har sharePlans = true. Skrivebeskyttet; inkluderer ejerens visningsnavn (ikke e-mail).
  */
 function h_plans_get(string $mid): never
@@ -232,7 +232,7 @@ function h_plans_get(string $mid): never
     meet_for($mid, $u);
     $rows = q_all('SELECT d.user_id, d.id, d.kind, d.data, d.updated_at, d.deleted, usr.name
         FROM {p}user_docs d JOIN {p}users usr ON usr.id = d.user_id
-        WHERE d.meet_id = ? AND d.user_id <> ? AND d.kind IN (\'prefs\', \'rp\')
+        WHERE d.meet_id = ? AND d.user_id <> ? AND d.kind IN (\'prefs\', \'rp\', \'sn\')
           AND d.user_id IN (SELECT owner_id FROM {p}meets WHERE id = ? UNION SELECT user_id FROM {p}meet_access WHERE meet_id = ? AND user_id IS NOT NULL)
         ORDER BY d.user_id, d.id', [$mid, $u['id'], $mid, $mid]);
     $sharing = [];
@@ -246,7 +246,7 @@ function h_plans_get(string $mid): never
     }
     $plans = [];
     foreach ($rows as $r) {
-        if ($r['kind'] !== 'rp' || (int)$r['deleted'] || !isset($sharing[(int)$r['user_id']])) {
+        if (!in_array($r['kind'], ['rp', 'sn'], true) || (int)$r['deleted'] || !isset($sharing[(int)$r['user_id']])) {
             continue;
         }
         $f = ud_decode((string)$r['data']);

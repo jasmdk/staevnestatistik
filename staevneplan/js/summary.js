@@ -64,6 +64,12 @@ function groupItems(items, opts) {
     var g = by[k];
     if (!g) { g = by[k] = { key: opts.single ? keyFn(who) : k, name: who.name || t('sp.plans.unknownSwimmer'), club: who.club || '', birthYear: opts.single ? year(opts.single.birthYear) : null, items: [] }; order.push(g); }
     if (!g.birthYear) g.birthYear = year(v.birthYear);
+    var nt = str(it.note).trim();
+    if (nt) {
+      var mm = it.meet || {}, mk = mm.id || '';
+      if (!g.notes) g.notes = [];
+      if (!g.notes.some(function (n) { return n.meetId === mk; })) g.notes.push({ meetId: mk, meetName: mm.name || '', start: mm.startDate || '', text: nt });
+    }
     g.items.push(it);
   });
   var I = root.SSI18n, loc = I ? I.locale() : 'da-DK';
@@ -79,7 +85,7 @@ function build(items, opts) {
   var times = opts.times !== false, sel = null, fp = FP();
   if (opts.keys) { sel = {}; opts.keys.forEach(function (k) { sel[k] = 1; }); }
   var meets = {}, meetList = [], clubs = {}, order = {};
-  fp.POINTS.forEach(function (p, i) { order[p.id] = i; });
+  fp.ALL.forEach(function (p, i) { order[p.id] = i; });
   var swimmers = groupItems(items, opts).filter(function (g) { return !sel || sel[g.key]; }).map(function (g) {
     var races = g.items.map(function (it) { return raceOf(it, times, opts.fmtDate); });
     races.sort(function (a, b) { return a.meetStart < b.meetStart ? -1 : a.meetStart > b.meetStart ? 1 : (a.meetId < b.meetId ? -1 : a.meetId > b.meetId ? 1 : a.no - b.no); });
@@ -91,7 +97,8 @@ function build(items, opts) {
     if (g.club) clubs[g.club] = 1;
     var improve = Object.keys(cnt).map(function (id) { return { id: id, label: fp.label(id), count: cnt[id] }; });
     improve.sort(function (a, b) { return b.count - a.count || order[a.id] - order[b.id]; });
-    return { key: g.key, name: g.name, club: g.club, birthYear: g.birthYear, races: races, improve: improve };
+    var notes = (g.notes || []).slice().sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; });
+    return { key: g.key, name: g.name, club: g.club, birthYear: g.birthYear, notes: notes, races: races, improve: improve };
   });
   meetList.sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; });
   return { meets: meetList, clubs: Object.keys(clubs).sort(), swimmers: swimmers, times: times, multi: meetList.length > 1, single: !!opts.single };
@@ -108,6 +115,8 @@ function raceMeta(r, multi) {
   return m;
 }
 function swimmerTitle(s) { var m = [s.club]; if (s.birthYear) m.push(t('sp.sum.born', { year: s.birthYear })); return { name: s.name, meta: m.filter(Boolean).join(' · ') }; }
+/* trænerens note(r) for svømmeren: [{ meetName (kun ved flere stævner), text }] */
+function noteLines(s, multi) { return (s.notes || []).map(function (n) { return { meetName: multi ? n.meetName : '', text: n.text }; }); }
 function improveLine(s) {
   return s.improve.length ? s.improve.map(function (p) { return t('sp.sum.improveCount', { label: p.label, n: p.count, of: s.races.length }); }).join(', ') : t('sp.sum.noImprove');
 }
@@ -122,6 +131,7 @@ function toText(sum) {
   sum.swimmers.forEach(function (s) {
     var st = swimmerTitle(s);
     L.push('', '== ' + st.name + (st.meta ? ' (' + st.meta + ')' : '') + ' ==');
+    noteLines(s, sum.multi).forEach(function (n) { L.push(t('sp.note.head') + (n.meetName ? ' (' + n.meetName + ')' : '') + ': ' + n.text); });
     s.races.forEach(function (r) {
       var m = raceMeta(r, sum.multi);
       L.push('', raceTitle(r) + (m.length ? ' (' + m.join(', ') + ')' : ''));
@@ -136,7 +146,7 @@ function toText(sum) {
   return L.join('\n');
 }
 
-var api = { build: build, swimmersOf: swimmersOf, toText: toText, raceTitle: raceTitle, raceMeta: raceMeta, swimmerTitle: swimmerTitle, improveLine: improveLine, heading: heading };
+var api = { build: build, swimmersOf: swimmersOf, toText: toText, raceTitle: raceTitle, raceMeta: raceMeta, swimmerTitle: swimmerTitle, noteLines: noteLines, improveLine: improveLine, heading: heading };
 root.SPSummary = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

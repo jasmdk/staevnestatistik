@@ -15,6 +15,21 @@ function isoFromText(t) {
   return c ? iso(c[1], +c[2], +c[3]) : '';
 }
 
+function normGender(w) {
+  w = String(w || '').toLowerCase();
+  if (w === 'damer' || w === 'piger') return 'Damer';
+  if (w === 'herrer' || w === 'drenge') return 'Herrer';
+  return 'Mix';
+}
+/* "100m Medley Herrer ..." / "4x50m Frisvømning Damer Final 1 (2)" -> { legs, leg, distance, stroke, gender, relay, tail } (null hvis det ikke ligner).
+   Samme læsning som startlisternes "Løb n, ..."-overskrifter, så et løb får samme disciplin/køn/stafet uanset kilde. */
+function parseEventLabel(rest) {
+  var dm = String(rest || '').match(/^(?:(\d+)\s*[xX]\s*)?(\d+)\s*m\s+(.+?)\s+(Damer|Herrer|Mixed|Mix|Drenge|Piger)\b\s*(.*)$/i);
+  if (!dm) return null;
+  var legs = dm[1] ? parseInt(dm[1], 10) : 1, leg = parseInt(dm[2], 10);
+  return { legs: legs, leg: leg, distance: leg * legs, stroke: dm[3].trim(), gender: normGender(dm[4]), relay: legs > 1, tail: dm[5] || '' };
+}
+
 function parseSwimifyText(text) {
   var lines = String(text || '').replace(/\r/g, '').split('\n');
   var res = { meetName: '', venue: '', poolLength: null, dateText: '', date: '', laneNumbers: [], events: [] };
@@ -160,5 +175,5 @@ function parseSwimifyText(text) {
   return res;
 }
 
-window.SSParser = { parseSwimifyText: parseSwimifyText };
+window.SSParser = { parseSwimifyText: parseSwimifyText, parseEventLabel: parseEventLabel, isoFromText: isoFromText, normGender: normGender };
 })();

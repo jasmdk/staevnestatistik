@@ -57,6 +57,11 @@ check('tidligere felter kun når udfyldt, med vurdering', bo.races.length === 1 
   row(bo.races[0], 'legacyPoints').points.join() === 'Hurtig reaktion på startsignalet (Skal trænes)' && !row(r12, 'legacyPoints'));
 check('ingen trænerdata: kun planens egne felter i rækkerne', JSON.stringify(all).indexOf('owner') === -1 && JSON.stringify(all).indexOf('@') === -1);
 
+/* medley: komma-listen bruger de fulde "Disciplin: Punkt"-tekster */
+var medSum = SM.build([it(mA, 40, '200m Medley Piger', 'Ida Test', 'Testklubben', { focusPoints: ['warmup', 'fly:pull', 'free:turn'], improvePoints: ['back:kick', 'fly:pull'] })], { swimmerKey: sk });
+check('medley: punkter i rækker og tekstudgave med fulde tekster; opsummering tæller namespacede id\'er', row(medSum.swimmers[0].races[0], 'focus').points.join() === 'Opvarmning, Butterfly: Armtag, Fri: Vending'.split(', ').join() && SM.toText(medSum).indexOf('Fokuspunkter: Opvarmning, Butterfly: Armtag, Fri: Vending') !== -1 &&
+  SM.toText(medSum).indexOf('Hvad kan forbedres: Ryg: Benspark, Butterfly: Armtag') !== -1 && SM.improveLine(medSum.swimmers[0]) === 'Butterfly: Armtag (1 af 1 løb), Ryg: Benspark (1 af 1 løb)');
+
 /* ---- én svømmer på tværs af stævner (historik) ---- */
 var one = SM.build(items.filter(function (x) { return x.v.swimmerName === 'Ida Test'; }), { swimmerKey: sk, single: { name: 'Ida Test', club: 'Testklubben', birthYear: 2012 } });
 check('single: én sektion, alle stævner, fødselsår fra målet', one.swimmers.length === 1 && one.swimmers[0].races.length === 3 && one.multi && one.swimmers[0].birthYear === 2012);
@@ -74,6 +79,21 @@ sb.SSI18n.setLang('en');
 var en = SM.toText(SM.build([items[0]], { swimmerKey: sk }));
 check('engelsk: tekster og punkter oversat', en.indexOf('Race plan summary') === 0 && en.indexOf('Focus points: Warm-up, Start/dive, Turn') !== -1 && en.indexOf('Summary: can be improved: Start/dive (1 of 1 races)') !== -1 && en.indexOf('(b. 2012)') === -1 && en.indexOf('b. 2012') !== -1);
 sb.SSI18n.setLang('da');
+
+/* ---- trænerens note ---- */
+var noted = items.map(function (x) { var y = Object.assign({}, x); if (x.v.swimmerName === 'Ida Test') y.note = x.meet.id === 'mA' ? 'Lige kommet over en skulderskade' : 'Husk at drikke rigeligt'; return y; });
+var nsum = SM.build(noted, { swimmerKey: sk }), nIda = nsum.swimmers.filter(function (s) { return s.name === 'Ida Test'; })[0], nBo = nsum.swimmers.filter(function (s) { return s.name === 'Bo Prøve'; })[0];
+check('opsamling: én note pr. stævne pr. svømmer (ikke pr. løb), i stævnerækkefølge', nIda.notes.length === 2 && nIda.notes[0].meetId === 'mA' && nIda.notes[0].text === 'Lige kommet over en skulderskade' && nIda.notes[1].meetId === 'mB');
+check('opsamling: svømmer uden note har en tom liste', nBo.notes.length === 0);
+var ntxt = SM.toText(nsum);
+check('tekst: noten står under svømmerens overskrift, med stævnenavn ved flere stævner', ntxt.indexOf('== Ida Test (Testklubben · f. 2012) ==\nNote for stævnet (Efterårsstævnet): Lige kommet over en skulderskade\nNote for stævnet (Vinterstævnet): Husk at drikke rigeligt') !== -1);
+var one = SM.toText(SM.build(noted.filter(function (x) { return x.meet.id === 'mA' && x.v.swimmerName === 'Ida Test'; }), { swimmerKey: sk }));
+check('tekst: ét stævne – noten uden stævnenavn', one.indexOf('\nNote for stævnet: Lige kommet over en skulderskade\n') !== -1);
+check('tekst: uden noter er den uændret', SM.toText(SM.build(items, { swimmerKey: sk })).indexOf('Note for stævnet') === -1);
+sb.SSI18n.setLang('en');
+check('engelsk: note-overskrift', SM.toText(SM.build(noted, { swimmerKey: sk })).indexOf('Note for the meet (Efterårsstævnet): Lige') !== -1);
+sb.SSI18n.setLang('da');
+check('noteLines: stævnenavn kun ved flere stævner', SM.noteLines(nIda, true)[0].meetName === 'Efterårsstævnet' && SM.noteLines(nIda, false)[0].meetName === '');
 
 console.log(fails ? '\n' + fails + ' FEJL' : '\nAlle tests bestod');
 process.exit(fails ? 1 : 0);

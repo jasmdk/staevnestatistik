@@ -118,9 +118,11 @@ function liveMeets() {
     .sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
 }
 function curMeet() { return ui.meetId && S.meets[ui.meetId] && !S.meets[ui.meetId].deleted ? S.meets[ui.meetId] : null; }
+/* Deltagerliste-afsnit (kind 'entries', fra Stævneplan) har ingen heat/baner: de kan ikke vælges til registrering og tæller ikke med i statistikken */
+function regular(s) { return !!s && s.kind !== 'entries'; }
 function curSession() {
   var m = curMeet(); if (!m) return null;
-  for (var i = 0; i < m.sessions.length; i++) if (m.sessions[i].id === ui.sessionId) return m.sessions[i];
+  for (var i = 0; i < m.sessions.length; i++) if (m.sessions[i].id === ui.sessionId && regular(m.sessions[i])) return m.sessions[i];
   return null;
 }
 function curEvent() {
@@ -147,7 +149,7 @@ function ensureSelection() {
   if (!curMeet()) { var act = ms.filter(function (x) { return !x.archived; }); ui.meetId = act.length ? act[0].id : null; }
   var m = curMeet();
   if (!m) { ui.sessionId = null; ui.eventId = null; return; }
-  if (!curSession()) { ui.sessionId = m.sessions.length ? m.sessions[0].id : null; ui.eventId = null; }
+  if (!curSession()) { var rs0 = m.sessions.filter(regular); ui.sessionId = rs0.length ? rs0[0].id : null; ui.eventId = null; }
   var s = curSession();
   if (!s) { ui.eventId = null; return; }
   if (!curEvent()) {
@@ -365,7 +367,7 @@ function conflictLines(cf) {
 }
 /* Spørger (inline i panelet) om en indlæst liste skal opdatere det lignende afsnit eller blive et nyt. Svar: afsnit eller null */
 function askUpdate(st, mid, p, f) {
-  var m = S.meets[mid], best = m && SL.bestMatch(p, m);
+  var m = S.meets[mid], best = m && SL.bestMatch(p, { sessions: m.sessions.filter(regular) });
   if (!best || st !== ui.upd) return Promise.resolve(null);
   var ch = SL.diffSession(best.session, p);
   return new Promise(function (resolve) {
@@ -648,9 +650,9 @@ function needMeet(msg) {
 }
 function sessionSelect(id) {
   var m = curMeet();
-  if (!m || m.sessions.length < 1) return '';
+  if (!m || m.sessions.filter(regular).length < 1) return '';
   return '<div class="field"><label for="' + id + '">' + esc(t('st.sess.label')) + '</label><select id="' + id + '" data-chg="session">' +
-    m.sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === ui.sessionId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') +
+    m.sessions.filter(regular).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === ui.sessionId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') +
     '</select></div>';
 }
 
@@ -731,7 +733,7 @@ function viewMeetSetup(m) {
       var st = sessionStats(s);
       return '<div class="item" style="flex-wrap:wrap"><div class="grow"><label class="lbl" for="inpSess-' + esc(s.id) + '">' + esc(t('st.common.name')) + '</label>' +
         '<input type="text" id="inpSess-' + esc(s.id) + '" data-chg="sessName" data-id="' + esc(s.id) + '" value="' + esc(s.name) + '">' +
-        '<div class="small muted" style="margin-top:4px">' + esc(s.date) + (s.date ? ' · ' : '') + esc(tn('st.meets.nEvents', st.events)) + ' · ' + esc(tn('st.sess.nHeats', st.heats)) + ' · ' + esc(tn('st.sess.nSwimmers', st.swimmers)) +
+        '<div class="small muted" style="margin-top:4px">' + esc(s.date) + (s.date ? ' · ' : '') + esc(tn('st.meets.nEvents', st.events)) + ' · ' + esc(regular(s) ? tn('st.sess.nHeats', st.heats) : t('st.sess.entriesOnly')) + ' · ' + esc(tn('st.sess.nSwimmers', st.swimmers)) +
         '</div></div>' +
         confirmBtn('delSess:' + s.id, esc(t('st.common.delete')), 'delSession', 'ghost', 'data-id="' + esc(s.id) + '"') + '</div>';
     }).join('') + '</div>';
@@ -1026,13 +1028,14 @@ function viewAdmin() {
 function viewStats(width) {
   var m = curMeet();
   if (!m) return needMeet(t('st.need.pick'));
-  if (!m.sessions.length) return needMeet(t('st.need.noSessions'));
-  if (ui.statScope !== 'all' && !m.sessions.some(function (s) { return s.id === ui.statScope; })) ui.statScope = 'all';
+  var rsAll = m.sessions.filter(regular);
+  if (!rsAll.length) return needMeet(t('st.need.noSessions'));
+  if (ui.statScope !== 'all' && !rsAll.some(function (s) { return s.id === ui.statScope; })) ui.statScope = 'all';
   var ids = ui.statScope === 'all' ? null : [ui.statScope];
   var h = '<div class="field"><label for="selScope">' + esc(t('st.stats.view')) + '</label><select id="selScope" data-chg="scope"><option value="all"' + (ui.statScope === 'all' ? ' selected' : '') + '>' + esc(t('st.stats.all')) + '</option>' +
-    m.sessions.map(function (s) { return '<option value="' + esc(s.id) + '"' + (ui.statScope === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>';
-  return h + SS.statsBody({ st: calcStats(m, ids), per: m.sessions.map(function (s) { return calcStats(m, [s.id]); }),
-                            cats: m.sessions.map(function (s) { return s.name; }), el: m.electronicTiming, width: width,
+    rsAll.map(function (s) { return '<option value="' + esc(s.id) + '"' + (ui.statScope === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>';
+  return h + SS.statsBody({ st: calcStats(m, ids), per: rsAll.map(function (s) { return calcStats(m, [s.id]); }),
+                            cats: rsAll.map(function (s) { return s.name; }), el: m.electronicTiming, width: width,
                             scopeLabel: ids ? m.sessions.filter(function (s) { return s.id === ids[0]; })[0].name : '' });
 }
 
@@ -1342,7 +1345,7 @@ function calcStats(m, sessionIds) {
              entInd: 0, entRelay: 0, dnsInd: 0, dnsRelay: 0, dsqInd: 0, dsqRelay: 0 };
   /* Starter på startlisten: én pr. besat bane og heat (holdkap: ét pr. hold) */
   m.sessions.forEach(function (s) {
-    if (sessionIds && sessionIds.indexOf(s.id) === -1) return;
+    if (!regular(s) || (sessionIds && sessionIds.indexOf(s.id) === -1)) return;
     s.events.forEach(function (e) {
       var seen = {};
       (e.entries || []).forEach(function (x) { seen[x.heat + ':' + x.lane] = 1; });

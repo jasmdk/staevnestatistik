@@ -249,6 +249,7 @@ Et dokument er en samling felter. Det gemmes på serveren som `{"fields": {"<nav
   - `fs`: fokusfarve på en svømmer (`fs:<base64url af svømmernøgle>`)
   - `prefs`: indstillinger for brugeren i stævnet, fx `sessionId`, `offsetMin` og `sharePlans`
   - `rp`: løbsplan for en svømmer i et løb (`rp:<løbsnummer>|<svømmernøgle>` i base64url)
+  - `sn`: trænerens note om en svømmer for hele stævnet (`sn:<svømmernøgle>` i base64url; samme id-hjælper som `rp`). Felter: `note` (tekst, højst 1000 tegn) samt kontekst `swimmerName`, `club`, `birthYear`. Flettes felt for felt som de øvrige. Kun trænere skriver dem.
   
   Lange nøgler: `kind:.<to FNV-1a-hashes i hex>`. Ukendt kind → `400`. Ugyldigt id → `400`.
 - **Felter:** navn `^[A-Za-z0-9_.\-]{1,64}$`. Værdier uden `t` → `400`.
@@ -266,13 +267,32 @@ Serveren og klienten bruger samme regel (`ud_merge` i `staevneplan/lib/userdocs.
 
 ### 9.4 Planer og deling
 
-`GET meets/{mid}/plans` returnerer `rp`-dokumenter fra **andre** brugere med adgang til stævnet, hvis den brugers `prefs`-dokument for det stævne har `sharePlans.v === true`.
+`GET meets/{mid}/plans` returnerer `rp`- og `sn`-dokumenter (løbsplaner og svømmernoter; klienten skelner på id-præfikset) fra **andre** brugere med adgang til stævnet, hvis den brugers `prefs`-dokument for det stævne har `sharePlans.v === true`.
 
 - Standard er privat: uden `sharePlans = true` vises ingenting.
 - Deling gælder kun for det stævne, hvor præferencen er sat.
 - Brugerens egne planer indgår ikke (`GET meets/{mid}/mine` viser dem).
 - Svaret indeholder kun `id`, `userId`, `ownerName` (visningsnavn), `fields` og `updatedAt`. Ingen e-mail, ingen `prefs`, `fc` eller `fs`.
-- Gravsten og slettede planer udelades.
+- Gravsten og slettede planer og noter udelades.
+- Noten (`sn`) deles efter samme regel som planerne (`sharePlans`) og vises skrivebeskyttet i "delte raceplaner".
+
+### 9.4b Afsnit af slagsen deltagerliste (`kind: "entries"`)
+
+En deltagerliste (filtypen "Deltagerliste" på svømmetider.dk, ofte udgivet længe før startlisterne) har løb og svømmere, men ingen afsnit, heat, baner eller starttider pr. svømmer. Den gemmes som et almindeligt afsnit (`PUT meets/{mid}/sessions/{sid}`, pakket som i §3) med disse forskelle:
+
+```json
+{ "id": "…", "name": "Deltagerliste", "kind": "entries", "sourceFile": "Deltagerliste.pdf", "schedFile": "Tidsplan.pdf",
+  "date": "17. dec 2026 to 20. dec 2026", "dateIso": "2026-12-17", "dayName": "torsdag", "end": "15:05", "order": 1, "importedFrom": "pdf", "laneNumbers": [], "currentEventId": "…",
+  "events": [{ "id": "…", "number": 1, "distance": 100, "legs": 1, "stroke": "Medley", "gender": "Herrer", "relay": false,
+               "heats": 0, "lanes": [], "heatTimes": {}, "start": "10:00", "round": "Final",
+               "entries": [[null, null, "Navn", 2007, 0, "53.48"]] }], "clubs": ["Klub"] }
+```
+
+- `kind: "entries"` markerer afsnittet; ældre klienter ignorerer feltet. Deltagerne er `[heat, lane, name, birthYear, clubIndex, entryTime]` med **`heat` og `lane` = `null`** (serveren validerer ikke deltagerne, så `null` er gyldigt). Nationalitet og status (fx `EFT`) gemmes ikke.
+- Løbenes `stroke`, `gender`, `legs`, `distance` og `relay` læses med samme regler som startlisternes "Løb n"-overskrifter, så et løb ser ens ud uanset kilde.
+- Tidsplan (filtypen "Tidsplan"): hvis den kan læses, deles deltagerlisten i ét entries-afsnit pr. tidsplan-afsnit (`name` = afsnittets navn, `dayName` + `dateIso` fra ugedag og stævnets periode, `end` = "Afsnit færdig", `schedFile` = filnøglen). Løbene får `start` ("HH:MM"), `heats` (antal heat ifølge tidsplanen) og `round`. Løb der ikke står i tidsplanen ligger i afsnittet "Deltagerliste". En tidsplan alene (uden deltagerliste) importeres ikke. En billede-PDF uden tekstlag giver ingen tidsplan; deltagerlisten hentes så som ét afsnit.
+- **Opgradering:** når en startliste hentes, fjernes løb (efter løbsnummer) fra entries-afsnittene; et tomt entries-afsnit slettes (`DELETE meets/{mid}/sessions/{sid}`). Raceplaner (`rp:<løbsnummer>|<svømmernøgle>`) og fokus følger svømmernøglen `navn|klub` og overlever derfor opgraderingen.
+- Stævnestatistik viser ikke entries-afsnit i afsnitsvælgeren og tæller dem ikke med i statistikken.
 
 ### 9.5 Grænser
 

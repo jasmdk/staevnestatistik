@@ -70,7 +70,7 @@ function listHtml(session) {
         h += '<div class="sw"><label class="chk" for="' + id + '"><input type="checkbox" id="' + id + '" data-chg="swOn" data-sk="' + esc(s.sk) + '"' + (f.on ? ' checked' : '') + ' aria-label="' + esc(t('sp.swimmers.mark', { name: s.name })) + '"><i></i></label>' +
           '<div class="sw-n"><span class="' + (f.on ? 'hl hl-' + f.color : '') + '">' + esc(s.name) + '</span>' +
           '<small>' + (s.team ? '<span class="pill">' + esc(t('sp.swimmers.team')) + '</span> ' : (s.year ? s.year + ' · ' : '')) + esc(t('sp.swimmers.events', { list: s.evs.join(', ') })) + '</small></div>' +
-          (SP.swimmerPlansBtn ? SP.swimmerPlansBtn(s.sk, s.name) : '') + (SP.swimmerHistBtn ? SP.swimmerHistBtn(s.e, f.on) : '') + dot(hid('sd-', s.sk), f.color, f.own, t('sp.swimmers.swimmerColor', { name: s.name }), f.on, 'pal', sk) + '</div>';
+          (SP.swimmerPlansBtn ? SP.swimmerPlansBtn(s.sk, s.name, f.on) : '') + (SP.swimmerNoteBtn && !s.team ? SP.swimmerNoteBtn(s.e, f.on) : '') + (SP.swimmerHistBtn ? SP.swimmerHistBtn(s.e, f.on) : '') + dot(hid('sd-', s.sk), f.color, f.own, t('sp.swimmers.swimmerColor', { name: s.name }), f.on, 'pal', sk) + '</div>';
         if (SP.swimmerPlansList) h += SP.swimmerPlansList(s.sk, s.e);
         if (ui.pal === sk) h += palette(sk, f.own ? f.color : null, true);
       });

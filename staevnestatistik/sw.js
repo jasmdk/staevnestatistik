@@ -1,5 +1,5 @@
 /* Stævnestatistik service worker: offline app-shell. Cacher aldrig noget under api/. */
-var VERSION = 'ss-v6';
+var VERSION = 'ss-v7';
 var CACHE = 'staevnestatistik-' + VERSION;
 var SCOPE = self.registration.scope;
 var API_PATH = new URL('api/', SCOPE).pathname;
