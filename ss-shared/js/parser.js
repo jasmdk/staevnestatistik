@@ -15,6 +15,42 @@ function isoFromText(t) {
   return c ? iso(c[1], +c[2], +c[3]) : '';
 }
 
+/* Alle datoer i teksten (fx "17. dec 2026 to 20. dec 2026") -> ["2026-12-17", "2026-12-20"] */
+function isoDatesFromText(t) {
+  var out = [], re = /(\d{1,2})\.?\s+([a-zæøå]{3,})\.?,?\s+(\d{4})|(\d{1,2})[-.\/](\d{1,2})[-.\/](\d{4})/gi, m;
+  while ((m = re.exec(String(t || '')))) { var iso = isoFromText(m[0]); if (iso) out.push(iso); }
+  return out;
+}
+var WEEKDAYS = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
+/* Første dato i [startIso, endIso] der falder på ugedagen wd (0 = søndag), '' hvis ingen */
+function weekdayIso(wd, startIso, endIso) {
+  if (wd < 0 || !/^\d{4}-\d\d-\d\d$/.test(startIso || '')) return '';
+  var p = startIso.split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])), end = endIso || startIso;
+  for (var n = 0; n < 31; n++) {
+    var iso = d.toISOString().slice(0, 10);
+    if (iso > end) break;
+    if (d.getUTCDay() === wd) return iso;
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return '';
+}
+/* Ugedag nævnt i en tekst (fx filnavnet "Startliste afsnit 4 - fredag morgen") -> 0..6, ellers -1 */
+function weekdayIn(label) {
+  var s = String(label || '').toLowerCase().replace(/lordag/g, 'lørdag').replace(/sondag/g, 'søndag');
+  for (var i = 0; i < WEEKDAYS.length; i++) if (new RegExp('(^|[^a-zæøå])' + WEEKDAYS[i] + '(?![a-zæøå])').test(s)) return i;
+  return -1;
+}
+/* Flerdagsstævne: startlistens hoved viser kun stævnets datoer, så afsnittets dag læses af ugedagen i navnet.
+   Sætter parsed.date til den dag (og parsed.dateFromLabel = true). Uændret hvis stævnet er én dag eller navnet ingen ugedag har. */
+function dateFromLabel(parsed, label) {
+  if (!parsed) return parsed;
+  var ds = isoDatesFromText(parsed.dateText), start = ds[0] || parsed.date, end = ds[ds.length - 1] || start;
+  if (!start || !end || end <= start) return parsed;
+  var iso = weekdayIso(weekdayIn(label), start, end);
+  if (iso) { parsed.date = iso; parsed.dateFromLabel = true; }
+  return parsed;
+}
+
 function normGender(w) {
   w = String(w || '').toLowerCase();
   if (w === 'damer' || w === 'piger') return 'Damer';
@@ -229,5 +265,5 @@ function parseSwimifyText(text) {
   return res;
 }
 
-window.SSParser = { parseSwimifyText: parseSwimifyText, parseEventLabel: parseEventLabel, normRound: normRound, splitRoundText: splitRoundText, roundKey: roundKey, hasEarlierRound: hasEarlierRound, isoFromText: isoFromText, normGender: normGender };
+window.SSParser = { parseSwimifyText: parseSwimifyText, parseEventLabel: parseEventLabel, normRound: normRound, splitRoundText: splitRoundText, roundKey: roundKey, hasEarlierRound: hasEarlierRound, isoFromText: isoFromText, normGender: normGender, dateFromLabel: dateFromLabel, weekdayIn: weekdayIn, weekdayIso: weekdayIso, isoDatesFromText: isoDatesFromText };
 })();

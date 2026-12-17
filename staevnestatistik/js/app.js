@@ -420,7 +420,7 @@ async function importStartlists(mid, files, st) {
     try {
       var buf = await svm.fetchFile(m.source.id, f);
       var txt = await svm.extractPdfText(buf), p = null;
-      try { p = parseSwimifyText(txt); } catch (e) { p = null; }
+      try { p = SSParser.dateFromLabel(parseSwimifyText(txt), f.name || fileKey(f)); } catch (e) { p = null; }
       if (!p || !p.events.length) throw new Error(t('st.imp.noEvents'));
       m = S.meets[mid]; if (!m || m.deleted) break;
       var sid = await askUpdate(st, mid, p, f);

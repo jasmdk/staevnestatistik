@@ -96,7 +96,7 @@ async function importStartlists(mid, allFiles, st) {
     try {
       var buf = await svm.fetchFile(m.source.id, f);
       var txt = await svm.extractPdfText(buf), p = null;
-      try { p = parseSwimifyText(txt); } catch (e) { p = null; }
+      try { p = SSParser.dateFromLabel(parseSwimifyText(txt), f.name || fileKey(f)); } catch (e) { p = null; }
       if (!p || !p.events.length) throw new Error(t('sp.meets.noEvents'));
       m = S.meets[mid]; if (!m || m.deleted) break;
       var sid = await askUpdate(st, mid, p, f);
@@ -321,7 +321,18 @@ async function checkNews() {
   } catch (e) { /* offline eller fejl: ingen besked */ }
   checking[m.id] = false;
 }
-SP.afterView = function () { checkNews(); };
+/* Afsnit fra et flerdagsstævne, der blev hentet før datoen blev læst af ugedagen i navnet, får den rigtige dato (én gang; synkroniseres som en almindelig ændring) */
+function fixSessionDates(m) {
+  if (!m || m.deleted) return;
+  var changed = false;
+  (m.sessions || []).forEach(function (s) {
+    if (EL.isEntries(s) || !s.dateIso || !s.name) return;
+    var iso = SSParser.dateFromLabel({ dateText: s.date || '', date: s.dateIso }, s.name).date;
+    if (iso && iso !== s.dateIso) { s.dateIso = iso; changed = true; }
+  });
+  if (changed) core.touchMeet(m);
+}
+SP.afterView = function () { fixSessionDates(SP.curMeet()); checkNews(); };
 
 function viewUpd(st) {
   var h = '<div class="panel" id="updPanel"><h3>' + esc(t('sp.meets.moreLists')) + '</h3>';

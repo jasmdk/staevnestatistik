@@ -1,5 +1,5 @@
 /* Stævneplan service worker: offline app-shell. Cacher aldrig noget under api/. */
-var VERSION = 'sp-v17';
+var VERSION = 'sp-v18';
 var CACHE = 'staevneplan-' + VERSION;
 var SCOPE = self.registration.scope;
 var API_PATH = new URL('api/', SCOPE).pathname;

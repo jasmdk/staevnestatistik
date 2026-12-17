@@ -112,5 +112,16 @@ if (fs.existsSync(dm)) {
   check('testdata 12490: alle løb har en runde', rd.events.every(function (e) { return !!e.round; }));
   check('testdata 12490: løb 9 (tidsfinale, ingen indledende for 9) -> grundnøgle', rk(e9, { sessions: [{ events: rd.events }] }) === '');
 }
+/* afsnittets dato i et flerdagsstævne læses af ugedagen i filnavnet */
+var DL = sandbox.window.SSParser.dateFromLabel;
+function pd(t, d) { return { dateText: t, date: d }; }
+var multi = '17. dec 2026 to 20. dec 2026';
+check('dato: fredag i 17.-20. dec -> 18. dec', DL(pd(multi, '2026-12-17'), 'Startlisten afsnit 4 - fredag morgen').date === '2026-12-18');
+check('dato: torsdag -> stævnets første dag', DL(pd(multi, '2026-12-17'), 'Startliste afsnit 1 - torsdag morgen').date === '2026-12-17');
+check('dato: lørdag og søndag (også uden æøå)', DL(pd(multi, '2026-12-17'), 'Startliste LØRDAG eftermiddag').date === '2026-12-19' && DL(pd(multi, '2026-12-17'), 'startliste sondag').date === '2026-12-20');
+check('dato: ingen ugedag -> uændret', DL(pd(multi, '2026-12-17'), 'Startliste afsnit 2').date === '2026-12-17');
+check('dato: endagsstævne -> uændret selv med ugedag', DL(pd('6. dec 2026 to 6. dec 2026', '2026-12-06'), 'Startliste fredag').date === '2026-12-06');
+check('dato: ugedag uden for stævnets dage -> uændret', DL(pd(multi, '2026-12-17'), 'Startliste mandag').date === '2026-12-17');
+check('dato: ord der indeholder en ugedag tæller ikke', DL(pd(multi, '2026-12-17'), 'Fredagsbar-startliste').date === '2026-12-17');
 console.log(fails ? fails + ' fejl' : 'Alle tests bestået');
 process.exit(fails ? 1 : 0);
